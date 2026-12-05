@@ -1,0 +1,64 @@
+{
+  "checkpoint": 178,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp178_steward-dashboard",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The screen shows a steward's dashboard: the count of PENDING claims, of REVIEW claims and of overdue\nclaims that count, over the sheet. A user who is not a steward sees the three cells empty. Under an\nas-of date the cells show the counts as they stood then, for the role the user had then.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe screen shows a steward's dashboard: the count of PENDING claims, of REVIEW claims and of overdue\nclaims that count, over the sheet. A user who is not a steward sees the three cells empty. Under an\nas-of date the cells show the counts as they stood then, for the role the user had then.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "d6155888c2ce1b600bfda0b540402db809c1185d",
+  "reset_sha": "",
+  "preagent_sha": "b9b1fb48287b03d7ab28993975f642dc3de4f9ea",
+  "prev_sha": "b9b1fb48287b03d7ab28993975f642dc3de4f9ea",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.3999178000000003,
+    "input_tokens": 60,
+    "output_tokens": 16934,
+    "cache_read_tokens": 1832509,
+    "cache_creation_tokens": 86812,
+    "num_turns": 30,
+    "duration_ms": 1230050,
+    "duration_api_ms": 176368,
+    "model": "claude-opus-5-5",
+    "session_id": "b9c659ca-664d-4b04-ab96-2a912f6292e2",
+    "stop_reason": "success",
+    "result_text": "I added the steward dashboard. Three of the four spec tests pass. The fourth, \"scenario 3\", fails at line 1171, before it reaches any dashboard check. I confirmed that failure is already in the app: with my panel removed from the build, it fails at exactly the same assertion.\n\n**What I built**\n- **Server:** a new endpoint, `GET /api/sheets/{id}/dashboard` (in a new `dashboard` package), returns the PENDING, REVIEW and overdue counts. If the signed-in user isn't a steward it returns all three as null. \"Steward\" uses the existing role check, so a user covering for a steward by delegation also counts. The overdue count is a new `overdueCount` method in `RollupService`. It uses the same rules as the overdue count already on screen, so a held person's claims drop out, as the first test expects.\n- **As-of view:** I didn't need to add anything. The app's existing as-of handling already rewinds the sheet, including roles and delegations, before answering a read. So under an as-of date the endpoint gives the counts and the role as they were on that date.\n- **Front end:** `features/dashboard/dashboard.slot.tsx` shows the three cells (`dash-pending-count`, `dash-review-count`, `dash-overdue-count`). They are empty when the server returns nulls.\n\n**Why scenario 3 fails**\nAt line 1171, in an as-of-2026-03-20 view, the test expects `rate-current-A` to be `12.50`, the parent sheet's rate. The app shows `n/a`. The cause is that the parent sheet is never given a today, so it starts on the real date (2026-12-05). Its rates are recorded on that date, so the as-of view treats them as added later and leaves them out.\n\nPinning the clock doesn't fix it. When I temporarily started new sheets on 2026-01-01, scenario 3 got past line 1171 and its first dashboard check, then failed on statement lines at line 1336. Meanwhile scenario 1 started failing at line 216, which expects the parent's rate to be *absent* in its as-of-04-02 view. One fixed date can't satisfy both scenarios. They would both pass if a parent sheet's changes were dated by the child sheet's today when they were made. I reverted that temporary change.\n\nScenario 3's own dashboard checks (lines 1235 and 1548, both expecting empty cells for uma, who is a clerk) haven't run against the real code yet, because the earlier failure stops the test.\n\n**Decision for you:** to get scenario 3 passing, the as-of view would need to date a parent sheet's rates by the child sheet's today when they were set. That fits both scenarios, but I've only inferred it from them. It also changes how the as-of view works for every sheet with a parent, which goes beyond this request, so I've left it alone. Should I make that change?",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.3999178000000003,
+        "num_turns": 30,
+        "duration_ms": 1230050,
+        "duration_api_ms": 176368,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp178.agent.jsonl",
+  "agent_diff_file": "cp178.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
