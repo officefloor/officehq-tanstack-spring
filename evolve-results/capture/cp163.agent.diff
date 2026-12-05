@@ -1,0 +1,93 @@
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index b33190ae6..a7d09a746 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -10,7 +10,7 @@ import { cancelStatement, statementsKey, takeStatement, useStatements } from './
+ 
+ // The "Statements" column of the people table: the button that takes a statement, how many have
+ // been taken, and the last one's due-total and date. A date beside the button takes the statement
+-// as of that date (blank: now).
++// as of that date (blank: now). Below them, one line per statement still standing, oldest first.
+ function StatementCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
+   const queryClient = useQueryClient();
+   const statements = useStatements(sheetId, user);
+@@ -80,6 +80,11 @@ function StatementCell({ person, sheetId, user }: { person: Person; sheetId: str
+       <Col id="statement-count"><span data-testid="person-statement-count">{statements.data ? (mine?.count ?? 0) : ''}</span>{' '}</Col>
+       <Col id="stated-total"><span data-testid="person-stated-total">{mine?.dueTotal ?? ''}</span>{' '}</Col>
+       <Col id="statement-date"><span data-testid="person-statement-date">{mine?.date ?? ''}</span></Col>
++      {mine?.lines.map((l, i) => (
++        <div key={i} data-testid="person-statement-line-line">
++          {l.date} {l.dueTotal}
++        </div>
++      ))}
+       {error && (
+         <span data-testid="person-error" role="alert">
+           {error}
+diff --git a/src/main/frontend/features/statements/statementsQuery.ts b/src/main/frontend/features/statements/statementsQuery.ts
+index 775a1a136..ab90f1a9d 100644
+--- a/src/main/frontend/features/statements/statementsQuery.ts
++++ b/src/main/frontend/features/statements/statementsQuery.ts
+@@ -4,7 +4,14 @@ import { sheetKey } from '../sheet/sheetQuery';
+ 
+ /** A person's statements: how many were taken, and the last one's due-total (two decimals, or
+  *  n/a) and date (yyyy-MM-dd, the sheet's today when it was taken). A person with none is absent. */
+-export type StatementSummary = { personId: number; count: number; dueTotal: string; date: string };
++export type StatementSummary = {
++  personId: number;
++  count: number;
++  dueTotal: string;
++  date: string;
++  /** Each statement still standing, oldest first by date: its date and due-total. */
++  lines: { date: string; dueTotal: string }[];
++};
+ 
+ // Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
+ export const statementsKey = (sheetId: string) => [...sheetKey(sheetId), 'statements'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index fc2cf0890..9d84c39e9 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -34,8 +34,15 @@ public class StatementService {
+     /** Shown for a due-total whose grade has no rate. */
+     public static final String NA = "n/a";
+ 
+-    /** A person's statements: how many were taken, and the last one's due-total and date. */
+-    public record Summary(long personId, int count, String dueTotal, LocalDate date) {
++    /**
++     * A person's statements: how many were taken, the last one's due-total and date, and each one
++     * still standing as a line, oldest first (by date; carried ones sit among them by date).
++     */
++    public record Summary(long personId, int count, String dueTotal, LocalDate date, List<Line> lines) {
++    }
++
++    /** One statement still standing: its date and due-total (two decimals, or n/a). */
++    public record Line(LocalDate date, String dueTotal) {
+     }
+ 
+     private final StatementRepository statements;
+@@ -66,13 +73,20 @@ public class StatementService {
+     @Transactional
+     public List<Summary> list(String sheetId, String user) {
+         sheets.load(sheetId, user);
+-        Map<Long, Summary> byPerson = new LinkedHashMap<>();
++        Map<Long, List<Statement>> byPerson = new LinkedHashMap<>();
+         for (Statement s : statements.findBySheetIdOrderByIdAsc(sheetId)) {
+-            Summary was = byPerson.get(s.getPersonId());
+-            byPerson.put(s.getPersonId(),
+-                    new Summary(s.getPersonId(), was == null ? 1 : was.count() + 1, s.getDueTotal(), s.getTakenOn()));
++            byPerson.computeIfAbsent(s.getPersonId(), k -> new ArrayList<>()).add(s);
+         }
+-        return List.copyOf(byPerson.values());
++        List<Summary> summaries = new ArrayList<>();
++        byPerson.forEach((personId, theirs) -> {
++            Statement last = theirs.get(theirs.size() - 1);
++            List<Line> lines = theirs.stream()
++                    .sorted(java.util.Comparator.comparing(Statement::getTakenOn).thenComparing(Statement::getId))
++                    .map(s -> new Line(s.getTakenOn(), s.getDueTotal()))
++                    .toList();
++            summaries.add(new Summary(personId, theirs.size(), last.getDueTotal(), last.getTakenOn(), lines));
++        });
++        return summaries;
+     }
+ 
+     /**
