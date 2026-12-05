@@ -949,7 +949,15 @@ public class ClaimService {
         Sheet sheet = sheets.load(sheetId, user);
         LocalDate from = sheet.getPeriodNumberingFrom();
         if (from == null || sheet.getToday().isBefore(from)) {
-            claim.number(sheets.nextClaimNumber(sheetId, user));
+            // Sheet-wide numbering restarts each fiscal year (of the due-by, which places the claim in
+            // a period): FY<yyyy>-<n>, the sequence shared by every sheet of the tree.
+            int fy = sheet.fiscalYearOf(claim.getDueBy() != null ? claim.getDueBy() : claim.getDate());
+            String seq = "FY" + fy;
+            java.util.Set<String> tree = sheets.lockTree(sheetId);
+            Long held = claims.lastInSequenceAcross(tree, seq);
+            Long retired = retiredNumbers.lastInSequenceAcross(tree, seq);
+            long n = Math.max(held == null ? 0 : held, retired == null ? 0 : retired) + 1;
+            claim.number(seq + "-" + n, seq, n);
             return;
         }
         sheets.lock(sheetId);

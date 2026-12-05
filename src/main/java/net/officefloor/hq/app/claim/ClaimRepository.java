@@ -33,6 +33,10 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     @Query("select max(c.numberSeqN) from Claim c where c.sheetId = :sheetId and c.numberSeq = :seq")
     Long lastInSequence(String sheetId, String seq);
 
+    /** The last place taken in a sequence on any of these sheets; null when none yet. */
+    @Query("select max(c.numberSeqN) from Claim c where c.sheetId in :sheetIds and c.numberSeq = :seq")
+    Long lastInSequenceAcross(java.util.Collection<String> sheetIds, String seq);
+
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
 
     /** The claim, locked until the transaction ends, so two changes to it (a status move, an edit) run one after the other. */
