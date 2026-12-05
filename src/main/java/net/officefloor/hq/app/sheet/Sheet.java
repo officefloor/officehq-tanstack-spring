@@ -85,6 +85,20 @@ public class Sheet {
         return amountOn(POT, null, null);
     }
 
+    /** The fiscal year start month key: not dated; unset is 1 (January). */
+    public static final String FISCAL_START_MONTH = "fiscal-start-month";
+
+    /** The month (1 to 12) the sheet's fiscal year starts in; 1 unless set. */
+    public int getFiscalStartMonth() {
+        return inForce(FISCAL_START_MONTH, null).map(DatedSetting::getValue).filter(v -> !v.isBlank())
+                .map(Integer::valueOf).orElse(1);
+    }
+
+    /** The fiscal year a date falls in: named by the calendar year its first day falls in. */
+    public int fiscalYearOf(LocalDate date) {
+        return date.getMonthValue() >= getFiscalStartMonth() ? date.getYear() : date.getYear() - 1;
+    }
+
     /** The parent key: not dated; blank (none) is no parent. */
     public static final String PARENT = "parent";
 

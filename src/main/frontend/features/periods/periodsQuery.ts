@@ -48,6 +48,13 @@ export function generatePeriods(sheetId: string, input: { from: string | null; t
   return postJson<{ made: number }>(`${base(sheetId)}/generate`, input, user);
 }
 
+/** Generate a fiscal year's twelve monthly periods (FY<year>, from the first day of the sheet's
+ *  fiscal start month in that year), exactly as generatePeriods does; a null year is the fiscal
+ *  year of the sheet's today. The server refuses (400) a year that is not one. Resolves to how many were made. */
+export function generateFiscalYear(sheetId: string, year: number | null, user: string) {
+  return postJson<{ made: number }>(`${base(sheetId)}/generate-fiscal-year`, { year }, user);
+}
+
 /** Close a period, fixing its due-total; the server refuses (403) a role the permission matrix does
  *  not allow, and (409) one already closed. */
 export function closePeriod(sheetId: string, id: number, user: string) {

@@ -102,6 +102,19 @@ public class PeriodService {
     }
 
     /**
+     * Generate a fiscal year's twelve monthly periods exactly as {@link #generate} does, from the
+     * first day of the sheet's fiscal start month in {@code year} to the day before the next fiscal
+     * year starts; a null year is the fiscal year of the sheet's today. Returns how many were made.
+     */
+    @Transactional
+    public int generateFiscalYear(String sheetId, String user, Integer year) {
+        var sheet = sheets.load(sheetId, user);
+        int fy = year == null ? sheet.fiscalYearOf(sheet.getToday()) : year;
+        LocalDate from = LocalDate.of(fy, sheet.getFiscalStartMonth(), 1);
+        return generate(sheetId, user, from, from.plusYears(1).minusDays(1));
+    }
+
+    /**
      * Close a period (open or soft-closed), fixing its due-total as the screen shows it now. Refused
      * (403) for a role the permission matrix does not allow, (409) when it is already closed outright.
      */

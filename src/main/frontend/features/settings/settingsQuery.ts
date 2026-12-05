@@ -23,7 +23,7 @@ export type RoleRow = { user: string; role: string };
  *  (yyyy-MM-dd) a new claim with no date takes in place of the sheet's today, null when blank (off). Each is the value in force on
  *  the sheet's today; `dated` is every value recorded for a dated setting, by key, each from its
  *  from-date, ordered by from-date. `gradeGrace` is, by grade, the grace days in force (null: none). `gradeProofThreshold` is, by grade, the grade's own proof threshold in force (two decimals; null: none — the sheet's applies). `permissions` is, by action, the roles that may take it ('' for the standing rule). `pot` (two decimals) is shared out among each balanced pool's members, null when blank (none); not dated. `parent` is the id of the sheet whose rates this one falls back to, null when none; not dated. */
-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; noteThreshold?: string | null; entryDate?: string | null; gradeGrace?: Partial<Record<string, number | null>>; gradeProofThreshold?: Partial<Record<string, string | null>>; pot?: string | null; parent?: string | null };
+export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; noteThreshold?: string | null; entryDate?: string | null; gradeGrace?: Partial<Record<string, number | null>>; gradeProofThreshold?: Partial<Record<string, string | null>>; pot?: string | null; parent?: string | null; fiscalStartMonth?: number };
 
 /** The actions the permission matrix covers: each takes a comma separated list of roles that may do
  *  it; a blank entry keeps the standing rule (open, settle, void and close by clerk and steward;
@@ -87,7 +87,7 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
 /** The settings the form changed: an absent key is left as it is; a blank clerk limit means no
  *  limit; a blank policy date means the sheet's today. `from` gives, by key, the date a dated
  *  setting saved is recorded from (absent: the sheet's today). */
-export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; noteThreshold?: string; entryDate?: string; gradeGrace?: Partial<Record<Grade, string>>; gradeProofThreshold?: Partial<Record<Grade, string>>; permissions?: Partial<Record<PermAction, string>>; pot?: string; parent?: string; from?: Partial<Record<DatedKey, string>> };
+export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; noteThreshold?: string; entryDate?: string; gradeGrace?: Partial<Record<Grade, string>>; gradeProofThreshold?: Partial<Record<Grade, string>>; permissions?: Partial<Record<PermAction, string>>; pot?: string; parent?: string; fiscalStartMonth?: string; from?: Partial<Record<DatedKey, string>> };
 
 /** Save the settings the form changed. */
 export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
@@ -122,6 +122,8 @@ export function saveSettings(sheetId: string, change: SettingsChange, user: stri
       changePot: change.pot !== undefined,
       parent: change.parent ? change.parent : null,
       changeParent: change.parent !== undefined,
+      fiscalStartMonth: change.fiscalStartMonth === undefined ? null : Number(change.fiscalStartMonth),
+      changeFiscalStartMonth: change.fiscalStartMonth !== undefined,
       from: change.from ?? {},
       permissions: change.permissions ?? {},
     },
@@ -185,6 +187,22 @@ export const PARENT = /^[A-Za-z0-9._-]{1,100}$/;
 
 /** A pot as the form takes it: 0.00 or more, with up to two decimals, or blank for none. */
 export const POT = LIMIT;
+
+/** A fiscal year start month as the form takes it: a month, 1 to 12. */
+export const FISCAL_START_MONTH = /^(0?[1-9]|1[0-2])$/;
+
+/** The month (1 to 12) the sheet's fiscal year starts in, once its settings are loaded; 1 unless set. */
+export function useFiscalStartMonth(sheetId: string, user: string, enabled = true): number | undefined {
+  const settings = useSettings(sheetId, user, enabled).data;
+  return settings ? (settings.fiscalStartMonth ?? 1) : undefined;
+}
+
+/** The fiscal year (FY<yyyy>, by the calendar year its first day falls in) a date (yyyy-MM-dd) falls in. */
+export function fiscalYearOf(date: string, startMonth: number): string {
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  return `FY${month >= startMonth ? year : year - 1}`;
+}
 
 /** A floor as the form takes it: 0.00 or more, with up to two decimals. */
 export const FLOOR = LIMIT;

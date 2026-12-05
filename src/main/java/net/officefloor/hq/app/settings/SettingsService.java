@@ -178,7 +178,8 @@ public class SettingsService {
      * (null: off), then each grade's grace days given in {@code gradeGrace} (A, B, C; null: none), then each
      * grade's proof threshold given in {@code gradeProofThreshold} (A, B, C; null: none), then the pot
      * when {@code setPot} (null: none; not dated), then the parent sheet when {@code setParent} (null: none;
-     * not dated — a parent refused is refused before anything is saved). Each
+     * not dated — a parent refused is refused before anything is saved), then the fiscal year start
+     * month when {@code setFiscalStartMonth} (1 to 12; not dated — refused before anything is saved). Each
      * dated setting (all but the policy date and the period numbering date) is recorded from its
      * from-date in {@code from}, by key, or from the sheet's today when none is given.
      */
@@ -190,10 +191,13 @@ public class SettingsService {
             boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold,
             boolean setEntryDate, LocalDate entryDate, Map<String, Integer> gradeGrace,
             Map<String, BigDecimal> gradeProofThreshold, boolean setPot, BigDecimal pot, boolean setParent,
-            String parent) {
+            String parent, boolean setFiscalStartMonth, Integer fiscalStartMonth) {
         Sheet saved = sheets.load(sheetId, user);
         if (setParent) {
             checkParent(sheetId, parent);
+        }
+        if (setFiscalStartMonth) {
+            checkFiscalStartMonth(fiscalStartMonth);
         }
         Map<String, LocalDate> froms = from == null ? Map.of() : from;
         if (setLimit) {
@@ -268,7 +272,26 @@ public class SettingsService {
         if (setParent) {
             saved = setParent(sheetId, user, parent);
         }
+        if (setFiscalStartMonth) {
+            saved = setFiscalStartMonth(sheetId, user, fiscalStartMonth);
+        }
         return saved;
+    }
+
+    /** Refuse (400) a fiscal year start month that is not a month, 1 to 12. */
+    private static void checkFiscalStartMonth(Integer month) {
+        if (month == null || month < 1 || month > 12) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A fiscal year start month is 1 to 12.");
+        }
+    }
+
+    /** Change the month (1 to 12) the sheet's fiscal year starts in. Not dated; no figure in the audit moves. */
+    @Transactional
+    public Sheet setFiscalStartMonth(String sheetId, String user, Integer month) {
+        checkFiscalStartMonth(month);
+        String value = String.valueOf(month);
+        return sheets.record(sheetId, user, Sheet.FISCAL_START_MONTH, null, value, false, () -> audit.change(
+                "SETTING_CHANGED", sheetId, user, "key=" + Sheet.FISCAL_START_MONTH, "value=" + value));
     }
 
     /**

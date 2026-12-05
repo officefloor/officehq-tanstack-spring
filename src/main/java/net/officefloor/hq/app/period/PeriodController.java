@@ -1,6 +1,8 @@
 package net.officefloor.hq.app.period;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -79,6 +81,18 @@ public class PeriodController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody GenerateRequest request) {
         return new GenerateResult(service.generate(sheetId, userOf(user), request.from(), request.to()));
+    }
+
+    /** A fiscal year's generation: the year (FY<yyyy>), null for the fiscal year of the sheet's today. */
+    public record GenerateFiscalYearRequest(@Min(1) @Max(9998) Integer year) {
+    }
+
+    @PostMapping("/generate-fiscal-year")
+    public GenerateResult generateFiscalYear(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid @NotNull GenerateFiscalYearRequest request) {
+        return new GenerateResult(service.generateFiscalYear(sheetId, userOf(user), request.year()));
     }
 
     @PostMapping("/{id}/close")

@@ -9,8 +9,8 @@ import { usePeople } from '../people/peopleQuery';
 import { useRates } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { useFloor, useLate } from '../settings/settingsQuery';
-import { addPeriod, closePeriod, softClosePeriod, generatePeriods, reopenPeriod, periodsKey, usePeriods } from './periodsQuery';
+import { fiscalYearOf, useFiscalStartMonth, useFloor, useLate } from '../settings/settingsQuery';
+import { addPeriod, closePeriod, softClosePeriod, generateFiscalYear, generatePeriods, reopenPeriod, periodsKey, usePeriods } from './periodsQuery';
 import type { Period } from './periodsQuery';
 import { periodDueTotal } from './periodDueTotal';
 
@@ -27,6 +27,7 @@ function Periods() {
   const rates = useRates(sheetId, user, sheet.isSuccess);
   const floor = useFloor(sheetId, user, sheet.isSuccess);
   const late = useLate(sheetId, user, sheet.isSuccess);
+  const fiscalStart = useFiscalStartMonth(sheetId, user, sheet.isSuccess);
 
   if (!user || !sheet.data) return null;
   const ready = people.data && claims.data && rates.data && floor && late;
@@ -43,6 +44,7 @@ function Periods() {
             <th>Period</th>
             <th>From</th>
             <th>To</th>
+            <th>Fiscal year</th>
             <th>Due total</th>
             <th>Closed</th>
             <th></th>
@@ -54,6 +56,7 @@ function Periods() {
               <td data-testid="period-name">{p.name}</td>
               <td data-testid="period-from">{p.from}</td>
               <td data-testid="period-to">{p.to}</td>
+              <td data-testid="period-fy">{fiscalStart !== undefined ? fiscalYearOf(p.from, fiscalStart) : ''}</td>
               <td data-testid="period-due-total">
                 {ready || p.closed ? periodDueTotal(p, people.data ?? [], claims.data ?? [], rates.data ?? [], floor ?? '0.00', late ?? { today: '', terms: 0, latePct: '0.00' }) : ''}
               </td>
@@ -225,11 +228,13 @@ function PeriodForm({ sheetId, user }: { sheetId: string; user: string }) {
   );
 }
 
-// Generates one period per calendar month between two dates, and shows how many were made.
+// Generates one period per calendar month between two dates, or the twelve monthly periods of a
+// fiscal year (by the same rule), and shows how many were made.
 function GenerateForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [year, setYear] = useState('');
   const [error, setError] = useState('');
   const [made, setMade] = useState<number | null>(null);
 
@@ -241,6 +246,30 @@ function GenerateForm({ sheetId, user }: { sheetId: string; user: string }) {
     },
     onError: () => setError('The periods could not be generated: the to-date is before the from-date.'),
   });
+
+  const generateFy = useSingleMutation({
+    mutationFn: (y: number | null) => generateFiscalYear(sheetId, y, user),
+    onSuccess: async (r) => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+      setMade(r.made);
+    },
+    onError: () => setError('The fiscal year’s periods could not be generated: the year is not a year.'),
+  });
+
+  const submitFy = () => {
+    setError('');
+    setMade(null);
+    const y = year.trim();
+    if (y !== '' && !/^\d{1,4}$/.test(y)) {
+      setError('A fiscal year is a year (yyyy).');
+      return;
+    }
+    if (y !== '' && (Number(y) < 1 || Number(y) > 9998)) {
+      setError('A fiscal year is a year (yyyy).');
+      return;
+    }
+    generateFy.mutate(y === '' ? null : Number(y));
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -274,6 +303,13 @@ function GenerateForm({ sheetId, user }: { sheetId: string; user: string }) {
       </label>{' '}
       <button type="submit" data-testid="period-generate" disabled={generate.isPending}>
         Generate monthly periods
+      </button>{' '}
+      <label>
+        Fiscal year FY{' '}
+        <input data-testid="period-generate-fy-year" inputMode="numeric" placeholder="yyyy" value={year} onChange={field(setYear)} />
+      </label>{' '}
+      <button type="button" data-testid="period-generate-fy" disabled={generateFy.isPending} onClick={submitFy}>
+        Generate fiscal year
       </button>
       {made !== null && (
         <span>
