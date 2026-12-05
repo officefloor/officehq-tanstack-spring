@@ -70,6 +70,12 @@ public class TreeSearchService {
         return found;
     }
 
+    /** Every person of the sheet's tree, in the order {@link #search} lists them. */
+    @Transactional(readOnly = true)
+    public List<Found> treePeople(String sheetId) {
+        return search(sheetId, "");
+    }
+
     private static boolean matches(Person p, String needle) {
         if (needle.isEmpty() || p.getName().toLowerCase(Locale.ROOT).contains(needle)) {
             return true;
