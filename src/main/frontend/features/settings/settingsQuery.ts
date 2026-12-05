@@ -30,8 +30,8 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
 
 /** The actions the permission matrix covers: each takes a comma separated list of roles that may do
  *  it; a blank entry keeps the standing rule (open, settle, void and close by clerk and steward;
- *  reassign and reopen by steward). Not dated. */
-export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+ *  reassign and reopen by steward; today by anyone but a viewer). Not dated. */
+export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen', 'today'] as const;
 export type PermAction = (typeof PERM_ACTIONS)[number];
 
 /** The standing rule of each action, shown beside a blank entry. */
@@ -42,6 +42,7 @@ export const PERM_STANDING: Record<PermAction, string> = {
   reassign: 'steward',
   close: 'clerk,steward',
   reopen: 'steward',
+  today: 'clerk,steward',
 };
 
 /** A permission entry as the form takes it: roles (clerk, steward) separated by commas, or blank. */

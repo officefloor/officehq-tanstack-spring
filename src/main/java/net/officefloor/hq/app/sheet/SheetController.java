@@ -96,6 +96,7 @@ public class SheetController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String id,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid TodayRequest request) {
+        settings.requireAllowed(id, userOf(user), "today", "Your role may not change the sheet's today.");
         boolean changes = !request.today().equals(service.today(id, userOf(user)));
         return SheetView.of(service.setToday(id, userOf(user), request.today(), () -> {
             periods.autoClose(id, userOf(user));

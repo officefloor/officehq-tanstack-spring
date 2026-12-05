@@ -24,7 +24,7 @@ import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuer
 // settled or approved while it has no proof; a grade's own proof threshold (blank: none), in force on
 // the claim's date for its person's grade then, takes the sheet's place when one is set. A claim whose due is above the note threshold in force
 // on its date (blank: none) cannot be opened while its note is empty. The permission matrix gives, for each of open, settle,
-// void, reassign, close and reopen, the roles that may do it (blank: the standing rule); it is not
+// void, reassign, close, reopen and today, the roles that may do it (blank: the standing rule); it is not
 // dated. The entry date (blank: off) is the date a new claim with no date given takes in place of the
 // sheet's today; it is not dated. The pot (blank: none) is shared out among the members of each
 // balanced pool as their cuts; it is not dated. The parent (blank: none) is the sheet whose rates

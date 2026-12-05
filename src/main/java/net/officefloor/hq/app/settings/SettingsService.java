@@ -92,6 +92,8 @@ public class SettingsService {
         m.put("reassign", List.of(Role.STEWARD));
         m.put("close", both);
         m.put("reopen", List.of(Role.STEWARD));
+        // anyone but a viewer may change the sheet's today
+        m.put("today", both);
         return java.util.Collections.unmodifiableMap(m);
     }
 
