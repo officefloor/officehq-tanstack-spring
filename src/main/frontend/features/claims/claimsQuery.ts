@@ -326,6 +326,12 @@ export function bulkRedate(sheetId: string, ids: number[], date: string, user: s
   return postJson<{ redated: number; refused: number }>(`${base(sheetId)}/claims/bulk-redate`, { ids, date }, user);
 }
 
+/** Void the given claims together, in list order, each as a single void from its row would, with the
+ *  reason chosen from the sheet's list; those that cannot be voided are left as they are. */
+export function bulkVoid(sheetId: string, ids: number[], reason: string, user: string) {
+  return postJson<{ voided: number; refused: number }>(`${base(sheetId)}/claims/bulk-void`, { ids, reason: reason || null }, user);
+}
+
 /** Paste lines of name,amount,date,note: a DRAFT claim per line, all or none; how many were added. */
 export function pasteClaims(sheetId: string, text: string, user: string) {
   return postJson<{ added: number }>(`${base(sheetId)}/claims/paste`, { text }, user);

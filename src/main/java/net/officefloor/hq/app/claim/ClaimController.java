@@ -291,6 +291,25 @@ public class ClaimController {
         return new BulkRedateView(r.done(), r.refused());
     }
 
+    /** A bulk void: the claims to void and the reason chosen from the sheet's list (none: null or blank). */
+    public record BulkVoidRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @Size(max = 1000) String reason) {
+    }
+
+    /** How a bulk void went: how many claims were voided and how many were refused. */
+    public record BulkVoidView(int voided, int refused) {
+    }
+
+    /** Void the selected claims together, in list order; a claim that cannot be voided is left as it is. */
+    @ViewerCounts
+    @PostMapping("/claims/bulk-void")
+    public BulkVoidView bulkVoid(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid BulkVoidRequest request) {
+        ClaimService.BulkResult r = service.bulkVoid(sheetId, userOf(user), request.ids(), request.reason());
+        return new BulkVoidView(r.done(), r.refused());
+    }
+
     /** How a bulk settle went (all or nothing): how many claims settled (or went PENDING) and how many were refused. */
     public record BulkSettleView(int settled, int refused) {
     }

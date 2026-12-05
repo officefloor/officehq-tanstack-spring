@@ -1339,6 +1339,15 @@ public class ClaimService {
         return bulk(sheetId, user, ids, id -> redate(sheetId, user, id, date));
     }
 
+    /**
+     * Void the selected claims together, in list order, each in its own change by exactly the rules of
+     * voiding one claim from its row (with its CLAIM_VOIDED and rollup lines), with the reason chosen
+     * from the sheet's list; one that cannot be voided is refused and left as it is, writing nothing.
+     */
+    public BulkResult bulkVoid(String sheetId, String user, List<Long> ids, String reason) {
+        return bulk(sheetId, user, ids, id -> moveTo(sheetId, user, id, ClaimStatus.VOID, reason));
+    }
+
     /** Move the selected claims, in list order, each in its own change; a refused one is left as it is. */
     private BulkResult bulkMove(String sheetId, String user, List<Long> ids, ClaimStatus next) {
         return bulk(sheetId, user, ids, id -> moveTo(sheetId, user, id, next));
