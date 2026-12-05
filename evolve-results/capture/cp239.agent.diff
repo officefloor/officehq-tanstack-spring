@@ -1,0 +1,43 @@
+diff --git a/src/main/frontend/features/periods/periodDueTotal.ts b/src/main/frontend/features/periods/periodDueTotal.ts
+index 28dbbd4dc..71f286367 100644
+--- a/src/main/frontend/features/periods/periodDueTotal.ts
++++ b/src/main/frontend/features/periods/periodDueTotal.ts
+@@ -101,3 +101,9 @@ export function classicPeriodDueTotal(period: Period, people: Person[], claims:
+   }
+   return formatCents(cents);
+ }
++
++/** How many claims belong to a period (a claim's period is the one containing its due-by), leaving
++ *  out VOID and DELETED claims. */
++export function periodClaimsCount(period: Period, claims: Claim[]): number {
++  return claims.filter((c) => c.dueBy >= period.from && c.dueBy <= period.to && c.status !== 'VOID' && c.status !== 'DELETED').length;
++}
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 7298499ab..5b929c162 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -13,7 +13,7 @@ import { fiscalYearOf, useFiscalStartMonth, useFloor, useLate } from '../setting
+ import { addPeriod, closePeriod, lockPeriod, softClosePeriod, generateFiscalYear, generatePeriods, generateQuarters, reopenPeriod, periodsKey, usePeriods } from './periodsQuery';
+ import type { PeriodInput } from './periodsQuery';
+ import type { Period } from './periodsQuery';
+-import { periodDueTotal } from './periodDueTotal';
++import { periodClaimsCount, periodDueTotal } from './periodDueTotal';
+ 
+ const DATE = /^\d{4}-\d{2}-\d{2}$/;
+ 
+@@ -50,6 +50,7 @@ function Periods() {
+             <th>Closed</th>
+             <th>Cap</th>
+             <th>Locked</th>
++            <th>Claims</th>
+             <th></th>
+           </tr>
+         </thead>
+@@ -66,6 +67,7 @@ function Periods() {
+               <td data-testid="period-closed">{p.closed ? (p.soft ? 'soft' : 'yes') : 'no'}</td>
+               <td data-testid="period-cap">{p.cap ?? ''}</td>
+               <td data-testid="period-locked">{p.locked ? 'yes' : 'no'}</td>
++              <td data-testid="period-claims-count">{claims.data ? periodClaimsCount(p, claims.data) : ''}</td>
+               <td>
+                 <PeriodActions sheetId={sheetId} user={user} period={p} />
+               </td>
