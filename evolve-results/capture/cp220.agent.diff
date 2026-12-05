@@ -1,0 +1,107 @@
+diff --git a/src/main/frontend/features/plans/plans.slot.tsx b/src/main/frontend/features/plans/plans.slot.tsx
+index 15960f25b..48d68bb4d 100644
+--- a/src/main/frontend/features/plans/plans.slot.tsx
++++ b/src/main/frontend/features/plans/plans.slot.tsx
+@@ -49,14 +49,17 @@ function PlanRow({ plan: p, sheetId, user }: { plan: Plan; sheetId: string; user
+   const change = useSingleMutation({
+     mutationFn: (a: string) => changePlanAmount(sheetId, p.id, a, user),
+     onSuccess: async () => {
+-      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
++      // the plan's DRAFT claims take the new amount too: the claims and totals are re-read
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
+       setAmount('');
+     },
+     onError: (e) =>
+       setError(
+         e instanceof HttpError && (e.status === 400 || e.status === 422)
+           ? 'An amount has up to two decimals (and is not negative).'
+-          : "The plan's amount could not be changed.",
++          : e instanceof HttpError && (e.status === 409 || e.status === 423)
++            ? "One of the plan's DRAFT claims cannot take the new amount."
++            : "The plan's amount could not be changed.",
+       ),
+   });
+ 
+diff --git a/src/main/frontend/features/plans/plansQuery.ts b/src/main/frontend/features/plans/plansQuery.ts
+index 98a2a155c..480dcaeb6 100644
+--- a/src/main/frontend/features/plans/plansQuery.ts
++++ b/src/main/frontend/features/plans/plansQuery.ts
+@@ -68,8 +68,10 @@ export function pausePlan(sheetId: string, planId: number, on: boolean, user: st
+   return postJson<Plan>(`${base(sheetId)}/plans/${planId}/${on ? 'pause' : 'resume'}`, {}, user);
+ }
+ 
+-/** Change a plan's amount for the claims generated from now on (those already generated keep
+- *  theirs); the server refuses (422) an amount that is negative or has more than two decimals. */
++/** Change a plan's amount for the claims generated from now on and those it generated that are
++ *  still DRAFT (each edited as the claim form would; the others keep theirs); the server refuses
++ *  (422) an amount that is negative or has more than two decimals, and refuses the whole change when
++ *  one of those DRAFT claims cannot be edited (409/423). */
+ export function changePlanAmount(sheetId: string, planId: number, amount: string, user: string) {
+   return postJson<Plan>(`${base(sheetId)}/plans/${planId}/amount`, { amount }, user);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index bb549a180..732be8841 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -294,6 +294,21 @@ public class ClaimService {
+                 claim.getRef(), claim.getTags());
+     }
+ 
++    /**
++     * Change a claim's amount only if it is still a DRAFT, exactly as {@link #updateAmount} would:
++     * true when it was changed; false, writing nothing, for a claim in any other status, one that is
++     * gone, or one already of that amount.
++     */
++    @Transactional
++    public boolean updateDraftAmount(String sheetId, String user, long id, BigDecimal amount) {
++        Claim claim = claims.lockByIdAndSheetId(id, sheetId).orElse(null);
++        if (claim == null || claim.getStatus() != ClaimStatus.DRAFT || claim.getAmount().compareTo(amount) == 0) {
++            return false;
++        }
++        updateAmount(sheetId, user, id, amount);
++        return true;
++    }
++
+     /**
+      * Open a claim's editor: the claim is locked for every other user until the editor is saved or
+      * cancelled, or the sheet's today changes. Refused, taking no lock, for a claim that cannot be
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanClaimRepository.java b/src/main/java/net/officefloor/hq/app/plan/PlanClaimRepository.java
+index 1b4da82ce..c1f09af5f 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanClaimRepository.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanClaimRepository.java
+@@ -9,6 +9,9 @@ public interface PlanClaimRepository extends JpaRepository<PlanClaim, Long> {
+ 
+     boolean existsByPlanIdAndDate(Long planId, LocalDate date);
+ 
++    /** The claims a plan has made, in the order they were made. */
++    List<PlanClaim> findByPlanIdOrderByIdAsc(Long planId);
++
+     /** How many claims each of the sheet's plans has made: rows of plan id and count. */
+     @Query("SELECT pc.planId, COUNT(pc) FROM PlanClaim pc WHERE pc.planId IN "
+             + "(SELECT p.id FROM Plan p WHERE p.sheetId = :sheetId) GROUP BY pc.planId")
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanService.java b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+index 6e3afbcfe..3460916a6 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanService.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+@@ -238,7 +238,7 @@ public class PlanService {
+ 
+     /**
+      * Change a plan's amount as of the sheet's today: the claims generated from now on take the new
+-     * amount, those already generated keep theirs; the change is listed on the plan. Refused (422) for
++     * amount, as do those already generated that are still DRAFT (others keep theirs); the change is listed on the plan. Refused (422) for
+      * an amount that is negative or has more than two decimals.
+      */
+     @Transactional
+@@ -260,6 +260,12 @@ public class PlanService {
+         changes.saveAndFlush(new PlanChange(planId, today, money));
+         audit.change("PLAN_CHANGED", sheetId, user, "name=" + person.getName(), "start=" + plan.getStart(),
+                 "amount=" + money.toPlainString());
++        // the claims it generated that are still DRAFT take the new amount, each as the claim form
++        // would edit it (a refused edit refuses the whole change); the others keep theirs
++        String onSheet = plan.getTargetSheetId() == null ? sheetId : plan.getTargetSheetId();
++        for (PlanClaim made : planClaims.findByPlanIdOrderByIdAsc(planId)) {
++            claims.updateDraftAmount(onSheet, user, made.getClaimId(), money);
++        }
+         Map<Long, Long> counts = new HashMap<>();
+         for (Object[] row : planClaims.countsBySheet(sheetId)) {
+             counts.put((Long) row[0], (Long) row[1]);
