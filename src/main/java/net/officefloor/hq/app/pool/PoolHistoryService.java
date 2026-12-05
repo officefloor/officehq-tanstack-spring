@@ -21,12 +21,13 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The sheet's pools with each member's cut history: for every period whose to-date is on or before
- * the sheet's today (by from-date), the member's cut as it stood at the end of that period — the
- * pools, their members, the pot and the holds as they were then (see {@link SheetHistory}), with
- * that day as the sheet's today — null when there was none (the member, its pool or a cut did not
- * exist then). The history is worked out in a transaction that is then rolled back: nothing is
- * stored and nothing audited.
+ * The sheet's pools with each member's cut history: for every period (by from-date) that is closed
+ * or soft-closed, the member's cut as it was fixed when the period closed (whenever that was); for
+ * every other period whose to-date is on or before the sheet's today, the member's cut as it stood at
+ * the end of that period — the pools, their members, the pot and the holds as they were then (see
+ * {@link SheetHistory}), with that day as the sheet's today. Null when there was none (the member,
+ * its pool or a cut did not exist then). The history is worked out in a transaction that is then
+ * rolled back: nothing is stored and nothing audited.
  */
 @Service
 public class PoolHistoryService {
@@ -87,23 +88,34 @@ public class PoolHistoryService {
             return out;
         }
         LocalDate today = sheet.getToday();
-        List<Period> ended = periods.findBySheetIdOrderByFromAscIdAsc(sheetId).stream()
-                .filter(p -> p.getTo() != null && !p.getTo().isAfter(today)).toList();
-        if (ended.isEmpty()) {
+        List<Period> shown = periods.findBySheetIdOrderByFromAscIdAsc(sheetId).stream()
+                .filter(p -> p.isClosed() || (p.getTo() != null && !p.getTo().isAfter(today))).toList();
+        if (shown.isEmpty()) {
             return out;
+        }
+        // A closed (or soft-closed) period shows the cuts fixed when it closed; read before the
+        // sheet's rows are put back.
+        Map<Long, Map<String, String>> fixed = new HashMap<>();
+        for (Period p : shown) {
+            if (p.isClosed()) {
+                Map<String, String> cuts = new HashMap<>();
+                p.getClosedPoolCuts().forEach((k, v) -> cuts.put(k, v.setScale(2, java.math.RoundingMode.HALF_EVEN)
+                        .toPlainString()));
+                fixed.put(p.getId(), cuts);
+            }
         }
         // Latest date first: putting the sheet back to a date removes the people added after it, and
         // with them (by cascade) rows not journalled, such as their crews; an earlier date needs none of those.
         Map<LocalDate, Map<String, String>> byDate = new HashMap<>();
-        List<LocalDate> dates = ended.stream().map(Period::getTo).distinct()
+        List<LocalDate> dates = shown.stream().filter(p -> !p.isClosed()).map(Period::getTo).distinct()
                 .sorted(java.util.Comparator.reverseOrder()).toList();
         for (LocalDate date : dates) {
             byDate.put(date, cutsAsOf(sheetId, date));
         }
-        for (Period p : ended) {
-            out.put(p.getName(), byDate.get(p.getTo()));
+        for (Period p : shown) {
+            out.put(p.getName(), p.isClosed() ? fixed.get(p.getId()) : byDate.get(p.getTo()));
         }
-        if (putBack) {
+        if (putBack && !dates.isEmpty()) {
             entityManager.flush();
             history.restore(sheetId, today);
             entityManager.clear();
@@ -153,7 +165,6 @@ public class PoolHistoryService {
 
     /** A member's line: its pool (or crew) and the person or pool it is. */
     private static String key(PoolService.PoolSummary pool, PoolService.MemberSummary m) {
-        return (pool.crew() ? "crew-" : "pool-") + pool.id() + "/"
-                + (m.poolId() != null ? "pool-" + m.poolId() : "person-" + m.personId());
+        return PoolService.memberKey(pool, m);
     }
 }

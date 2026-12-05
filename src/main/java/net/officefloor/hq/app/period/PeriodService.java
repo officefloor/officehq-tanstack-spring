@@ -8,6 +8,7 @@ import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.pool.PoolService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.settings.SettingsService;
 import net.officefloor.hq.app.sheet.SheetRepository;
@@ -28,9 +29,11 @@ public class PeriodService {
     private final RollupService rollup;
     private final SettingsService settings;
     private final PersonRepository people;
+    private final PoolService pools;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, SheetRepository sheetRows, Audit audit,
-            RollupService rollup, SettingsService settings, PersonRepository people) {
+            RollupService rollup, SettingsService settings, PersonRepository people, PoolService pools) {
+        this.pools = pools;
         this.people = people;
         this.rollup = rollup;
         this.settings = settings;
@@ -206,7 +209,8 @@ public class PeriodService {
     }
 
     /**
-     * Close a period (open or soft-closed), fixing its due-total as the screen shows it now. Refused
+     * Close a period (open or soft-closed), fixing its due-total, and every pool member's cut for
+     * it, as the screen shows them now. Refused
      * (403) for a role the permission matrix does not allow, (409) when it is already closed outright.
      */
     @Transactional
@@ -272,8 +276,10 @@ public class PeriodService {
         Map<Long, BigDecimal> carried = new LinkedHashMap<>();
         rollup.carried(sheetId, period, periods.findBySheetIdOrderByFromAscIdAsc(sheetId))
                 .forEach((person, c) -> carried.put(person, new BigDecimal(c)));
+        // every pool member's cut as it stands now is fixed for the period
+        Map<String, BigDecimal> poolCuts = sheetRows.findById(sheetId).map(pools::cutsNow).orElse(Map.of());
         String total = sum.toPlainString();
-        if (!period.close(sum, fixed, carried, softly)) {
+        if (!period.close(sum, fixed, carried, poolCuts, softly)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is already closed.");
         }
         Period saved = periods.saveAndFlush(period);
@@ -349,7 +355,7 @@ public class PeriodService {
     }
 
     /**
-     * Reopen a closed or soft-closed period, so its due-total is live again. Refused (403) for a role the
+     * Reopen a closed or soft-closed period, so its due-total and its pool cuts are live again. Refused (403) for a role the
      * permission matrix does not allow (a steward only, by the standing rule), (409) when the period is not closed.
      */
     @Transactional

@@ -67,6 +67,13 @@ public class Period {
     private Map<Long, BigDecimal> closedPersonCarried = new LinkedHashMap<>();
 
     /** Each person's opening balance for the period (by person id), added to their carried figure; none is 0.00. */
+    /** Each pool member's cut (by member key) fixed when the period closed; empty while open. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_pool_cut", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "member_key")
+    @Column(name = "cut", nullable = false)
+    private Map<String, BigDecimal> closedPoolCuts = new LinkedHashMap<>();
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "period_person_opening", joinColumns = @JoinColumn(name = "period_id"))
     @MapKeyColumn(name = "person_id")
@@ -159,6 +166,10 @@ public class Period {
         return closedPersonCarried;
     }
 
+    public Map<String, BigDecimal> getClosedPoolCuts() {
+        return closedPoolCuts;
+    }
+
     public Map<Long, BigDecimal> getOpenings() {
         return openings;
     }
@@ -175,11 +186,11 @@ public class Period {
 
     /**
      * Close the period (soft-close when {@code softly}), fixing its due-total and each person's
-     * due-total and carried figure afresh;
+     * due-total and carried figure, and each pool member's cut, afresh;
      * false when it is already closed outright, or already soft-closed and asked to soft-close again.
      */
     public boolean close(BigDecimal total, Map<Long, BigDecimal> personTotals, Map<Long, BigDecimal> personCarried,
-            boolean softly) {
+            Map<String, BigDecimal> poolCuts, boolean softly) {
         if (closed && (!soft || softly)) {
             return false;
         }
@@ -190,6 +201,8 @@ public class Period {
         closedPersonTotals.putAll(personTotals);
         closedPersonCarried.clear();
         closedPersonCarried.putAll(personCarried);
+        closedPoolCuts.clear();
+        closedPoolCuts.putAll(poolCuts);
         return true;
     }
 
@@ -203,6 +216,7 @@ public class Period {
         closedTotal = null;
         closedPersonTotals.clear();
         closedPersonCarried.clear();
+        closedPoolCuts.clear();
         return true;
     }
 

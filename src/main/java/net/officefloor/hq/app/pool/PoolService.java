@@ -63,8 +63,9 @@ public class PoolService {
 
     /**
      * A member as the screen shows it: a person (personId set) or a pool (poolId set); cut is two
-     * decimals, null when the pool has none. history is the member's cut at the end of each period
-     * whose to-date is on or before the sheet's today (see {@link PoolHistoryService}).
+     * decimals, null when the pool has none. history is the member's cut for each period whose
+     * to-date is on or before the sheet's today, or that is closed: as fixed at its close when
+     * closed, else at the end of the period (see {@link PoolHistoryService}).
      */
     public record MemberSummary(Long personId, Long poolId, String name, String share, boolean retired, String cut,
             boolean held, String from, String to, boolean current, List<PeriodCut> history) {
@@ -173,6 +174,28 @@ public class PoolService {
         List<PoolSummary> out = new ArrayList<>(all.stream().map(p -> done.get(p.getId())).toList());
         out.addAll(crewPools(sheetId, byId, pot, today));
         return out;
+    }
+
+    /**
+     * Each member's cut (by {@link #memberKey}) as the sheet stands now, for the members with a cut:
+     * what closing a period fixes.
+     */
+    public Map<String, BigDecimal> cutsNow(Sheet sheet) {
+        Map<String, BigDecimal> out = new LinkedHashMap<>();
+        for (PoolSummary pool : summaries(sheet)) {
+            for (MemberSummary m : pool.members()) {
+                if (m.cut() != null) {
+                    out.put(memberKey(pool, m), new BigDecimal(m.cut()));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** A member's line: its pool (or crew) and the person or pool it is. */
+    public static String memberKey(PoolSummary pool, MemberSummary m) {
+        return (pool.crew() ? "crew-" : "pool-") + pool.id() + "/"
+                + (m.poolId() != null ? "pool-" + m.poolId() : "person-" + m.personId());
     }
 
     /**
