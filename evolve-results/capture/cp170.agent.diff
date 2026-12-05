@@ -1,0 +1,193 @@
+diff --git a/src/main/frontend/features/crews/crews.slot.tsx b/src/main/frontend/features/crews/crews.slot.tsx
+index de9b21a96..9151d2f14 100644
+--- a/src/main/frontend/features/crews/crews.slot.tsx
++++ b/src/main/frontend/features/crews/crews.slot.tsx
+@@ -25,7 +25,7 @@ export function crewDueTotal(crew: Crew, people: Person[], claims: Claim[], rate
+   const byId = new Map(people.map((p) => [p.id, p]));
+   let cents = 0;
+   for (const id of [crew.leadId, ...crew.members.map((m) => m.personId)]) {
+-    const p = byId.get(id);
++    const p = id === null ? undefined : byId.get(id);
+     if (!p) continue;
+     const d = dueTotal(p, claims, rates, today, floor, late);
+     if (d !== NA) cents += toCents(d);
+diff --git a/src/main/frontend/features/crews/crewsQuery.ts b/src/main/frontend/features/crews/crewsQuery.ts
+index 8c8696f09..1c52cc7fc 100644
+--- a/src/main/frontend/features/crews/crewsQuery.ts
++++ b/src/main/frontend/features/crews/crewsQuery.ts
+@@ -5,8 +5,9 @@ import { sheetKey } from '../sheet/sheetQuery';
+ /** A member of a crew (never its lead). */
+ export type CrewMember = { personId: number; name: string };
+ 
+-/** A crew on the sheet: its name, its lead (a person) and its members, in the order added. */
+-export type Crew = { id: number; name: string; leadId: number; lead: string; members: CrewMember[] };
++/** A crew on the sheet: its name, its lead (a person; null and '' once the lead has left the
++ *  sheet) and its members, in the order added. */
++export type Crew = { id: number; name: string; leadId: number | null; lead: string; members: CrewMember[] };
+ 
+ // Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
+ export const crewsKey = (sheetId: string) => [...sheetKey(sheetId), 'crews'] as const;
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 8b1d092d5..cc86aeebc 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -16,7 +16,8 @@ import { useFloor, useLate } from '../settings/settingsQuery';
+ const DATE = /^\d{4}-\d{2}-\d{2}$/;
+ 
+ // The sheet's rates: a form that sets a grade's rate from a date, the rate in force on the sheet's
+-// today for each grade, and every rate each grade has, by from-date.
++// today for each grade, every rate each grade has, by from-date, and the rate calendar: the rate in
++// force on the first of each month of the sheet's today's calendar year (n/a when none).
+ function Rates() {
+   const [user] = useCurrentUser();
+   const [sheetId] = useSheetId();
+@@ -24,6 +25,9 @@ function Rates() {
+   const rates = useRates(sheetId, user, sheet.isSuccess);
+ 
+   if (!user || !sheet.data) return null;
++  // The rate calendar: the first of each month of the sheet's today's calendar year (yyyy-MM).
++  const year = sheet.data.today.slice(0, 4);
++  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+ 
+   return (
+     <section data-testid="rates">
+@@ -38,6 +42,9 @@ function Rates() {
+             <th>Grade</th>
+             <th>Rate in force today (%)</th>
+             <th>Rates by from-date</th>
++            {months.map((m) => (
++              <th key={m}>{m}</th>
++            ))}
+           </tr>
+         </thead>
+         <tbody>
+@@ -64,6 +71,14 @@ function Rates() {
+                     ))}
+                   </ul>
+                 </td>
++                {months.map((m) => {
++                  const mp = rateFor(rates.data, g, `${m}-01`);
++                  return (
++                    <td key={m} data-testid={`rate-month-${g}-${m}`}>
++                      {rates.data ? (mp === undefined ? NA : mp) : ''}
++                    </td>
++                  );
++                })}
+               </tr>
+             );
+           })}
+diff --git a/src/main/java/db/migration/V86__crew_lead_optional.java b/src/main/java/db/migration/V86__crew_lead_optional.java
+new file mode 100644
+index 000000000..036e702a0
+--- /dev/null
++++ b/src/main/java/db/migration/V86__crew_lead_optional.java
+@@ -0,0 +1,41 @@
++package db.migration;
++
++import java.sql.Connection;
++import java.sql.ResultSet;
++import java.sql.Statement;
++import java.util.ArrayList;
++import java.util.List;
++import org.flywaydb.core.api.migration.BaseJavaMigration;
++import org.flywaydb.core.api.migration.Context;
++
++/**
++ * A crew outlives its lead: when the lead leaves the sheet (is transferred away) the crew stays,
++ * with no lead (lead_id null), its members still in it. The foreign key on lead_id was created
++ * unnamed, so it is looked up and replaced by one that sets the lead to null.
++ */
++public class V86__crew_lead_optional extends BaseJavaMigration {
++
++    @Override
++    public void migrate(Context context) throws Exception {
++        Connection c = context.getConnection();
++        List<String> keys = new ArrayList<>();
++        try (Statement s = c.createStatement();
++                ResultSet rs = s.executeQuery("SELECT k.CONSTRAINT_NAME FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE k"
++                        + " JOIN INFORMATION_SCHEMA.TABLE_CONSTRAINTS t ON t.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA"
++                        + " AND t.CONSTRAINT_NAME = k.CONSTRAINT_NAME"
++                        + " WHERE t.CONSTRAINT_TYPE = 'FOREIGN KEY' AND UPPER(k.TABLE_NAME) = 'CREW'"
++                        + " AND UPPER(k.COLUMN_NAME) = 'LEAD_ID' AND k.TABLE_SCHEMA = SCHEMA()")) {
++            while (rs.next()) {
++                keys.add(rs.getString(1));
++            }
++        }
++        try (Statement s = c.createStatement()) {
++            for (String key : keys) {
++                s.execute("ALTER TABLE crew DROP CONSTRAINT \"" + key + "\"");
++            }
++            s.execute("ALTER TABLE crew ALTER COLUMN lead_id SET NULL");
++            s.execute("ALTER TABLE crew ADD CONSTRAINT crew_lead FOREIGN KEY (lead_id) REFERENCES person (id)"
++                    + " ON DELETE SET NULL");
++        }
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/crew/Crew.java b/src/main/java/net/officefloor/hq/app/crew/Crew.java
+index e3b5bac81..557655dac 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/Crew.java
++++ b/src/main/java/net/officefloor/hq/app/crew/Crew.java
+@@ -7,7 +7,7 @@ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
+ 
+-/** A named crew on a sheet, led by one of its people. */
++/** A named crew on a sheet, led by one of its people (no lead once that person leaves the sheet). */
+ @Entity
+ @Table(name = "crew")
+ public class Crew {
+@@ -22,7 +22,7 @@ public class Crew {
+     @Column(name = "name", nullable = false, length = 200)
+     private String name;
+ 
+-    @Column(name = "lead_id", nullable = false)
++    @Column(name = "lead_id")
+     private Long leadId;
+ 
+     protected Crew() {
+diff --git a/src/main/java/net/officefloor/hq/app/crew/CrewService.java b/src/main/java/net/officefloor/hq/app/crew/CrewService.java
+index 124a2ae59..8c0a02e97 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/CrewService.java
++++ b/src/main/java/net/officefloor/hq/app/crew/CrewService.java
+@@ -30,8 +30,9 @@ public class CrewService {
+     public record MemberSummary(long personId, String name) {
+     }
+ 
+-    /** A crew with its lead and members (in the order added). */
+-    public record CrewSummary(long id, String name, long leadId, String lead, List<MemberSummary> members) {
++    /** A crew with its lead and members (in the order added); a lead no longer on the sheet (moved
++     *  away) leaves leadId null and lead blank, the crew staying with its members. */
++    public record CrewSummary(long id, String name, Long leadId, String lead, List<MemberSummary> members) {
+     }
+ 
+     private final CrewRepository crews;
+@@ -77,10 +78,8 @@ public class CrewService {
+         List<CrewSummary> out = new ArrayList<>();
+         for (Crew c : all) {
+             Person lead = byId.get(c.getLeadId());
+-            if (lead == null) {
+-                continue;
+-            }
+-            out.add(new CrewSummary(c.getId(), c.getName(), lead.getId(), lead.getName(), byCrew.get(c.getId())));
++            out.add(new CrewSummary(c.getId(), c.getName(), lead == null ? null : lead.getId(),
++                    lead == null ? "" : lead.getName(), byCrew.get(c.getId())));
+         }
+         return out;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index 12f694344..e37dfc6ef 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -184,10 +184,8 @@ public class PoolService {
+         List<PoolSummary> out = new ArrayList<>();
+         for (Crew c : all) {
+             List<Person> people = byCrew.get(c.getId());
+-            if (people.isEmpty() || !people.get(0).getId().equals(c.getLeadId())) {
+-                continue; // a crew whose lead is gone is not listed, as on the crews list
+-            }
+-            List<BigDecimal> shares = equalShares(people.size());
++            // a crew whose lead is gone (moved away) shares among its members alone, as on the crews list
++            List<BigDecimal> shares = people.isEmpty() ? List.of() : equalShares(people.size());
+             List<MemberSummary> list = new ArrayList<>();
+             for (int i = 0; i < people.size(); i++) {
+                 Person person = people.get(i);
