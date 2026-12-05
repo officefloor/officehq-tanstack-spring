@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -80,6 +81,32 @@ public class Plan {
             dates.add(d);
         }
         return dates;
+    }
+
+    /**
+     * The first {@code count} plan dates after {@code today} and on or before the end, in order.
+     */
+    public List<LocalDate> nextDates(LocalDate today, int count) {
+        List<LocalDate> next = new ArrayList<>();
+        if (day != null) {
+            for (YearMonth m = YearMonth.from(start); next.size() < count && !m.atDay(1).isAfter(end);
+                    m = m.plusMonths(1)) {
+                LocalDate d = m.atDay(Math.min(day, m.lengthOfMonth()));
+                if (!d.isBefore(start) && d.isAfter(today) && !d.isAfter(end)) {
+                    next.add(d);
+                }
+            }
+            return next;
+        }
+        LocalDate d = start;
+        if (!today.isBefore(start)) {
+            long steps = ChronoUnit.DAYS.between(start, today) / every + 1;
+            d = start.plusDays(steps * every);
+        }
+        for (; next.size() < count && !d.isAfter(end); d = d.plusDays(every)) {
+            next.add(d);
+        }
+        return next;
     }
 
     public Long getId() {

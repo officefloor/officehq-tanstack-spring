@@ -25,11 +25,12 @@ public class PlanController {
 
     /** A plan as the screen shows it; the amount always carries two decimals; generated is how many claims it has made. */
     public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
-            LocalDate end, long generated) {
+            LocalDate end, long generated, String nextDates) {
         static PlanView of(PlanService.PlanWithCount p) {
             Plan plan = p.plan();
             return new PlanView(plan.getId(), plan.getPersonId(), plan.getAmount().toPlainString(), plan.getStart(),
-                    plan.getEvery(), plan.getDay(), plan.getEnd(), p.generated());
+                    plan.getEvery(), plan.getDay(), plan.getEnd(), p.generated(),
+                    String.join(", ", p.nextDates().stream().map(LocalDate::toString).toList()));
         }
     }
 
@@ -64,9 +65,9 @@ public class PlanController {
             @PathVariable long personId,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid PlanRequest request) {
-        Plan plan = service.add(sheetId, userOf(user), personId, request.amount(), request.start(), request.every(),
+        PlanService.PlanWithCount plan = service.add(sheetId, userOf(user), personId, request.amount(), request.start(), request.every(),
                 request.day(), request.end());
-        return PlanView.of(new PlanService.PlanWithCount(plan, 0));
+        return PlanView.of(plan);
     }
 
     /** Make the plans' DRAFT claims due by the sheet's today. */

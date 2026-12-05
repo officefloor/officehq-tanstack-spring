@@ -112,7 +112,8 @@ function PlanCell({ person, sheetId, user }: { person: Person; sheetId: string; 
                 </>
               )}{' '}
               to <span data-testid="plan-end">{p.end}</span>; made{' '}
-              <span data-testid="plan-generated">{p.generated}</span>
+              <span data-testid="plan-generated">{p.generated}</span>; next{' '}
+              <span data-testid="plan-next-dates">{p.nextDates}</span>
             </li>
           ))}
       </ul>

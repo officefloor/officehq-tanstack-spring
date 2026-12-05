@@ -14,6 +14,8 @@ export type Plan = {
   day: number | null;
   end: string;
   generated: number;
+  /** The first five plan dates after the sheet's today and on or before the end, comma separated. */
+  nextDates: string;
 };
 
 // Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.

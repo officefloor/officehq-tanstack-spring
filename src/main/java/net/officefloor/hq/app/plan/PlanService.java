@@ -29,8 +29,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class PlanService {
 
-    /** A plan with how many claims it has made so far. */
-    public record PlanWithCount(Plan plan, long generated) {
+    /** How many next plan dates a plan shows. */
+    static final int NEXT_DATES = 5;
+
+    /** A plan with how many claims it has made so far, and its next dates after the sheet's today. */
+    public record PlanWithCount(Plan plan, long generated, List<LocalDate> nextDates) {
     }
 
     private final PlanRepository plans;
@@ -63,8 +66,9 @@ public class PlanService {
         for (Object[] row : planClaims.countsBySheet(sheetId)) {
             counts.put((Long) row[0], (Long) row[1]);
         }
+        LocalDate today = sheets.today(sheetId, user);
         return plans.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .map(p -> new PlanWithCount(p, counts.getOrDefault(p.getId(), 0L)))
+                .map(p -> new PlanWithCount(p, counts.getOrDefault(p.getId(), 0L), p.nextDates(today, NEXT_DATES)))
                 .toList();
     }
 
@@ -74,7 +78,7 @@ public class PlanService {
      * month not from 1 to 31, neither or both of an interval and a day, or an end before the start.
      */
     @Transactional
-    public Plan add(String sheetId, String user, long personId, BigDecimal amount, LocalDate start, Integer every,
+    public PlanWithCount add(String sheetId, String user, long personId, BigDecimal amount, LocalDate start, Integer every,
             Integer day, LocalDate end) {
         if (amount == null || amount.signum() < 0 || amount.stripTrailingZeros().scale() > 2) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
@@ -109,7 +113,7 @@ public class PlanService {
                 "amount=" + saved.getAmount().toPlainString(), "start=" + saved.getStart(),
                 saved.getDay() != null ? "day=" + saved.getDay() : "every=" + saved.getEvery(),
                 "end=" + saved.getEnd());
-        return saved;
+        return new PlanWithCount(saved, 0, saved.nextDates(sheets.today(sheetId, user), NEXT_DATES));
     }
 
     /** Generate the plans' claims: how many were made. */
