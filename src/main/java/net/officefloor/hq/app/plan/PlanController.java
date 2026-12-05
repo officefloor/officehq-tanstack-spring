@@ -26,13 +26,23 @@ public class PlanController {
 
     /** A plan as the screen shows it; the amount always carries two decimals; generated is how many claims it has made. */
     public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
-            LocalDate end, long generated, String nextDates, boolean paused) {
+            LocalDate end, long generated, String nextDates, boolean paused, List<ChangeView> changes) {
         static PlanView of(PlanService.PlanWithCount p) {
             Plan plan = p.plan();
             return new PlanView(plan.getId(), plan.getPersonId(), plan.getAmount().toPlainString(), plan.getStart(),
                     plan.getEvery(), plan.getDay(), plan.getEnd(), p.generated(),
-                    String.join(", ", p.nextDates().stream().map(LocalDate::toString).toList()), p.paused());
+                    String.join(", ", p.nextDates().stream().map(LocalDate::toString).toList()), p.paused(),
+                    p.changes().stream().map(c -> new ChangeView(c.getChangedOn(), c.getAmount().toPlainString()))
+                            .toList());
         }
+    }
+
+    /** A change of a plan's amount: the sheet's today it was made on, and the new amount (two decimals). */
+    public record ChangeView(LocalDate date, String amount) {
+    }
+
+    /** A plan's new amount. */
+    public record AmountRequest(@NotNull BigDecimal amount) {
     }
 
     /**
@@ -87,6 +97,16 @@ public class PlanController {
             @PathVariable long planId,
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
         return PlanView.of(service.pause(sheetId, userOf(user), planId, false));
+    }
+
+    /** Change a plan's amount for the claims generated from now on; refused (422) for a bad amount. */
+    @PostMapping("/plans/{planId}/amount")
+    public PlanView changeAmount(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long planId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid AmountRequest request) {
+        return PlanView.of(service.changeAmount(sheetId, userOf(user), planId, request.amount()));
     }
 
     /** Make the plans' DRAFT claims due by the sheet's today. */

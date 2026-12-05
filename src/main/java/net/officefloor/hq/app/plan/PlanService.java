@@ -36,7 +36,8 @@ public class PlanService {
     static final int NEXT_DATES = 5;
 
     /** A plan with how many claims it has made so far, and its next dates after the sheet's today. */
-    public record PlanWithCount(Plan plan, long generated, List<LocalDate> nextDates, boolean paused) {
+    public record PlanWithCount(Plan plan, long generated, List<LocalDate> nextDates, boolean paused,
+            List<PlanChange> changes) {
     }
 
     /** A plan's dates a pause skips: on or after the day paused and before the day resumed. */
@@ -45,15 +46,17 @@ public class PlanService {
     }
 
     /** A plan with its count, its next dates (none while it is paused) and whether it is paused. */
-    private static PlanWithCount withCount(Plan plan, long generated, List<PlanPause> pauses, LocalDate today) {
+    private static PlanWithCount withCount(Plan plan, long generated, List<PlanPause> pauses, LocalDate today,
+            List<PlanChange> changes) {
         boolean paused = pauses.stream().anyMatch(PlanPause::isOpen);
         List<LocalDate> next = paused ? List.of() : plan.nextDates(today, NEXT_DATES, skippedBy(pauses));
-        return new PlanWithCount(plan, generated, next, paused);
+        return new PlanWithCount(plan, generated, next, paused, changes);
     }
 
     private final PlanRepository plans;
     private final PlanClaimRepository planClaims;
     private final PlanPauseRepository pauses;
+    private final PlanChangeRepository changes;
     private final PersonRepository people;
     private final SheetService sheets;
     private final SheetRepository sheetRows;
@@ -64,8 +67,9 @@ public class PlanService {
 
     public PlanService(PlanRepository plans, PlanClaimRepository planClaims, PersonRepository people,
             SheetService sheets, SheetRepository sheetRows, ClaimService claims, TransactionTemplate transactions,
-            Audit audit, SettingsService settings, PlanPauseRepository pauses) {
+            Audit audit, SettingsService settings, PlanPauseRepository pauses, PlanChangeRepository changes) {
         this.pauses = pauses;
+        this.changes = changes;
         this.settings = settings;
         this.plans = plans;
         this.planClaims = planClaims;
@@ -88,9 +92,11 @@ public class PlanService {
         LocalDate today = sheets.today(sheetId, user);
         Map<Long, List<PlanPause>> paused = pauses.findBySheet(sheetId).stream()
                 .collect(Collectors.groupingBy(PlanPause::getPlanId));
+        Map<Long, List<PlanChange>> changed = changes.findBySheet(sheetId).stream()
+                .collect(Collectors.groupingBy(PlanChange::getPlanId));
         return plans.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .map(p -> withCount(p, counts.getOrDefault(p.getId(), 0L), paused.getOrDefault(p.getId(), List.of()),
-                        today))
+                        today, changed.getOrDefault(p.getId(), List.of())))
                 .toList();
     }
 
@@ -135,7 +141,7 @@ public class PlanService {
                 "amount=" + saved.getAmount().toPlainString(), "start=" + saved.getStart(),
                 saved.getDay() != null ? "day=" + saved.getDay() : "every=" + saved.getEvery(),
                 "end=" + saved.getEnd());
-        return withCount(saved, 0, List.of(), sheets.today(sheetId, user));
+        return withCount(saved, 0, List.of(), sheets.today(sheetId, user), List.of());
     }
 
     /** Generate the plans' claims: how many were made (none for a viewer, or on an archived sheet). */
@@ -206,6 +212,39 @@ public class PlanService {
         for (Object[] row : planClaims.countsBySheet(sheetId)) {
             counts.put((Long) row[0], (Long) row[1]);
         }
-        return withCount(plan, counts.getOrDefault(planId, 0L), pauses.findByPlanId(planId), today);
+        return withCount(plan, counts.getOrDefault(planId, 0L), pauses.findByPlanId(planId), today,
+                changes.findByPlanIdOrderByIdAsc(planId));
+    }
+
+    /**
+     * Change a plan's amount as of the sheet's today: the claims generated from now on take the new
+     * amount, those already generated keep theirs; the change is listed on the plan. Refused (422) for
+     * an amount that is negative or has more than two decimals.
+     */
+    @Transactional
+    public PlanWithCount changeAmount(String sheetId, String user, long planId, BigDecimal amount) {
+        if (amount == null || amount.signum() < 0 || amount.stripTrailingZeros().scale() > 2) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                    "A plan's amount has up to two decimals and is not negative.");
+        }
+        sheets.load(sheetId, user);
+        sheetRows.lockById(sheetId);
+        Plan plan = plans.findById(planId).filter(p -> p.getSheetId().equals(sheetId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such plan"));
+        Person person = people.findByIdAndSheetId(plan.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        LocalDate today = sheets.today(sheetId, user);
+        BigDecimal money = amount.setScale(2, RoundingMode.UNNECESSARY);
+        plan.setAmount(money);
+        plans.saveAndFlush(plan);
+        changes.saveAndFlush(new PlanChange(planId, today, money));
+        audit.change("PLAN_CHANGED", sheetId, user, "name=" + person.getName(), "start=" + plan.getStart(),
+                "amount=" + money.toPlainString());
+        Map<Long, Long> counts = new HashMap<>();
+        for (Object[] row : planClaims.countsBySheet(sheetId)) {
+            counts.put((Long) row[0], (Long) row[1]);
+        }
+        return withCount(plan, counts.getOrDefault(planId, 0L), pauses.findByPlanId(planId), today,
+                changes.findByPlanIdOrderByIdAsc(planId));
     }
 }

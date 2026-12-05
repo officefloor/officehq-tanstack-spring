@@ -10,14 +10,15 @@ import type { Person } from '../people/peopleQuery';
 import { useRowError } from '../people/rowError';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { sheetKey, useSheet } from '../sheet/sheetQuery';
-import { addPlan, generatePlans, pausePlan, plansKey, usePlans } from './plansQuery';
+import { addPlan, changePlanAmount, generatePlans, pausePlan, plansKey, usePlans } from './plansQuery';
 import type { Plan } from './plansQuery';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const WHOLE = /^\d+$/;
 
-// One plan on the person's row: what it is, whether it is paused, and buttons that pause and
-// resume it (as of the sheet's today); a refused pause or resume shows the plan's own error.
+// One plan on the person's row: what it is, whether it is paused, buttons that pause and resume it
+// (as of the sheet's today), an entry that changes its amount for the claims generated from then on,
+// and the list of its amount changes, oldest first; a refused action shows the plan's own error.
 function PlanRow({ plan: p, sheetId, user }: { plan: Plan; sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const [error, setError] = useRowError(p.personId);
@@ -44,6 +45,31 @@ function PlanRow({ plan: p, sheetId, user }: { plan: Plan; sheetId: string; user
     pause.mutate(on);
   };
 
+  const [amount, setAmount] = useState('');
+  const change = useSingleMutation({
+    mutationFn: (a: string) => changePlanAmount(sheetId, p.id, a, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
+      setAmount('');
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && (e.status === 400 || e.status === 422)
+          ? 'An amount has up to two decimals (and is not negative).'
+          : "The plan's amount could not be changed.",
+      ),
+  });
+
+  const saveAmount = () => {
+    setError('');
+    const a = amount.trim();
+    if (!AMOUNT.test(a)) {
+      setError('An amount has up to two decimals (and is not negative).');
+      return;
+    }
+    change.mutate(a);
+  };
+
   return (
     <li data-testid={`plan-row-${p.id}`}>
       <span data-testid="plan-amount-shown">{p.amount}</span> from{' '}
@@ -66,7 +92,30 @@ function PlanRow({ plan: p, sheetId, user }: { plan: Plan; sheetId: string; user
       </button>{' '}
       <button type="button" data-testid="plan-resume" disabled={pause.isPending} onClick={() => act(false)}>
         Resume
+      </button>{' '}
+      <input
+        data-testid="plan-amount"
+        aria-label="New plan amount"
+        placeholder="New amount"
+        inputMode="decimal"
+        value={amount}
+        onChange={(e) => {
+          setAmount(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button type="button" data-testid="plan-amount-save" disabled={change.isPending} onClick={saveAmount}>
+        Save amount
       </button>
+      {(p.changes ?? []).length > 0 && (
+        <ul>
+          {(p.changes ?? []).map((c, i) => (
+            <li key={i} data-testid="plan-change-line">
+              {c.date} amount={c.amount}
+            </li>
+          ))}
+        </ul>
+      )}
       {error && (
         <span data-testid="plan-error" role="alert">
           {' '}

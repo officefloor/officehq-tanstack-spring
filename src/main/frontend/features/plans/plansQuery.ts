@@ -18,6 +18,8 @@ export type Plan = {
   nextDates: string;
   /** Whether the plan is paused: its dates from the day paused until resumed are skipped. */
   paused: boolean;
+  /** The changes of the plan's amount, oldest first: the sheet's today each was made on, and the new amount. */
+  changes: { date: string; amount: string }[];
 };
 
 // Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
@@ -54,4 +56,10 @@ export function generatePlans(sheetId: string, user: string) {
  *  a paused plan or resuming a running one. */
 export function pausePlan(sheetId: string, planId: number, on: boolean, user: string) {
   return postJson<Plan>(`${base(sheetId)}/plans/${planId}/${on ? 'pause' : 'resume'}`, {}, user);
+}
+
+/** Change a plan's amount for the claims generated from now on (those already generated keep
+ *  theirs); the server refuses (422) an amount that is negative or has more than two decimals. */
+export function changePlanAmount(sheetId: string, planId: number, amount: string, user: string) {
+  return postJson<Plan>(`${base(sheetId)}/plans/${planId}/amount`, { amount }, user);
 }
