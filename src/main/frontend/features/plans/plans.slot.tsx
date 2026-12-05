@@ -83,7 +83,14 @@ function PlanRow({ plan: p, sheetId, user }: { plan: Plan; sheetId: string; user
           every <span data-testid="plan-every">{p.every}</span> days
         </>
       )}{' '}
-      to <span data-testid="plan-end">{p.end}</span>; made{' '}
+      to <span data-testid="plan-end">{p.end}</span>
+      {p.sheet && (
+        <>
+          {' '}
+          on sheet <span data-testid="plan-sheet">{p.sheet}</span>
+        </>
+      )}
+      ; made{' '}
       <span data-testid="plan-generated">{p.generated}</span>; next{' '}
       <span data-testid="plan-next-dates">{p.nextDates}</span>; paused{' '}
       <span data-testid="plan-paused">{p.paused ? 'yes' : 'no'}</span>{' '}
@@ -137,10 +144,11 @@ function PlanCell({ person, sheetId, user }: { person: Person; sheetId: string; 
   const [every, setEvery] = useState('');
   const [day, setDay] = useState('');
   const [end, setEnd] = useState('');
+  const [target, setTarget] = useState('');
   const [error, setError] = useRowError(person.id);
 
   const add = useSingleMutation({
-    mutationFn: (input: { amount: string; start: string | null; every: number | null; day: number | null; end: string }) =>
+    mutationFn: (input: { amount: string; start: string | null; every: number | null; day: number | null; end: string; sheet: string | null }) =>
       addPlan(sheetId, person.id, input, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
@@ -149,11 +157,12 @@ function PlanCell({ person, sheetId, user }: { person: Person; sheetId: string; 
       setEvery('');
       setDay('');
       setEnd('');
+      setTarget('');
     },
     onError: (e) =>
       setError(
         e instanceof HttpError && (e.status === 400 || e.status === 422)
-          ? 'A plan needs an amount of up to two decimals, every N days (at least 1) or a day of the month (1 to 31), and an end not before its start.'
+          ? 'A plan needs an amount of up to two decimals, every N days (at least 1) or a day of the month (1 to 31), an end not before its start, and a sheet (if any) that is one of this sheet\'s descendants.'
           : 'The plan could not be added.',
       ),
   });
@@ -166,6 +175,7 @@ function PlanCell({ person, sheetId, user }: { person: Person; sheetId: string; 
     const n = every.trim();
     const d = day.trim();
     const t = end.trim();
+    const g = target.trim();
     if (!AMOUNT.test(a)) {
       setError('An amount has up to two decimals (and is not negative).');
       return;
@@ -196,6 +206,7 @@ function PlanCell({ person, sheetId, user }: { person: Person; sheetId: string; 
       every: n === '' ? null : Number(n),
       day: d === '' ? null : Number(d),
       end: t,
+      sheet: g === '' ? null : g,
     });
   };
 
@@ -244,6 +255,13 @@ function PlanCell({ person, sheetId, user }: { person: Person; sheetId: string; 
           inputMode="numeric"
           value={day}
           onChange={(e) => edited(setDay)(e.target.value)}
+        />{' '}
+        <input
+          data-testid="plan-form-sheet"
+          aria-label="Plan sheet"
+          placeholder="on descendant sheet (optional)"
+          value={target}
+          onChange={(e) => edited(setTarget)(e.target.value)}
         />{' '}
         <input
           data-testid="plan-form-end"

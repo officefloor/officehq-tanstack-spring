@@ -13,6 +13,8 @@ export type Plan = {
   every: number | null;
   day: number | null;
   end: string;
+  /** The descendant sheet the plan's claims are generated on, or null for its own sheet. */
+  sheet: string | null;
   generated: number;
   /** The first five plan dates after the sheet's today and on or before the end, comma separated. */
   nextDates: string;
@@ -37,11 +39,19 @@ export function usePlans(sheetId: string, user: string, enabled = true) {
 }
 
 /** Add a plan for a person (a blank start is the sheet's today); the server refuses (422) a bad
- *  amount, interval or day of the month, or an end before the start. */
+ *  amount, interval or day of the month, an end before the start, or a sheet (blank: none) that is
+ *  not one of the sheet's descendants. */
 export function addPlan(
   sheetId: string,
   personId: number,
-  input: { amount: string; start: string | null; every: number | null; day: number | null; end: string },
+  input: {
+    amount: string;
+    start: string | null;
+    every: number | null;
+    day: number | null;
+    end: string;
+    sheet: string | null;
+  },
   user: string,
 ) {
   return postJson<Plan>(`${base(sheetId)}/people/${personId}/plans`, input, user);

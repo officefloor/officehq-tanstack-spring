@@ -26,11 +26,11 @@ public class PlanController {
 
     /** A plan as the screen shows it; the amount always carries two decimals; generated is how many claims it has made. */
     public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
-            LocalDate end, long generated, String nextDates, boolean paused, List<ChangeView> changes) {
+            LocalDate end, String sheet, long generated, String nextDates, boolean paused, List<ChangeView> changes) {
         static PlanView of(PlanService.PlanWithCount p) {
             Plan plan = p.plan();
             return new PlanView(plan.getId(), plan.getPersonId(), plan.getAmount().toPlainString(), plan.getStart(),
-                    plan.getEvery(), plan.getDay(), plan.getEnd(), p.generated(),
+                    plan.getEvery(), plan.getDay(), plan.getEnd(), plan.getTargetSheetId(), p.generated(),
                     String.join(", ", p.nextDates().stream().map(LocalDate::toString).toList()), p.paused(),
                     p.changes().stream().map(c -> new ChangeView(c.getChangedOn(), c.getAmount().toPlainString()))
                             .toList());
@@ -50,7 +50,7 @@ public class PlanController {
      * days or monthly on a day of the month.
      */
     public record PlanRequest(@NotNull BigDecimal amount, LocalDate start, Integer every, Integer day,
-            @NotNull LocalDate end) {
+            @NotNull LocalDate end, @Size(max = 100) String sheet) {
     }
 
     /** How a generate went: how many claims it made. */
@@ -77,7 +77,7 @@ public class PlanController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid PlanRequest request) {
         PlanService.PlanWithCount plan = service.add(sheetId, userOf(user), personId, request.amount(), request.start(), request.every(),
-                request.day(), request.end());
+                request.day(), request.end(), request.sheet());
         return PlanView.of(plan);
     }
 

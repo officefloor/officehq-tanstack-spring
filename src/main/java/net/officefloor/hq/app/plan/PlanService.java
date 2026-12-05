@@ -107,7 +107,7 @@ public class PlanService {
      */
     @Transactional
     public PlanWithCount add(String sheetId, String user, long personId, BigDecimal amount, LocalDate start, Integer every,
-            Integer day, LocalDate end) {
+            Integer day, LocalDate end, String targetSheet) {
         if (amount == null || amount.signum() < 0 || amount.stripTrailingZeros().scale() > 2) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
                     "A plan's amount has up to two decimals and is not negative.");
@@ -135,12 +135,21 @@ public class PlanService {
         sheetRows.lockById(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        String target = targetSheet == null || targetSheet.isBlank() ? null : targetSheet.trim();
+        if (target != null && !sheets.descendants(sheetId).contains(target)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                    "A plan's sheet is one of this sheet's descendants: " + target);
+        }
         BigDecimal money = amount.setScale(2, RoundingMode.UNNECESSARY);
-        Plan saved = plans.saveAndFlush(new Plan(sheetId, person.getId(), money, from, every, day, end));
-        audit.change("PLAN_ADDED", sheetId, user, "name=" + person.getName(),
+        Plan saved = plans.saveAndFlush(new Plan(sheetId, person.getId(), money, from, every, day, end, target));
+        List<String> fields = new java.util.ArrayList<>(List.of("name=" + person.getName(),
                 "amount=" + saved.getAmount().toPlainString(), "start=" + saved.getStart(),
                 saved.getDay() != null ? "day=" + saved.getDay() : "every=" + saved.getEvery(),
-                "end=" + saved.getEnd());
+                "end=" + saved.getEnd()));
+        if (target != null) {
+            fields.add("sheet=" + target);
+        }
+        audit.change("PLAN_ADDED", sheetId, user, fields.toArray(String[]::new));
         return withCount(saved, 0, List.of(), sheets.today(sheetId, user), List.of());
     }
 
@@ -158,6 +167,17 @@ public class PlanService {
                 .collect(Collectors.groupingBy(PlanPause::getPlanId)));
         int made = 0;
         for (Plan plan : all) {
+            String onSheet = plan.getTargetSheetId() == null ? sheetId : plan.getTargetSheetId();
+            Long personId = plan.getPersonId();
+            if (plan.getTargetSheetId() != null) {
+                personId = transactions.execute(t -> people.findByIdAndSheetId(plan.getPersonId(), sheetId)
+                        .flatMap(p -> people.findBySheetIdAndNameKey(onSheet, Person.keyOf(p.getName())))
+                        .map(Person::getId).orElse(null));
+                if (personId == null) {
+                    continue;
+                }
+            }
+            Long forPerson = personId;
             Predicate<LocalDate> skipped = skippedBy(paused.getOrDefault(plan.getId(), List.of()));
             for (LocalDate date : plan.datesUpTo(today)) {
                 if (skipped.test(date)) {
@@ -168,7 +188,7 @@ public class PlanService {
                 }
                 try {
                     transactions.executeWithoutResult(t -> {
-                        Claim claim = claims.add(sheetId, user, plan.getPersonId(), plan.getAmount(), date, "",
+                        Claim claim = claims.add(onSheet, user, forPerson, plan.getAmount(), date, "",
                                 null, null, null);
                         planClaims.saveAndFlush(new PlanClaim(plan.getId(), date, claim.getId()));
                     });
