@@ -1,0 +1,69 @@
+diff --git a/src/main/frontend/features/statements/statementCsv.ts b/src/main/frontend/features/statements/statementCsv.ts
+new file mode 100644
+index 000000000..5c1ee2156
+--- /dev/null
++++ b/src/main/frontend/features/statements/statementCsv.ts
+@@ -0,0 +1,14 @@
++import type { Claim } from '../claims/claimsQuery';
++
++/** A person's statement as CSV: a header line, then one line per claim of theirs bound by their
++ *  last statement, oldest first (by date, then the order they were added), with the bound figure
++ *  as the claim shows it. Every line ends with a line feed. */
++export function statementCsv(personId: number, claims: Claim[], figure: (c: Claim) => string,
++    field: (v: string) => string): string {
++  const bound = claims
++    .filter((c) => c.personId === personId && c.stated)
++    .sort((a, b) => a.date.localeCompare(b.date) || (a.seq ?? a.id) - (b.seq ?? b.id) || a.id - b.id);
++  const lines = [['number', 'date', 'amount', 'figure', 'status']];
++  for (const c of bound) lines.push([c.number ?? '', c.date, c.amount, figure(c), c.status]);
++  return lines.map((l) => l.map(field).join(',') + '\n').join('');
++}
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 6c8bef070..777076f43 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -7,6 +7,12 @@ import type { Person } from '../people/peopleQuery';
+ import { useRowError } from '../people/rowError';
+ import { claimsKey } from '../claims/claimsQuery';
+ import { cancelStatement, statementsKey, takeStatement, useStatements } from './statementsQuery';
++import { useClaims } from '../claims/claimsQuery';
++import { gradeOn } from '../people/peopleQuery';
++import { claimDue, claimRate, useRates } from '../rates/ratesQuery';
++import { useFloor, useLate } from '../settings/settingsQuery';
++import { csvField, download } from '../export/csv';
++import { statementCsv } from './statementCsv';
+ 
+ // The "Statements" column of the people table: the button that takes a statement, how many have
+ // been taken, and the last one's due-total and date. A date beside the button takes the statement
+@@ -17,6 +23,11 @@ function StatementCell({ person, sheetId, user }: { person: Person; sheetId: str
+   const [error, setError] = useRowError(person.id);
+   const mine = statements.data?.find((s) => s.personId === person.id);
+   const [asOf, setAsOf] = useState('');
++  const claims = useClaims(sheetId, user);
++  const rates = useRates(sheetId, user);
++  const floor = useFloor(sheetId, user);
++  const late = useLate(sheetId, user);
++  const exportReady = Boolean(claims.data && rates.data && floor && late);
+ 
+   const take = useSingleMutation({
+     mutationFn: (date: string) => takeStatement(sheetId, person.id, user, date),
+@@ -77,6 +88,19 @@ function StatementCell({ person, sheetId, user }: { person: Person; sheetId: str
+       >
+         Cancel statement
+       </button>{' '}
++      <button
++        type="button"
++        data-testid="person-export-statement"
++        disabled={!exportReady}
++        onClick={() => {
++          if (!exportReady) return;
++          const figure = (c: Parameters<typeof claimDue>[0]) =>
++            claimDue(c, claimRate(rates.data, gradeOn(person, c.date), c), floor!, late!);
++          download(`statement-${sheetId}-${person.id}.csv`, statementCsv(person.id, claims.data!, figure, csvField));
++        }}
++      >
++        Export statement (CSV)
++      </button>{' '}
+       <Col id="statement-count"><span data-testid="person-statement-count">{statements.data ? (mine?.count ?? 0) : ''}</span>{' '}</Col>
+       <Col id="stated-total"><span data-testid="person-stated-total">{mine?.dueTotal ?? ''}</span>{' '}</Col>
+       <Col id="statement-date"><span data-testid="person-statement-date">{mine?.date ?? ''}</span></Col>

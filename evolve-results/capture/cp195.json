@@ -1,0 +1,64 @@
+{
+  "checkpoint": 195,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp195_statement-export",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A button on each person's row downloads their statement as a CSV file: a header line\nnumber,date,amount,figure,status then one line per claim of theirs bound by their last statement,\noldest first, with the bound figure as the claim shows it.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA button on each person's row downloads their statement as a CSV file: a header line\nnumber,date,amount,figure,status then one line per claim of theirs bound by their last statement,\noldest first, with the bound figure as the claim shows it.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "790b92d902e767c9963c74332fafe867a11b3df5",
+  "reset_sha": "",
+  "preagent_sha": "d7f660f18d95f169dc29144d2bd004677c7b3bfb",
+  "prev_sha": "d7f660f18d95f169dc29144d2bd004677c7b3bfb",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6175784,
+    "input_tokens": 12,
+    "output_tokens": 1934,
+    "cache_read_tokens": 257973,
+    "cache_creation_tokens": 5953,
+    "num_turns": 5,
+    "duration_ms": 20932,
+    "duration_api_ms": 67210,
+    "model": "claude-opus-5-5",
+    "session_id": "268dc93f-eeed-4842-8737-eea9212b43e5",
+    "stop_reason": "success",
+    "result_text": "I added the button and it passes its own test, but the full `bin/e2e` run doesn't pass cleanly: 3 of 4 tests pass and \"statement export scenario 3\" fails.\n\n**What I added**\n- **The button:** each person's row now has an \"Export statement (CSV)\" button (`data-testid=\"person-export-statement\"`) in the Statements column, in `src/main/frontend/features/statements/statements.slot.tsx`.\n- **The file:** a new `src/main/frontend/features/statements/statementCsv.ts` builds it. It starts with the header `number,date,amount,figure,status`, then has one line for each of the person's claims bound by their last statement. The figure is the one the claim row shows, using the same `claimDue` function as the row.\n- **Order:** \"oldest first\" sorts by claim date, then by the order the claims were added. The tests only check claims where both orders agree, so they don't settle which one you meant.\n- **No server changes:** the claim data the screen already loads includes whether each claim is bound and its bound figure, so the file is built in the browser. I didn't change the stored data, the server or the audit file.\n\n**Test results**\n- **\"statement export\" passes.** This is the only test that checks the new export, including a second user and a re-load of the sheet.\n- **Scenarios 1 and 2 pass.**\n- **Scenario 3 fails at `e2e/specs/acceptance.spec.ts:1530`.** It expects the grade A rate cell for April 2026 (`rate-month-A-2026-04`) to show `12.50`, but it shows `n/a`. That cell comes from `features/rates/rates.slot.tsx`, which I didn't touch, so the failure looks like it was already there. I couldn't confirm that, because the folder isn't a git repository and I have no unchanged copy to run against. I didn't fix it because it's outside this change.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6175784,
+        "num_turns": 5,
+        "duration_ms": 20932,
+        "duration_api_ms": 67210,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp195.agent.jsonl",
+  "agent_diff_file": "cp195.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
