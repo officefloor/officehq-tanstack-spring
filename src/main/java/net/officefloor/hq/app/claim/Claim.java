@@ -103,6 +103,10 @@ public class Claim {
     @Column(name = "reminded_on")
     private LocalDate remindedOn;
 
+    /** Whether a reminder has escalated the claim; a claim is escalated at most once. */
+    @Column(name = "escalated", nullable = false)
+    private boolean escalated;
+
     /** How many proofs the claim has; raised by one at a time. */
     @Column(name = "proofs", nullable = false)
     private int proofs;
@@ -270,6 +274,15 @@ public class Claim {
         return remindedOn;
     }
 
+    /** Mark the claim escalated. */
+    public void escalate() {
+        this.escalated = true;
+    }
+
+    public boolean isEscalated() {
+        return escalated;
+    }
+
     /**
      * Whether the claim is deferred as of the sheet's today: OPEN, with a deferred-until date the
      * sheet's today has not reached. A deferred claim counts in no total, is not overdue and cannot
@@ -322,6 +335,7 @@ public class Claim {
         c.dueTerms = dueTerms;
         c.deferredUntil = deferredUntil;
         c.remindedOn = remindedOn;
+        c.escalated = escalated;
         c.proofs = proofs;
         c.splitFrom = splitFrom;
         c.lateEntry = lateEntry;

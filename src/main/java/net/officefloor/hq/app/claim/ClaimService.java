@@ -648,10 +648,14 @@ public class ClaimService {
     /**
      * Remind an OPEN or PENDING claim: REMIND is written and the claim shows the sheet's today as its
      * reminded date. Refused (409) for a claim in any other status, or one already reminded today.
+     * With the sheet's escalation gap set, a claim not yet escalated whose previous reminder was at
+     * least that many days before the sheet's today is escalated: ESCALATE is written after REMIND.
      */
     @Transactional
     public Claim remind(String sheetId, String user, long id) {
-        LocalDate today = sheets.today(sheetId, user);
+        Sheet sheet = sheets.load(sheetId, user);
+        LocalDate today = sheet.getToday();
+        Integer escalateAfter = sheet.getEscalateAfter();
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
@@ -663,9 +667,18 @@ public class ClaimService {
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        LocalDate previous = claim.getRemindedOn();
+        boolean escalate = escalateAfter != null && previous != null && !claim.isEscalated()
+                && !previous.plusDays(escalateAfter).isAfter(today);
         claim.remindOn(today);
+        if (escalate) {
+            claim.escalate();
+        }
         Claim reminded = claims.saveAndFlush(claim);
         record("REMIND", user, person, reminded, reminded.getNumber());
+        if (escalate) {
+            record("ESCALATE", user, person, reminded, reminded.getNumber());
+        }
         return reminded;
     }
 

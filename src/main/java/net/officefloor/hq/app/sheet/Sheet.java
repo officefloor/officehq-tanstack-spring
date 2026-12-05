@@ -70,6 +70,17 @@ public class Sheet {
         return inForce(GRACE_DAYS, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
     }
 
+    /** The escalation gap key: not dated; blank (none) is off. */
+    public static final String ESCALATE_AFTER = "escalate-after";
+
+    /**
+     * The sheet's escalation gap in days: reminding a claim whose previous reminder was at least this
+     * many days before the sheet's today escalates it (once per claim); null when off.
+     */
+    public Integer getEscalateAfter() {
+        return inForce(ESCALATE_AFTER, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
+    }
+
     /** The entry date key: not dated; blank (none) is off. */
     public static final String ENTRY_DATE = "entry-date";
 

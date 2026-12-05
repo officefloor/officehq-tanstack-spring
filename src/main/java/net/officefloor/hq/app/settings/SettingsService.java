@@ -182,7 +182,8 @@ public class SettingsService {
      * month when {@code setFiscalStartMonth} (1 to 12; not dated — refused before anything is saved), then the
      * alert threshold when {@code setAlertThreshold} (null: off; not dated), then the rounding mode when
      * {@code setRounding} (half-up or half-even; blank: none; anything else refused before anything is saved), then the
-     * review threshold when {@code setReviewThreshold} (null: none). Each
+     * review threshold when {@code setReviewThreshold} (null: none), then the escalation gap when
+     * {@code setEscalateAfter} (null: off; not dated). Each
      * dated setting (all but the policy date and the period numbering date) is recorded from its
      * from-date in {@code from}, by key, or from the sheet's today when none is given.
      */
@@ -196,7 +197,7 @@ public class SettingsService {
             Map<String, BigDecimal> gradeProofThreshold, boolean setPot, BigDecimal pot, boolean setParent,
             String parent, boolean setFiscalStartMonth, Integer fiscalStartMonth, boolean setAlertThreshold,
             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
-            BigDecimal reviewThreshold) {
+            BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter) {
         Sheet saved = sheets.load(sheetId, user);
         String roundingValue = setRounding ? roundingValue(rounding) : null;
         if (setParent) {
@@ -292,6 +293,9 @@ public class SettingsService {
             // no figure moves: the threshold only decides whether a claim opened goes to review first
             saved = record(sheetId, user, Sheet.REVIEW_THRESHOLD, froms.get(Sheet.REVIEW_THRESHOLD),
                     amount(reviewThreshold), false);
+        }
+        if (setEscalateAfter) {
+            saved = setEscalateAfter(sheetId, user, escalateAfter);
         }
         return saved;
     }
@@ -415,6 +419,14 @@ public class SettingsService {
         String value = graceDays == null ? null : String.valueOf(graceDays);
         return sheets.record(sheetId, user, Sheet.GRACE_DAYS, null, value, false, () -> audit.change(
                 "SETTING_CHANGED", sheetId, user, "key=" + Sheet.GRACE_DAYS, "value=" + (value == null ? "" : value)));
+    }
+
+    /** Change the sheet's escalation gap in days (null: off). Not dated; no figure moves. */
+    @Transactional
+    public Sheet setEscalateAfter(String sheetId, String user, Integer escalateAfter) {
+        String value = escalateAfter == null ? null : String.valueOf(escalateAfter);
+        return sheets.record(sheetId, user, Sheet.ESCALATE_AFTER, null, value, false, () -> audit.change(
+                "SETTING_CHANGED", sheetId, user, "key=" + Sheet.ESCALATE_AFTER, "value=" + (value == null ? "" : value)));
     }
 
     /**
