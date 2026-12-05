@@ -110,3 +110,11 @@ export function lockPeriod(sheetId: string, id: number, lock: boolean, user: str
 export function periodOf(periods: Period[] | undefined, date: string): Period | undefined {
   return (periods ?? []).find((p) => p.from <= date && date <= p.to);
 }
+
+/** Roll a fiscal year over: generate the next fiscal year's periods as the fiscal year generator
+ *  does, and carry each person's open figure at the old year's end into the new year's first period
+ *  as an opening balance. The server refuses (403) anyone but a steward, (409) a year with no
+ *  periods and (400) a year that is not one. Resolves to how many periods were made. */
+export function rolloverYear(sheetId: string, year: number, user: string) {
+  return postJson<{ made: number }>(`${base(sheetId)}/rollover`, { year }, user);
+}

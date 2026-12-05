@@ -156,6 +156,56 @@ public class PeriodService {
     }
 
     /**
+     * Roll fiscal year {@code year} over: generate the next fiscal year's twelve periods exactly as
+     * {@link #generateFiscalYear} does; then add each person's open figure at the end of the old
+     * year's last period (their counting claims belonging to a period of the old year, OPEN or
+     * PENDING at that period's end) to their opening balance for the new year's first period, each
+     * written as OPENING_SET (none for a figure of 0.00); then ROLLOVER fy=FY&lt;year&gt; periods=&lt;made&gt;.
+     * A period belongs to a fiscal year when its from-date is inside it. Refused (403) for anyone
+     * but a steward, (409) when the old year has no periods. Returns how many periods were made.
+     */
+    @Transactional
+    public int rollover(String sheetId, String user, int year) {
+        var sheet = sheets.load(sheetId, user);
+        sheetRows.lockById(sheetId);
+        if (settings.roleOf(sheetId, user) != net.officefloor.hq.app.settings.Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward may roll the year over.");
+        }
+        List<Period> oldYear = inFiscalYear(sheetId, sheet.getFiscalStartMonth(), year);
+        if (oldYear.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The fiscal year has no periods.");
+        }
+        Period last = oldYear.stream().max(java.util.Comparator.comparing(Period::getTo).thenComparing(Period::getId))
+                .orElseThrow();
+        Map<Long, Long> open = rollup.openFigures(sheetId, oldYear, last.getTo());
+        int made = generateFiscalYear(sheetId, user, year + 1);
+        Period first = inFiscalYear(sheetId, sheet.getFiscalStartMonth(), year + 1).stream().findFirst().orElse(null);
+        if (first != null) {
+            for (Person p : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
+                long cents = open.getOrDefault(p.getId(), 0L);
+                if (cents == 0) {
+                    continue;
+                }
+                BigDecimal amount = BigDecimal.valueOf(cents, 2);
+                first.addOpening(p.getId(), amount);
+                periods.saveAndFlush(first);
+                audit.change("OPENING_SET", sheetId, user, "name=" + p.getName(), "period=" + first.getName(),
+                        "amount=" + amount.toPlainString());
+            }
+        }
+        audit.change("ROLLOVER", sheetId, user, "fy=FY" + year, "periods=" + made);
+        return made;
+    }
+
+    /** The sheet's periods whose from-date is inside fiscal year {@code year}, by from-date. */
+    private List<Period> inFiscalYear(String sheetId, int startMonth, int year) {
+        LocalDate start = LocalDate.of(year, startMonth, 1);
+        LocalDate end = start.plusYears(1);
+        return periods.findBySheetIdOrderByFromAscIdAsc(sheetId).stream()
+                .filter(p -> !p.getFrom().isBefore(start) && p.getFrom().isBefore(end)).toList();
+    }
+
+    /**
      * Close a period (open or soft-closed), fixing its due-total as the screen shows it now. Refused
      * (403) for a role the permission matrix does not allow, (409) when it is already closed outright.
      */

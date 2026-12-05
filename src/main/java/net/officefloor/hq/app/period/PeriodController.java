@@ -113,6 +113,18 @@ public class PeriodController {
         return new GenerateResult(service.generateQuarters(sheetId, userOf(user), request.year()));
     }
 
+    /** A year-end rollover: the fiscal year (FY<yyyy>) to roll over into the next. */
+    public record RolloverRequest(@NotNull @Min(1) @Max(9997) Integer year) {
+    }
+
+    @PostMapping("/rollover")
+    public GenerateResult rollover(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid @NotNull RolloverRequest request) {
+        return new GenerateResult(service.rollover(sheetId, userOf(user), request.year()));
+    }
+
     /** Pasted opening balances: lines of name,period,amount. */
     public record OpeningsRequest(@NotNull @Size(max = 100_000) String text) {
     }

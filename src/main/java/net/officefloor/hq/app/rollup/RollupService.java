@@ -224,18 +224,32 @@ public class RollupService {
      */
     public Map<Long, String> carried(String sheetId, net.officefloor.hq.app.period.Period period,
             List<net.officefloor.hq.app.period.Period> sheetPeriods) {
+        List<net.officefloor.hq.app.period.Period> earlier = sheetPeriods.stream()
+                .filter(p -> p.getTo().isBefore(period.getFrom())).toList();
+        Map<Long, String> carried = new LinkedHashMap<>();
+        openFigures(sheetId, earlier, period.getTo()).forEach((person, due) -> carried.put(person,
+                format(due + cents(period.openingOf(person)))));
+        return carried;
+    }
+
+    /**
+     * Each person's open figure at the end of a day, in cents by person id in the order added: the
+     * figures (as {@link #dueTotals} takes them) of their counting claims that belong to one of the
+     * given periods (a claim's period is the one containing its due-by) and were OPEN or PENDING at
+     * the end of the day by their status log.
+     */
+    public Map<Long, Long> openFigures(String sheetId, List<net.officefloor.hq.app.period.Period> within,
+            LocalDate day) {
         Sheet sheet = sheets.findById(sheetId).orElse(null);
         List<Rate> sheetRates = rateChain.of(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         LocalDate today = sheet == null ? null : sheet.getToday();
-        Map<Long, ClaimStatus> asOf = statusesAsOf(sheetId, period.getTo());
-        List<net.officefloor.hq.app.period.Period> earlier = sheetPeriods.stream()
-                .filter(p -> p.getTo().isBefore(period.getFrom())).toList();
-        Map<Long, String> carried = new LinkedHashMap<>();
+        Map<Long, ClaimStatus> asOf = statusesAsOf(sheetId, day);
+        Map<Long, Long> open = new LinkedHashMap<>();
         for (Person p : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
             long due = 0;
             for (Claim c : sheetClaims) {
-                if (!c.getPersonId().equals(p.getId()) || earlier.stream().noneMatch(e -> e.contains(c.getDueBy()))) {
+                if (!c.getPersonId().equals(p.getId()) || within.stream().noneMatch(e -> e.contains(c.getDueBy()))) {
                     continue;
                 }
                 ClaimStatus status = asOf.get(c.getId());
@@ -250,10 +264,9 @@ public class RollupService {
                     due += cents(figure);
                 }
             }
-            due += cents(period.openingOf(p.getId()));
-            carried.put(p.getId(), format(due));
+            open.put(p.getId(), due);
         }
-        return carried;
+        return open;
     }
 
     /**
