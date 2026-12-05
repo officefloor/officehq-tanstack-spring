@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, useRates, claimRate } from '../rates/ratesQuery';
-import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, type ProofKind, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, shareClaim, redateClaim, remindClaim, waiveClaim, holdClaim, splitClaim, settlePartClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
+import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, type ProofKind, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, assignReviewClaim, shareClaim, redateClaim, remindClaim, waiveClaim, holdClaim, splitClaim, settlePartClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
@@ -218,6 +218,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
             <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-shares">{sharesShown(c, people.data ?? [])}</span>{' '}
+            <span data-testid="claim-review-assigned">{c.reviewAssignee ?? ''}</span>{' '}
             <span data-testid="claim-review-late">{today && reviewSla !== undefined ? (isReviewLate(c, today, reviewSla) ? 'yes' : 'no') : ''}</span>{' '}
             <ClaimStatusActions
               sheetId={sheetId}
@@ -334,6 +335,7 @@ function ClaimStatusActions({
   const people = usePeople(sheetId, user, true);
   const [reassignTo, setReassignTo] = useState('');
   const [shareWith, setShareWith] = useState('');
+  const [reviewUser, setReviewUser] = useState('');
   const [sharePct, setSharePct] = useState('');
   const [deferTo, setDeferTo] = useState('');
   const [splitAmount, setSplitAmount] = useState('');
@@ -430,6 +432,22 @@ function ClaimStatusActions({
           : e instanceof HttpError && e.status === 409
             ? `A ${claim.status} claim cannot be shared.`
             : 'This claim cannot be shared that way: not with its own person or someone already holding a share, and its shares may not total more than 100.00.',
+      ),
+  });
+
+  const assignReview = useSingleMutation({
+    mutationFn: (assignee: string) => assignReviewClaim(sheetId, claim.id, assignee, user),
+    onSuccess: () => {
+      setReviewUser('');
+      return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'Only a steward can assign a claim for review.'
+          : e instanceof HttpError && e.status === 400
+            ? 'Name the user to review the claim.'
+            : `Only a REVIEW claim can be assigned for review; this one is ${claim.status}.`,
       ),
   });
 
@@ -703,6 +721,33 @@ function ClaimStatusActions({
         }}
       >
         Reassign
+      </button>{' '}
+      <input
+        data-testid="claim-review-user"
+        aria-label="Reviewer"
+        placeholder="Reviewer"
+        value={reviewUser}
+        onChange={(e) => {
+          setReviewUser(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-review-assign"
+        disabled={assignReview.isPending}
+        onClick={() => {
+          setError('');
+          onAct();
+          const assignee = reviewUser.trim();
+          if (assignee === '') {
+            setError('Name the user to review the claim.');
+            return;
+          }
+          assignReview.mutate(assignee);
+        }}
+      >
+        Assign review
       </button>{' '}
       <select
         data-testid="claim-share-select"

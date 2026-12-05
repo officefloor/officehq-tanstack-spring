@@ -90,6 +90,8 @@ export type Claim = {
   /** The people it is shared with, in the order the shares were added: each holds a share (two
    *  decimals) of its due. */
   shares?: ClaimShare[];
+  /** The user a steward assigned it to review; null when no one has been. */
+  reviewAssignee?: string | null;
 };
 /** A share of a claim: the person holding it and their share (two decimals, more than 0.00). */
 export type ClaimShare = { personId: number; share: string };
@@ -236,6 +238,16 @@ export function claimAction(sheetId: string, id: number, action: ClaimAction, us
 /** Move a DRAFT, OPEN or PENDING claim to another person; refused (403) for a role the permission matrix does not allow (by the standing rule, a clerk), (409) for a SETTLED or VOID claim. */
 export function shareClaim(sheetId: string, id: number, personId: number, share: string, user: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/shares`, { personId, share }, user);
+}
+
+/** Assign a REVIEW claim to a user to review; refused (403) for anyone but a steward, (400) for a blank user, (409) for a claim not REVIEW. */
+export function assignReviewClaim(sheetId: string, id: number, assignee: string, user: string) {
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/review-assignee`, { user: assignee }, user);
+}
+
+/** The REVIEW claims assigned to a user to review. */
+export function myReviewCount(claims: Claim[], user: string): number {
+  return claims.filter((c) => c.status === 'REVIEW' && (c.reviewAssignee ?? '') === user.trim()).length;
 }
 
 export function reassignClaim(sheetId: string, id: number, personId: number, user: string) {

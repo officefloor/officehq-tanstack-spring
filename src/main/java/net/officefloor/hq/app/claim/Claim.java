@@ -116,6 +116,10 @@ public class Claim {
     @Column(name = "review_day")
     private LocalDate reviewDay;
 
+    /** The user a steward assigned the claim to review (trimmed); null when no one has been. */
+    @Column(name = "review_assignee", length = 100)
+    private String reviewAssignee;
+
     /** Whether a reminder has escalated the claim; a claim is escalated at most once. */
     @Column(name = "escalated", nullable = false)
     private boolean escalated;
@@ -324,6 +328,16 @@ public class Claim {
     /** The sheet's today when the claim last went to REVIEW; null when it never has. */
     public LocalDate getReviewDay() {
         return reviewDay;
+    }
+
+    /** Assign the claim to a user to review. */
+    public void assignReviewTo(String user) {
+        this.reviewAssignee = user;
+    }
+
+    /** The user the claim is assigned to review; null when no one has been. */
+    public String getReviewAssignee() {
+        return reviewAssignee;
     }
 
     /** Mark the claim escalated. */

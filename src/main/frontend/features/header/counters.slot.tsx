@@ -1,5 +1,5 @@
 import { AppHeader } from '../../slots/defs/appHeader';
-import { formatCents, toCents, useClaims } from '../claims/claimsQuery';
+import { formatCents, myReviewCount, toCents, useClaims } from '../claims/claimsQuery';
 import { crewDueTotal } from '../crews/crews.slot';
 import { useCrews } from '../crews/crewsQuery';
 import { overdueOf, sheetOverdue, useOverdueInputs } from '../claims/overdue.slot';
@@ -81,7 +81,8 @@ function HeaderCounters() {
       Overdue total: <strong data-testid="header-overdue-total">{overdue}</strong>{' '}
       My due total: <strong data-testid="my-due-total">{myDue}</strong>{' '}
       My overdue total: <strong data-testid="my-overdue-total">{myOverdue}</strong>{' '}
-      My crew due total: <strong data-testid="my-crew-due-total">{myCrewDue}</strong>
+      My crew due total: <strong data-testid="my-crew-due-total">{myCrewDue}</strong>{' '}
+      My reviews: <strong data-testid="my-reviews-count">{claims.data ? String(myReviewCount(claims.data, user)) : ''}</strong>
     </section>
   );
 }

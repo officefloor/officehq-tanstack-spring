@@ -46,7 +46,7 @@ public class ClaimController {
             int proofs, int proofReceipts, int proofPhotos, String splitFrom, String lockedBy, boolean lateEntry,
             LocalDate remindedOn, String ref, String tags, String voidReason, List<CommentLine> comments,
             Integer batch, List<LineView> lines, Long seq, LocalDate reviewDay, boolean waived, boolean held,
-            List<ShareView> shares) {
+            List<ShareView> shares, String reviewAssignee) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines,
                 List<ClaimShare> shares) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
@@ -59,7 +59,8 @@ public class ClaimController {
                     c.getTags() == null ? "" : c.getTags(), c.getVoidReason(),
                     comments.stream().map(CommentLine::of).toList(), c.getSettleBatch(),
                     lines.stream().map(LineView::of).toList(), c.getAddedSeq(),
-                    c.getReviewDay(), c.isWaived(), c.isHeld(), shares.stream().map(ShareView::of).toList());
+                    c.getReviewDay(), c.isWaived(), c.isHeld(), shares.stream().map(ShareView::of).toList(),
+                    c.getReviewAssignee());
         }
     }
 
@@ -402,6 +403,20 @@ public class ClaimController {
             @PathVariable long id,
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
         return view(service.review(sheetId, userOf(user), id));
+    }
+
+    /** A review assignment as the claim's row submits it: the user to review it. */
+    public record AssignReviewRequest(@Size(max = 100) String user) {
+    }
+
+    /** Assign a REVIEW claim to a user to review (a steward). */
+    @PostMapping("/claims/{id}/review-assignee")
+    public ClaimView assignReview(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid AssignReviewRequest request) {
+        return view(service.assignReview(sheetId, userOf(user), id, request.user() == null ? "" : request.user().trim()));
     }
 
     /** Reject a PENDING claim with a reason (a steward): it is OPEN again. */
