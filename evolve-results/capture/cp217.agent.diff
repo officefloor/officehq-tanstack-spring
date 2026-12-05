@@ -1,0 +1,986 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 7aa4b09bb..08a072e2a 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
+ import type { Person } from '../people/peopleQuery';
+ import { gradeOn, usePeople } from '../people/peopleQuery';
+ import { claimDue, useRates, claimRate } from '../rates/ratesQuery';
+-import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, type ProofKind, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, waiveClaim, holdClaim, splitClaim, settlePartClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
++import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, type ProofKind, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, shareClaim, redateClaim, remindClaim, waiveClaim, holdClaim, splitClaim, settlePartClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
+ import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
+ import { HttpError } from '../../api/http';
+ import { periodOf, usePeriods } from '../periods/periodsQuery';
+@@ -21,6 +21,13 @@ import { useDelegations } from '../delegation/delegationQuery';
+ import { claimFromTemplate, useTemplates } from '../templates/templatesQuery';
+ import { ClaimTimeline } from '../audit/claimTimeline';
+ 
++/** A claim's holders as the row shows them: <name> <share>, comma and space separated ('' for none). */
++function sharesShown(claim: Claim, people: Person[]): string {
++  return (claim.shares ?? [])
++    .map((s) => `${people.find((p) => p.id === s.personId)?.name ?? ''} ${s.share}`)
++    .join(', ');
++}
++
+ // The "Claims" column of the people table: a person's claims, newest first, and the form that
+ // adds one (or saves the claim being edited — URL search param `editClaim`). The edit button asks the
+ // server for the claim's lock first: a viewer, a claim past DRAFT or in a closed period, and a claim
+@@ -43,6 +50,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
+     (roles.data ?? []).some((r) => r.user === user && r.role === 'viewer') &&
+     !(delegations.data ?? []).some((d) => d.user === user && d.from <= today && today <= d.to);
+   const selected = useSelectedClaims();
++  const people = usePeople(sheetId, user, true);
+   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
+   const editing = mine.find((c) => c.id === editingId);
+   // The claim whose edit the server refused (at the edit button, or its save), shown on that claim's row.
+@@ -209,6 +217,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
+             <span data-testid="claim-batch">{c.batch ?? ''}</span>{' '}
+             <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
+             <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
++            <span data-testid="claim-shares">{sharesShown(c, people.data ?? [])}</span>{' '}
+             <span data-testid="claim-review-late">{today && reviewSla !== undefined ? (isReviewLate(c, today, reviewSla) ? 'yes' : 'no') : ''}</span>{' '}
+             <ClaimStatusActions
+               sheetId={sheetId}
+@@ -324,6 +333,8 @@ function ClaimStatusActions({
+   const voidReasons = useVoidReasons(sheetId, user);
+   const people = usePeople(sheetId, user, true);
+   const [reassignTo, setReassignTo] = useState('');
++  const [shareWith, setShareWith] = useState('');
++  const [sharePct, setSharePct] = useState('');
+   const [deferTo, setDeferTo] = useState('');
+   const [splitAmount, setSplitAmount] = useState('');
+   const [partAmount, setPartAmount] = useState('');
+@@ -405,6 +416,23 @@ function ClaimStatusActions({
+       ),
+   });
+ 
++  const share = useSingleMutation({
++    mutationFn: ({ personId, pct }: { personId: number; pct: string }) => shareClaim(sheetId, claim.id, personId, pct, user),
++    onSuccess: () => {
++      setShareWith('');
++      setSharePct('');
++      return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
++    },
++    onError: (e) =>
++      setError(
++        e instanceof HttpError && e.status === 403
++          ? 'Your role may not share a claim.'
++          : e instanceof HttpError && e.status === 409
++            ? `A ${claim.status} claim cannot be shared.`
++            : 'This claim cannot be shared that way: not with its own person or someone already holding a share, and its shares may not total more than 100.00.',
++      ),
++  });
++
+   const [proofKind, setProofKind] = useState<ProofKind | ''>('');
+   const proof = useSingleMutation({
+     mutationFn: (kind: ProofKind | '') => addProof(sheetId, claim.id, user, kind),
+@@ -676,6 +704,54 @@ function ClaimStatusActions({
+       >
+         Reassign
+       </button>{' '}
++      <select
++        data-testid="claim-share-select"
++        aria-label="Share with"
++        value={shareWith}
++        onChange={(e) => {
++          setShareWith(e.target.value);
++          setError('');
++        }}
++      >
++        <option value="">Share with…</option>
++        {(people.data ?? []).map((p) => (
++          <option key={p.id} value={String(p.id)}>
++            {p.name}
++          </option>
++        ))}
++      </select>{' '}
++      <input
++        data-testid="claim-share-pct"
++        aria-label="Share percent"
++        placeholder="Share %"
++        inputMode="decimal"
++        value={sharePct}
++        onChange={(e) => {
++          setSharePct(e.target.value);
++          setError('');
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="claim-share-add"
++        disabled={share.isPending}
++        onClick={() => {
++          setError('');
++          onAct();
++          const pct = sharePct.trim();
++          if (shareWith === '') {
++            setError('Choose the person to share the claim with.');
++            return;
++          }
++          if (!AMOUNT.test(pct) || toCents(pct) <= 0) {
++            setError('A share is more than 0.00, with up to two decimals.');
++            return;
++          }
++          share.mutate({ personId: Number(shareWith), pct });
++        }}
++      >
++        Share
++      </button>{' '}
+       <select
+         data-testid="claim-proof-kind"
+         value={proofKind}
+diff --git a/src/main/frontend/features/claims/claimsQuery.ts b/src/main/frontend/features/claims/claimsQuery.ts
+index d6ae1321f..8b2b02f45 100644
+--- a/src/main/frontend/features/claims/claimsQuery.ts
++++ b/src/main/frontend/features/claims/claimsQuery.ts
+@@ -87,7 +87,12 @@ export type Claim = {
+   /** Its lines, oldest first: a label, a whole quantity and a unit amount (two decimals). A claim with
+    *  lines has the amount of its lines. */
+   lines?: ClaimLine[];
++  /** The people it is shared with, in the order the shares were added: each holds a share (two
++   *  decimals) of its due. */
++  shares?: ClaimShare[];
+ };
++/** A share of a claim: the person holding it and their share (two decimals, more than 0.00). */
++export type ClaimShare = { personId: number; share: string };
+ /** One line of a claim. */
+ export type ClaimLine = { label: string; qty: number; unit: string };
+ /** One comment on a claim. */
+@@ -229,6 +234,10 @@ export function claimAction(sheetId: string, id: number, action: ClaimAction, us
+ }
+ 
+ /** Move a DRAFT, OPEN or PENDING claim to another person; refused (403) for a role the permission matrix does not allow (by the standing rule, a clerk), (409) for a SETTLED or VOID claim. */
++export function shareClaim(sheetId: string, id: number, personId: number, share: string, user: string) {
++  return postJson<Claim>(`${base(sheetId)}/claims/${id}/shares`, { personId, share }, user);
++}
++
+ export function reassignClaim(sheetId: string, id: number, personId: number, user: string) {
+   return postJson<Claim>(`${base(sheetId)}/claims/${id}/reassign`, { personId }, user);
+ }
+diff --git a/src/main/frontend/features/crews/crews.slot.tsx b/src/main/frontend/features/crews/crews.slot.tsx
+index 22794d547..81c8ca492 100644
+--- a/src/main/frontend/features/crews/crews.slot.tsx
++++ b/src/main/frontend/features/crews/crews.slot.tsx
+@@ -27,7 +27,7 @@ export function crewDueTotal(crew: Crew, people: Person[], claims: Claim[], rate
+   for (const id of [crew.leadId, ...crew.members.map((m) => m.personId)]) {
+     const p = id === null ? undefined : byId.get(id);
+     if (!p) continue;
+-    const d = dueTotal(p, claims, rates, today, floor, late);
++    const d = dueTotal(p, claims, rates, today, floor, late, people);
+     if (d !== NA) cents += toCents(d);
+   }
+   return formatCents(cents);
+diff --git a/src/main/frontend/features/export/exportPeople.slot.tsx b/src/main/frontend/features/export/exportPeople.slot.tsx
+index 44e80e21a..0ae52301f 100644
+--- a/src/main/frontend/features/export/exportPeople.slot.tsx
++++ b/src/main/frontend/features/export/exportPeople.slot.tsx
+@@ -18,7 +18,7 @@ import { useSheet } from '../sheet/sheetQuery';
+ export function peopleCsv(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): string {
+   const lines = [['name', 'grade', 'retired-from', 'due-total']];
+   for (const p of people) {
+-    lines.push([p.name, gradeOn(p, today), p.retiredFrom ?? '', dueTotal(p, claims, rates, today, floor, late)]);
++    lines.push([p.name, gradeOn(p, today), p.retiredFrom ?? '', dueTotal(p, claims, rates, today, floor, late, people)]);
+   }
+   return lines.map((l) => l.map(csvField).join(',') + '\n').join('');
+ }
+diff --git a/src/main/frontend/features/header/counters.slot.tsx b/src/main/frontend/features/header/counters.slot.tsx
+index ba984ef65..e5fed1fc6 100644
+--- a/src/main/frontend/features/header/counters.slot.tsx
++++ b/src/main/frontend/features/header/counters.slot.tsx
+@@ -54,7 +54,7 @@ function HeaderCounters() {
+   // the signed-in user's own figures: those of the person on the sheet with the user's name
+   const me = people.data ? personOf(people.data, user) : undefined;
+   const myDue =
+-    me && claims.data && rates.data && today && floor && late ? dueTotal(me, claims.data, rates.data, today, floor, late) : '';
++    me && claims.data && rates.data && today && floor && late ? dueTotal(me, claims.data, rates.data, today, floor, late, people.data) : '';
+   const myOverdue =
+     me && overdueInputs
+       ? formatCents(overdueOf(me, overdueInputs.claims, overdueInputs.rates, overdueInputs.floor, overdueInputs.late).cents)
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index e62e744aa..bef21a97c 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -53,7 +53,7 @@ function sortPeople(
+   const { claims, rates, today, floor, late } = due;
+   if (!claims || !rates || !today || !floor || !late) return people;
+   const totals = new Map(people.map((p) => {
+-    const t = dueTotal(p, claims, rates, today, floor, late);
++    const t = dueTotal(p, claims, rates, today, floor, late, people);
+     return [p.id, t === NA ? Number.POSITIVE_INFINITY : Number(t)] as const;
+   }));
+   return [...people].sort((a, b) => (totals.get(a.id) ?? 0) - (totals.get(b.id) ?? 0));
+diff --git a/src/main/frontend/features/rates/due.slot.tsx b/src/main/frontend/features/rates/due.slot.tsx
+index 134896fc4..08fd8b5a2 100644
+--- a/src/main/frontend/features/rates/due.slot.tsx
++++ b/src/main/frontend/features/rates/due.slot.tsx
+@@ -78,10 +78,12 @@ function DueCell({ person, sheetId, user }: { person: Person; sheetId: string; u
+   const today = useSheetToday(sheetId, user);
+   const floor = useFloor(sheetId, user);
+   const late = useLate(sheetId, user);
++  const people = usePeople(sheetId, user, true);
+   return (
+     <Col id="due-total">
+       <td data-testid="person-due-total">
+-        {claims.data && rates.data && today && floor && late ? dueTotal(person, claims.data, rates.data, today, floor, late) : ''}
++        {claims.data && rates.data && today && floor && late && people.data
++          ? dueTotal(person, claims.data, rates.data, today, floor, late, people.data) : ''}
+       </td>
+     </Col>
+   );
+@@ -94,10 +96,12 @@ function ExcessCell({ person, sheetId, user }: { person: Person; sheetId: string
+   const today = useSheetToday(sheetId, user);
+   const floor = useFloor(sheetId, user);
+   const late = useLate(sheetId, user);
++  const people = usePeople(sheetId, user, true);
+   return (
+     <Col id="excess">
+       <td data-testid="person-excess">
+-        {claims.data && rates.data && today && floor && late ? excess(person, claims.data, rates.data, today, floor, late) : ''}
++        {claims.data && rates.data && today && floor && late && people.data
++          ? excess(person, claims.data, rates.data, today, floor, late, people.data) : ''}
+       </td>
+     </Col>
+   );
+@@ -130,8 +134,9 @@ function SplitCells({ person, sheetId, user }: { person: Person; sheetId: string
+   const today = useSheetToday(sheetId, user);
+   const floor = useFloor(sheetId, user);
+   const late = useLate(sheetId, user);
+-  const s = claims.data && rates.data && today && floor && late
+-    ? splitDue(person, claims.data, rates.data, today, floor, late) : null;
++  const people = usePeople(sheetId, user, true);
++  const s = claims.data && rates.data && today && floor && late && people.data
++    ? splitDue(person, claims.data, rates.data, today, floor, late, false, people.data) : null;
+   return (
+     <>
+       <td data-testid="person-settled-total">{s ? formatCents(s.settled) : ''}</td>
+@@ -160,7 +165,7 @@ function SplitTotals() {
+     let s = 0;
+     let o = 0;
+     for (const p of people.data) {
+-      const f = splitDue(p, claims.data, rates.data, today, floor, late);
++      const f = splitDue(p, claims.data, rates.data, today, floor, late, false, people.data);
+       s += f.settled;
+       o += f.open;
+     }
+@@ -215,7 +220,7 @@ function AgedTotals() {
+ export function sheetDueFigures(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): number[] {
+   const figures: number[] = [];
+   for (const p of people) {
+-    const d = dueTotal(p, claims, rates, today, floor, late);
++    const d = dueTotal(p, claims, rates, today, floor, late, people);
+     if (d !== NA) figures.push(toCents(d));
+   }
+   return figures;
+diff --git a/src/main/frontend/features/rates/dueTotal.ts b/src/main/frontend/features/rates/dueTotal.ts
+index c868ea02b..8e9f926a8 100644
+--- a/src/main/frontend/features/rates/dueTotal.ts
++++ b/src/main/frontend/features/rates/dueTotal.ts
+@@ -12,16 +12,20 @@ import type { Rate } from './ratesQuery';
+  * claim's date), skipping n/a; 0.00 with nothing that counts. When the grade has no rate on the
+  * sheet's today it is n/a, unless a settled or stated claim, one priced at another grade, or one dated by today (priced at a rate since ended) keeps a figure: then it is the sum of
+  * the figures there are. The floor in force on a claim's date is applied to its figure first, and an OPEN, overdue claim's late charge is worked out on that floored figure and added. Their open (OPEN or PENDING) claims dated within one of their holds count for nothing, unless a statement binds them.
++ * Given the sheet's people, a claim shared with others counts its due less the holders' parts for its
++ * own person, and each holder's part (the due times their share / 100, rounded half to even) for them.
+  * It is at most the sheet's cap (when there is one); n/a is not capped.
+  */
+-export function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): string {
+-  return capped(sumOfFigures(person, claims, rates, today, floor, late), late.cap).total;
++export function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late,
++  people?: Person[]): string {
++  return capped(sumOfFigures(person, claims, rates, today, floor, late, people), late.cap).total;
+ }
+ 
+ /** A person's excess: by how much the sum of their figures is above the sheet's cap; 0.00 when it
+  *  is not (or there is no cap, or their due-total is n/a). */
+-export function excess(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): string {
+-  return capped(sumOfFigures(person, claims, rates, today, floor, late), late.cap).excess;
++export function excess(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late,
++  people?: Person[]): string {
++  return capped(sumOfFigures(person, claims, rates, today, floor, late, people), late.cap).excess;
+ }
+ 
+ /** A sum of figures held to the cap (null/absent: none): the capped total, and the excess above
+@@ -33,18 +37,62 @@ function capped(sum: string, cap: string | null | undefined): { total: string; e
+   return s > c ? { total: formatCents(c), excess: formatCents(s - c) } : { total: sum, excess: '0.00' };
+ }
+ 
++/** Integer division rounded half to even (d > 0). */
++function divHalfEven(n: number, d: number): number {
++  const q = Math.floor(n / d);
++  const r = n - q * d;
++  if (2 * r > d || (2 * r === d && q % 2 !== 0)) return q + 1;
++  return q;
++}
++
++/** A holder's part of a due (cents): the due times their share divided by 100, rounded half to even. */
++export function shareOf(dueCents: number, share: string): number {
++  return divHalfEven(dueCents * toCents(share), 10000);
++}
++
++/** A figure a person takes: of one of their own claims, its due less the parts of those holding a
++ *  share of it; of a claim shared with them, their part. */
++type Taken = { claim: Claim; cents: number; own: boolean };
++
++/**
++ * The counting figures (cents, skipping n/a) a person takes: their own claims' (less the parts of
++ * the claim's holders), and — given the sheet's people — their part of each claim shared with them.
++ * Without the sheet's people, shares are left out (each claim counts whole for its own person).
++ */
++function takenFigures(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late,
++  people?: Person[]): Taken[] {
++  const held = holdsOf(people ?? [person]);
++  const byId = new Map((people ?? [person]).map((p) => [p.id, p]));
++  const out: Taken[] = [];
++  for (const c of claims) {
++    const own = c.personId === person.id;
++    const mine = people ? (c.shares ?? []).find((s) => s.personId === person.id) : undefined;
++    if (!own && !mine) continue;
++    const owner = own ? person : byId.get(c.personId);
++    if (!owner || !countsLive(c, held, today)) continue;
++    const d = claimDue(c, claimRate(rates, gradeOn(owner, c.date), c), floor, late);
++    if (d === NA) continue;
++    const whole = toCents(d);
++    if (own) {
++      let rest = whole;
++      if (people) for (const s of c.shares ?? []) if (byId.has(s.personId)) rest -= shareOf(whole, s.share);
++      out.push({ claim: c, cents: rest, own: true });
++    } else if (mine) {
++      out.push({ claim: c, cents: shareOf(whole, mine.share), own: false });
++    }
++  }
++  return out;
++}
++
+ /** The sum of a person's figures, before the cap (see {@link dueTotal}). */
+-function sumOfFigures(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): string {
+-  const held = holdsOf([person]);
++function sumOfFigures(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late,
++  people?: Person[]): string {
+   let cents = 0;
+   let keptSettled = false;
+-  for (const c of claims) {
+-    if (c.personId !== person.id || !countsLive(c, held, today)) continue;
+-    const d = claimDue(c, claimRate(rates, gradeOn(person, c.date), c), floor, late);
+-    if (d === NA) continue;
+-    cents += toCents(d);
+-    // a settled or stated figure is kept; so is one priced at a grade other than today's
+-    if ((c.status === 'SETTLED' && c.settledDue !== null) || isBound(c) || gradeOn(person, c.date) !== gradeOn(person, today)
++  for (const { claim: c, cents: f, own } of takenFigures(person, claims, rates, today, floor, late, people)) {
++    cents += f;
++    // a part of a claim shared with them is kept; so is a settled or stated figure, one priced at a grade other than today's
++    if (!own || (c.status === 'SETTLED' && c.settledDue !== null) || isBound(c) || gradeOn(person, c.date) !== gradeOn(person, today)
+       // so is one priced at a rate in force on its date, though none is today (it has ended)
+       || c.date <= today) {
+       keptSettled = true;
+@@ -55,20 +103,17 @@ function sumOfFigures(person: Person, claims: Claim[], rates: Rate[], today: str
+ }
+ 
+ /** A person's settled-total and open-total: the figures (as their due-total takes them, before the
+- *  cap, skipping n/a) of their counting SETTLED claims, and of their counting OPEN and PENDING
+- *  claims. The two add up to the untrimmed, uncapped sum of their figures; 0.00 with none. */
++ *  cap, skipping n/a — given the sheet's people, their parts of shared claims too) of their counting
++ *  SETTLED claims, and of their counting OPEN and PENDING claims. The two add up to the untrimmed,
++ *  uncapped sum of their figures; 0.00 with none. */
+ export function splitDue(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late,
+-  skipCorrections = false): { settled: number; open: number } {
+-  const held = holdsOf([person]);
++  skipCorrections = false, people?: Person[]): { settled: number; open: number } {
+   let settled = 0;
+   let open = 0;
+-  for (const c of claims) {
+-    if (c.personId !== person.id || !countsLive(c, held, today)) continue;
++  for (const { claim: c, cents } of takenFigures(person, claims, rates, today, floor, late, people)) {
+     if (skipCorrections && isCorrection(c)) continue;
+-    const d = claimDue(c, claimRate(rates, gradeOn(person, c.date), c), floor, late);
+-    if (d === NA) continue;
+-    if (c.status === 'SETTLED') settled += toCents(d);
+-    else if (isOpen(c)) open += toCents(d);
++    if (c.status === 'SETTLED') settled += cents;
++    else if (isOpen(c)) open += cents;
+   }
+   return { settled, open };
+ }
+diff --git a/src/main/frontend/features/snapshots/snapshotCompare.slot.tsx b/src/main/frontend/features/snapshots/snapshotCompare.slot.tsx
+index d003b446d..1d11890b3 100644
+--- a/src/main/frontend/features/snapshots/snapshotCompare.slot.tsx
++++ b/src/main/frontend/features/snapshots/snapshotCompare.slot.tsx
+@@ -74,7 +74,7 @@ function SnapshotCompare() {
+     setLines(
+       people.data.map((p) => {
+         const then = snapshotOn(snapshots, p.id, f);
+-        const now = t === '' ? dueTotal(p, claims.data!, rates.data!, today, floor!, late!) : snapshotOn(snapshots, p.id, t);
++        const now = t === '' ? dueTotal(p, claims.data!, rates.data!, today, floor!, late!, people.data!) : snapshotOn(snapshots, p.id, t);
+         return [p.name, then, now].filter((x) => x !== '').join(' ');
+       }),
+     );
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 8e813a0dc..bf349688d 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -34,7 +34,7 @@ export function gradeDueCents(people: Person[], claims: Claim[], rates: Rate[],
+   let cents = 0;
+   for (const p of people) {
+     if (p.retired || gradeOn(p, today) !== g) continue;
+-    const d = dueTotal(p, claims, rates, today, floor, late);
++    const d = dueTotal(p, claims, rates, today, floor, late, people);
+     if (d !== NA) cents += toCents(d);
+   }
+   return cents;
+@@ -99,7 +99,7 @@ function Summary() {
+   if (ready) {
+     let cents = 0;
+     for (const p of people.data!) {
+-      const d = dueTotal(p, claims.data!, rates.data!, today, floor!, late!);
++      const d = dueTotal(p, claims.data!, rates.data!, today, floor!, late!, people.data!);
+       if (d !== NA) cents += toCents(d);
+     }
+     classicTotal = formatCents(cents);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 36c8b1b81..e181d85e1 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -45,8 +45,10 @@ public class ClaimController {
+             String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil,
+             int proofs, int proofReceipts, int proofPhotos, String splitFrom, String lockedBy, boolean lateEntry,
+             LocalDate remindedOn, String ref, String tags, String voidReason, List<CommentLine> comments,
+-            Integer batch, List<LineView> lines, Long seq, LocalDate reviewDay, boolean waived, boolean held) {
+-        static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines) {
++            Integer batch, List<LineView> lines, Long seq, LocalDate reviewDay, boolean waived, boolean held,
++            List<ShareView> shares) {
++        static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines,
++                List<ClaimShare> shares) {
+             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
+                     c.getStatus(), c.getNumber(),
+                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(), c.getOpenedBy(),
+@@ -57,10 +59,33 @@ public class ClaimController {
+                     c.getTags() == null ? "" : c.getTags(), c.getVoidReason(),
+                     comments.stream().map(CommentLine::of).toList(), c.getSettleBatch(),
+                     lines.stream().map(LineView::of).toList(), c.getAddedSeq(),
+-                    c.getReviewDay(), c.isWaived(), c.isHeld());
++                    c.getReviewDay(), c.isWaived(), c.isHeld(), shares.stream().map(ShareView::of).toList());
+         }
+     }
+ 
++    /** A share of a claim: the person holding it and their share (two decimals). */
++    public record ShareView(long personId, String share) {
++        static ShareView of(ClaimShare s) {
++            return new ShareView(s.getPersonId(), s.getShare().toPlainString());
++        }
++    }
++
++    /** A share as the claim's row submits it: the person and their share (two decimals, more than 0.00). */
++    public record ShareRequest(
++            @NotNull Long personId,
++            @NotNull @DecimalMin(value = "0.00", inclusive = false) @Digits(integer = 3, fraction = 2) BigDecimal share) {
++    }
++
++    /** Share a claim with another person on the sheet. */
++    @PostMapping("/claims/{id}/shares")
++    public ClaimView share(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader(name = "X-User", defaultValue = "") String user,
++            @RequestBody @Valid ShareRequest request) {
++        return view(service.share(sheetId, userOf(user), id, request.personId(), request.share()));
++    }
++
+     /** One line of a claim's status log: the status, who moved it there, the sheet's today then and the due then (or n/a). */
+     public record LogLine(ClaimStatus status, String by, LocalDate on, String due) {
+         static LogLine of(ClaimLogEntry e) {
+@@ -138,8 +163,10 @@ public class ClaimController {
+         Map<Long, List<ClaimLogEntry>> logs = service.logs(sheetId);
+         Map<Long, List<ClaimComment>> comments = service.comments(sheetId);
+         Map<Long, List<ClaimLine>> lines = service.lines(sheetId);
++        Map<Long, List<ClaimShare>> shares = service.shares(sheetId);
+         return claims.stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()),
+-                comments.getOrDefault(c.getId(), List.of()), lines.getOrDefault(c.getId(), List.of()))).toList();
++                comments.getOrDefault(c.getId(), List.of()), lines.getOrDefault(c.getId(), List.of()),
++                shares.getOrDefault(c.getId(), List.of()))).toList();
+     }
+ 
+     @PostMapping("/people/{personId}/claims")
+@@ -554,6 +581,7 @@ public class ClaimController {
+ 
+     /** A claim as the screen shows it, with its status log. */
+     private ClaimView view(Claim claim) {
+-        return ClaimView.of(claim, service.logOf(claim), service.commentsOf(claim), service.linesOf(claim));
++        return ClaimView.of(claim, service.logOf(claim), service.commentsOf(claim), service.linesOf(claim),
++                service.sharesOf(claim));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 3e1262631..d82a6f5e2 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -54,12 +54,15 @@ public class ClaimService {
+     private final VoidReasonService voidReasons;
+     private final ClaimCommentRepository comments;
+     private final ClaimLineRepository lines;
++    private final ClaimShareRepository shares;
+ 
+     public ClaimService(ClaimRepository claims, PersonRepository people, RateChain rates, SheetService sheets,
+             Audit audit, RollupService rollup, PeriodService periods, PersonService personService,
+             SettingsService settings, TransactionTemplate transactions, ClaimLogRepository log,
+             WatchService watches, RetiredNumberRepository retiredNumbers, HolidayService holidays,
+-            VoidReasonService voidReasons, ClaimCommentRepository comments, ClaimLineRepository lines) {
++            VoidReasonService voidReasons, ClaimCommentRepository comments, ClaimLineRepository lines,
++            ClaimShareRepository shares) {
++        this.shares = shares;
+         this.lines = lines;
+         this.comments = comments;
+         this.voidReasons = voidReasons;
+@@ -1099,6 +1102,70 @@ public class ClaimService {
+         return claim;
+     }
+ 
++    /**
++     * Share a claim with another person on the sheet: they hold a share (two decimals, more than 0.00)
++     * of its due (CLAIM_SHARED, then how the figures moved). Refused (409) for a SETTLED, VOID or DELETED
++     * claim; (422) for the claim's own person, a person already holding a share of it, a share not more
++     * than 0.00, or shares that would total more than 100.00.
++     */
++    @Transactional
++    public Claim share(String sheetId, String user, long id, long personId, BigDecimal share) {
++        sheets.load(sheetId, user);
++        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
++        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
++                || claim.getStatus() == ClaimStatus.DELETED) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "A " + claim.getStatus() + " claim cannot be shared");
++        }
++        Person owner = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        Person holder = people.findByIdAndSheetId(personId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "No such person on this sheet"));
++        if (holder.getId().equals(owner.getId())) {
++            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
++                    "A claim cannot be shared with its own person");
++        }
++        if (share == null || share.signum() <= 0 || share.stripTrailingZeros().scale() > 2) {
++            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "A share is more than 0.00, with two decimals");
++        }
++        List<ClaimShare> held = shares.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claim.getId());
++        BigDecimal total = share;
++        for (ClaimShare s : held) {
++            if (s.getPersonId().equals(holder.getId())) {
++                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
++                        holder.getName() + " already holds a share of this claim");
++            }
++            total = total.add(s.getShare());
++        }
++        if (total.compareTo(BigDecimal.valueOf(100)) > 0) {
++            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
++                    "A claim's shares cannot total more than 100.00");
++        }
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        ClaimShare added = shares.saveAndFlush(new ClaimShare(sheetId, claim.getId(), holder.getId(), share));
++        record("CLAIM_SHARED", user, owner, claim, claim.getNumber(), "with=" + holder.getName(),
++                "share=" + added.getShare().toPlainString());
++        rollup.audit(sheetId, user, before);
++        return claim;
++    }
++
++    /** The sheet's claim shares, by claim id, each in the order added. */
++    @Transactional(readOnly = true)
++    public Map<Long, List<ClaimShare>> shares(String sheetId) {
++        Map<Long, List<ClaimShare>> byClaim = new HashMap<>();
++        for (ClaimShare s : shares.findBySheetIdOrderByIdAsc(sheetId)) {
++            byClaim.computeIfAbsent(s.getClaimId(), k -> new ArrayList<>()).add(s);
++        }
++        return byClaim;
++    }
++
++    /** One claim's shares, in the order added. */
++    @Transactional(readOnly = true)
++    public List<ClaimShare> sharesOf(Claim claim) {
++        return shares.findBySheetIdAndClaimIdOrderByIdAsc(claim.getSheetId(), claim.getId());
++    }
++
+     /** The sheet's claim comments, by claim id, each oldest first. */
+     @Transactional(readOnly = true)
+     public Map<Long, List<ClaimComment>> comments(String sheetId) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimShare.java b/src/main/java/net/officefloor/hq/app/claim/ClaimShare.java
+new file mode 100644
+index 000000000..c276660a2
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimShare.java
+@@ -0,0 +1,73 @@
++package net.officefloor.hq.app.claim;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++
++/** A share of a claim held by another person on the sheet: their share (two decimals, more than 0.00) of its due. */
++@Entity
++@Table(name = "claim_share")
++public class ClaimShare {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "claim_id", nullable = false)
++    private Long claimId;
++
++    @Column(name = "person_id", nullable = false)
++    private Long personId;
++
++    @Column(name = "share", nullable = false, precision = 5, scale = 2)
++    private BigDecimal share;
++
++    protected ClaimShare() {
++    }
++
++    public ClaimShare(String sheetId, Long claimId, Long personId, BigDecimal share) {
++        this.sheetId = sheetId;
++        this.claimId = claimId;
++        this.personId = personId;
++        this.share = share.setScale(2, RoundingMode.UNNECESSARY);
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public String getSheetId() {
++        return sheetId;
++    }
++
++    public Long getClaimId() {
++        return claimId;
++    }
++
++    public Long getPersonId() {
++        return personId;
++    }
++
++    public BigDecimal getShare() {
++        return share;
++    }
++
++    /** The share is held by another person (a merge). */
++    public void moveTo(Long personId) {
++        this.personId = personId;
++    }
++
++    /** The holder's part of a due (in cents): the due times the share divided by 100, rounded half to even. */
++    public long partOf(long dueCents) {
++        return BigDecimal.valueOf(dueCents).multiply(share).divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_EVEN)
++                .longValueExact();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimShareRepository.java b/src/main/java/net/officefloor/hq/app/claim/ClaimShareRepository.java
+new file mode 100644
+index 000000000..1b0033367
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimShareRepository.java
+@@ -0,0 +1,16 @@
++package net.officefloor.hq.app.claim;
++
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface ClaimShareRepository extends JpaRepository<ClaimShare, Long> {
++
++    /** The sheet's claim shares, in the order added. */
++    List<ClaimShare> findBySheetIdOrderByIdAsc(String sheetId);
++
++    /** One claim's shares, in the order added. */
++    List<ClaimShare> findBySheetIdAndClaimIdOrderByIdAsc(String sheetId, Long claimId);
++
++    /** The shares a person holds. */
++    List<ClaimShare> findBySheetIdAndPersonId(String sheetId, Long personId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetHistory.java b/src/main/java/net/officefloor/hq/app/history/SheetHistory.java
+index 5ab022bfe..280bc6f43 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetHistory.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetHistory.java
+@@ -52,6 +52,7 @@ public class SheetHistory {
+     private static final Table CLAIM_LOG = new Table("CLAIM_LOG", List.of("ID"));
+     private static final Table CLAIM_COMMENT = new Table("CLAIM_COMMENT", List.of("ID"));
+     private static final Table CLAIM_LINE = new Table("CLAIM_LINE", List.of("ID"));
++    private static final Table CLAIM_SHARE = new Table("CLAIM_SHARE", List.of("ID"));
+     private static final Table PATRON = new Table("PERSON_PATRON", List.of("ID"));
+     private static final Table WATCH = new Table("PERSON_WATCH", List.of("ID"));
+     private static final Table ROLE = new Table("SHEET_ROLE", List.of("SHEET_ID", "USER_NAME"));
+@@ -62,12 +63,12 @@ public class SheetHistory {
+     private static final Table SNAPSHOT = new Table("PERSON_SNAPSHOT", List.of("ID"));
+ 
+     private static final List<Table> TABLES = List.of(SHEET, PERSON, CLAIM, PERIOD, RATE, SETTING, GRADE, TERMS, HOLD,
+-            PAST_RETIREMENT, ALIAS, PERIOD_TOTAL, PERIOD_CARRIED, PERIOD_POOL_CUT, PERIOD_OPENING, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, CLAIM_LINE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER,
++            PAST_RETIREMENT, ALIAS, PERIOD_TOTAL, PERIOD_CARRIED, PERIOD_POOL_CUT, PERIOD_OPENING, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, CLAIM_LINE, CLAIM_SHARE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER,
+             POOL, POOL_MEMBER, SNAPSHOT);
+ 
+     /** The tables nothing else refers to: replaced outright by their rows as of the date. */
+     private static final List<Table> LEAVES = List.of(RATE, SETTING, GRADE, TERMS, HOLD, PAST_RETIREMENT, ALIAS, PERIOD_TOTAL, PERIOD_CARRIED, PERIOD_POOL_CUT, PERIOD_OPENING, STATEMENT, CLAIM_LOG,
+-            CLAIM_COMMENT, CLAIM_LINE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER, SNAPSHOT);
++            CLAIM_COMMENT, CLAIM_LINE, CLAIM_SHARE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER, SNAPSHOT);
+ 
+     /** The setting key of the parent sheet, kept as it is now in every as-of view. */
+     private static final String PARENT_KEY = net.officefloor.hq.app.sheet.Sheet.PARENT;
+@@ -124,7 +125,7 @@ public class SheetHistory {
+         jdbc.update("DELETE FROM person_grade WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
+         // The parent sheet is not dated: the sheet keeps the parent it names now, whatever the date.
+         jdbc.update("DELETE FROM sheet_setting WHERE sheet_id = ? AND setting_key <> ?", sheetId, PARENT_KEY);
+-        for (Table t : List.of(RATE, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, CLAIM_LINE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER, SNAPSHOT)) {
++        for (Table t : List.of(RATE, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, CLAIM_LINE, CLAIM_SHARE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER, SNAPSHOT)) {
+             jdbc.update("DELETE FROM " + t.name() + " WHERE sheet_id = ?", sheetId);
+         }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/MergeService.java b/src/main/java/net/officefloor/hq/app/person/MergeService.java
+index 680a61cdf..7dbacf983 100644
+--- a/src/main/java/net/officefloor/hq/app/person/MergeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/MergeService.java
+@@ -42,6 +42,8 @@ import org.springframework.web.server.ResponseStatusException;
+ @Service
+ public class MergeService {
+ 
++    private final net.officefloor.hq.app.claim.ClaimShareRepository shares;
++
+     private static final BigDecimal HUNDRED = new BigDecimal("100.00");
+ 
+     private final PersonRepository people;
+@@ -61,7 +63,9 @@ public class MergeService {
+     public MergeService(PersonRepository people, ClaimRepository claims, PatronageRepository patronages,
+             PoolMemberRepository members, StatementRepository statements, WatchRepository watches,
+             SheetService sheets, SheetRepository sheetRows, SettingsService settings, RollupService rollup,
+-            Audit audit, CrewRepository crews, CrewMemberRepository crewMembers) {
++            Audit audit, CrewRepository crews, CrewMemberRepository crewMembers,
++            net.officefloor.hq.app.claim.ClaimShareRepository shares) {
++        this.shares = shares;
+         this.crews = crews;
+         this.crewMembers = crewMembers;
+         this.people = people;
+@@ -132,6 +136,28 @@ public class MergeService {
+         }
+         claims.flush();
+ 
++        // Claim shares: the other no longer holds a share of a claim now theirs; the merged person's shares
++        // go to the other, dropped where it is the other's own claim or the other already holds a share of it.
++        java.util.Set<Long> movedClaims = theirClaims.stream().map(Claim::getId).collect(java.util.stream.Collectors.toSet());
++        for (net.officefloor.hq.app.claim.ClaimShare s : shares.findBySheetIdAndPersonId(sheetId, into.getId())) {
++            if (movedClaims.contains(s.getClaimId())) {
++                shares.delete(s);
++            }
++        }
++        shares.flush();
++        java.util.Set<Long> intoHolds = new java.util.HashSet<>();
++        shares.findBySheetIdAndPersonId(sheetId, into.getId()).forEach(s -> intoHolds.add(s.getClaimId()));
++        for (net.officefloor.hq.app.claim.ClaimShare s : shares.findBySheetIdAndPersonId(sheetId, from.getId())) {
++            boolean intoOwns = claims.findById(s.getClaimId()).map(c -> c.getPersonId().equals(into.getId())).orElse(false);
++            if (intoOwns || !intoHolds.add(s.getClaimId())) {
++                shares.delete(s);
++            } else {
++                s.moveTo(into.getId());
++                shares.save(s);
++            }
++        }
++        shares.flush();
++
+         // Anyone naming the merged person as patron names the other instead (no repeats, not themselves).
+         for (Patronage link : patronages.findByPatronIdOrderByIdAsc(from.getId())) {
+             if (link.getPersonId().equals(into.getId())
+diff --git a/src/main/java/net/officefloor/hq/app/person/TransferService.java b/src/main/java/net/officefloor/hq/app/person/TransferService.java
+index 70be759ab..8c5fd035c 100644
+--- a/src/main/java/net/officefloor/hq/app/person/TransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/TransferService.java
+@@ -58,6 +58,7 @@ public class TransferService {
+     private final ClaimLogRepository logs;
+     private final ClaimCommentRepository comments;
+     private final ClaimLineRepository lines;
++    private final net.officefloor.hq.app.claim.ClaimShareRepository shares;
+     private final ClaimService claimService;
+     private final RetiredNumberRepository retiredNumbers;
+     private final PatronageRepository patronages;
+@@ -74,7 +75,8 @@ public class TransferService {
+             ClaimCommentRepository comments, ClaimLineRepository lines, ClaimService claimService, RetiredNumberRepository retiredNumbers,
+             PatronageRepository patronages, PoolMemberRepository members, StatementRepository statements,
+             WatchRepository watches, SheetService sheets, SheetRepository sheetRows, SettingsService settings,
+-            RollupService rollup, Audit audit) {
++            RollupService rollup, Audit audit, net.officefloor.hq.app.claim.ClaimShareRepository shares) {
++        this.shares = shares;
+         this.people = people;
+         this.claims = claims;
+         this.logs = logs;
+@@ -218,7 +220,12 @@ public class TransferService {
+             logs.deleteAll(logsOf.get(c.getId()));
+             comments.deleteAll(comments.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId()));
+             lines.deleteAll(lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId()));
++            // the shares of their claims stay behind with no one to hold them
++            shares.deleteAll(shares.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId()));
+         }
++        // so do the shares they hold of others' claims
++        shares.deleteAll(shares.findBySheetIdAndPersonId(sheetId, from.getId()));
++        shares.flush();
+         logs.flush();
+         comments.flush();
+         lines.flush();
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 430cbbf0a..d9939436c 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -12,6 +12,8 @@ import net.officefloor.hq.app.claim.Claim;
+ import net.officefloor.hq.app.claim.ClaimLogEntry;
+ import net.officefloor.hq.app.claim.ClaimLogRepository;
+ import net.officefloor.hq.app.claim.ClaimRepository;
++import net.officefloor.hq.app.claim.ClaimShare;
++import net.officefloor.hq.app.claim.ClaimShareRepository;
+ import net.officefloor.hq.app.claim.ClaimStatus;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+@@ -52,9 +54,11 @@ public class RollupService {
+     private final SheetRepository sheets;
+     private final Audit audit;
+     private final ClaimLogRepository log;
++    private final ClaimShareRepository shares;
+ 
+     public RollupService(PersonRepository people, ClaimRepository claims, RateChain rateChain,
+-            SheetRepository sheets, Audit audit, ClaimLogRepository log) {
++            SheetRepository sheets, Audit audit, ClaimLogRepository log, ClaimShareRepository shares) {
++        this.shares = shares;
+         this.log = log;
+         this.people = people;
+         this.claims = claims;
+@@ -73,18 +77,25 @@ public class RollupService {
+         long claimedTotal = 0;
+         List<Long> dueFigures = new java.util.ArrayList<>();
+         List<Long> overdueFigures = new java.util.ArrayList<>();
+-        for (Person p : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
+-            long claimed = 0;
+-            long due = 0;
+-            long overdue = 0;
+-            boolean kept = false;
++        List<Person> listed = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId);
++        Map<Long, List<ClaimShare>> sharesOf = new java.util.HashMap<>();
++        for (ClaimShare s : shares.findBySheetIdOrderByIdAsc(sheetId)) {
++            sharesOf.computeIfAbsent(s.getClaimId(), k -> new java.util.ArrayList<>()).add(s);
++        }
++        // Each person's claimed, due and overdue (cents) and whether a figure is kept, by person id.
++        Map<Long, long[]> acc = new LinkedHashMap<>();
++        for (Person p : listed) {
++            acc.put(p.getId(), new long[4]);
++        }
++        for (Person p : listed) {
++            long[] mine = acc.get(p.getId());
+             for (Claim c : sheetClaims) {
+                 if (!c.getPersonId().equals(p.getId())) {
+                     continue;
+                 }
+                 if (!c.isCorrection() && p.countsClaimed(c, today)) {
+                     // claimed leaves out the claims that correct another; a hold does not take a claim out
+-                    claimed += cents(c.getAmount());
++                    mine[0] += cents(c.getAmount());
+                 }
+                 if (!p.counts(c, today)) {
+                     continue;
+@@ -93,17 +104,37 @@ public class RollupService {
+                 if (figure == null) {
+                     continue;
+                 }
+-                due += cents(figure);
++                long whole = cents(figure);
++                long rest = whole;
++                // each holder of a share takes their part; the claim's own person the rest
++                for (ClaimShare s : sharesOf.getOrDefault(c.getId(), List.of())) {
++                    long[] theirs = acc.get(s.getPersonId());
++                    if (theirs == null) {
++                        continue;
++                    }
++                    long part = s.partOf(whole);
++                    rest -= part;
++                    theirs[1] += part;
++                    theirs[3] = 1;
++                }
++                mine[1] += rest;
+                 if (isOverdue(c, today, sheet == null ? c.getDueBy() : sheet.lateFrom(c.getDueBy(), p.gradeOn(c.getDate()), c.getDate()))) {
+-                    overdue += cents(figure);
++                    mine[2] += whole;
+                 }
+                 if ((c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null) || (c.isStated() && c.getStatus().isBound())
+                         || !Objects.equals(p.gradeOn(c.getDate()), p.gradeOn(today))
+                         // priced at a rate that was in force on its date, though none is today (it has ended)
+                         || (today != null && !c.getDate().isAfter(today))) {
+-                    kept = true;
++                    mine[3] = 1;
+                 }
+             }
++        }
++        for (Person p : listed) {
++            long[] mine = acc.get(p.getId());
++            long claimed = mine[0];
++            long due = mine[1];
++            long overdue = mine[2];
++            boolean kept = mine[3] != 0;
+             boolean rateToday = today != null && Rate.inForce(sheetRates, p.gradeOn(today), today).isPresent();
+             if (sheet != null) {
+                 due = sheet.capped(due);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/CloneService.java b/src/main/java/net/officefloor/hq/app/sheet/CloneService.java
+index 961ac1de2..50fda1170 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/CloneService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/CloneService.java
+@@ -82,6 +82,7 @@ public class CloneService {
+     private final ClaimLogRepository logs;
+     private final ClaimCommentRepository comments;
+     private final ClaimLineRepository lines;
++    private final net.officefloor.hq.app.claim.ClaimShareRepository shares;
+     private final ClaimService claimService;
+     private final RollupService rollup;
+     private final Audit audit;
+@@ -92,7 +93,8 @@ public class CloneService {
+             PatronageRepository patronages, PoolRepository pools, PoolMemberRepository members,
+             PeriodRepository periods, ClaimRepository claims, ClaimLogRepository logs,
+             ClaimCommentRepository comments, ClaimLineRepository lines, ClaimService claimService, RollupService rollup, Audit audit,
+-            RateVersionRepository rateVersions) {
++            RateVersionRepository rateVersions, net.officefloor.hq.app.claim.ClaimShareRepository shares) {
++        this.shares = shares;
+         this.rateVersions = rateVersions;
+         this.sheets = sheets;
+         this.sheetRows = sheetRows;
+@@ -264,10 +266,17 @@ public class CloneService {
+             for (ClaimLine l : lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId())) {
+                 lines.save(new ClaimLine(target, copyId, l.getLabel(), l.getQty(), l.getUnit()));
+             }
++            for (net.officefloor.hq.app.claim.ClaimShare k : shares.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId())) {
++                Long holder = personIds.get(k.getPersonId());
++                if (holder != null) {
++                    shares.save(new net.officefloor.hq.app.claim.ClaimShare(target, copyId, holder, k.getShare()));
++                }
++            }
+         }
+         logs.flush();
+         comments.flush();
+         lines.flush();
++        shares.flush();
+ 
+         audit.change("SHEET_CLONE_MADE", sheetId, user, "to=" + target);
+         audit.change("SHEET_CLONED", target, user, "from=" + sheetId);
+diff --git a/src/main/resources/db/migration/V104__claim_share.sql b/src/main/resources/db/migration/V104__claim_share.sql
+new file mode 100644
+index 000000000..402ec439c
+--- /dev/null
++++ b/src/main/resources/db/migration/V104__claim_share.sql
+@@ -0,0 +1,14 @@
++-- The people a claim is shared with, in the order the shares were added: each holds a share (two
++-- decimals, more than 0.00) of the claim's due; the shares of a claim total at most 100.00.
++CREATE TABLE claim_share (
++    id        BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id  VARCHAR(100) NOT NULL REFERENCES sheet (id),
++    claim_id  BIGINT       NOT NULL REFERENCES claim (id),
++    person_id BIGINT       NOT NULL REFERENCES person (id),
++    share     DECIMAL(5, 2) NOT NULL CHECK (share > 0)
++);
++CREATE INDEX claim_share_claim ON claim_share (sheet_id, claim_id, id);
++
++-- The as-of view shows a claim's shares as they stood at the end of a date.
++CREATE TRIGGER journal_claim_share AFTER INSERT, UPDATE, DELETE ON claim_share FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.ChangeJournalTrigger';
