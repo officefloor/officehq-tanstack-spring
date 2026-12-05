@@ -459,6 +459,22 @@ public class PersonService {
     }
 
     /**
+     * Set the person's approver, a user name stored trimmed (blank: none), auditing APPROVER_SET. That
+     * user may approve or reject the person's PENDING claims as a steward may.
+     */
+    @Transactional
+    public Person setApprover(String sheetId, String user, long id, String approver) {
+        sheets.load(sheetId, user);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        String a = approver == null ? "" : approver.trim();
+        person.setApprover(a.isEmpty() ? null : a);
+        Person saved = save(person);
+        audit.change("APPROVER_SET", sheetId, user, "name=" + saved.getName(), "user=" + a);
+        return saved;
+    }
+
+    /**
      * Give the person an alias, stored trimmed, auditing PERSON_ALIAS_ADDED. Refused (422) when blank,
      * and (409) when it equals, as names are compared, any name or alias on the sheet.
      */

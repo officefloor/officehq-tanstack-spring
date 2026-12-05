@@ -40,6 +40,8 @@ export type Person = {
   tags?: string;
   /** The reason of the person's flag while it is in force (the sheet's today on or before its until-date); '' otherwise. */
   flag?: string;
+  /** The user who may approve or reject the person's PENDING claims as a steward may; '' for none. */
+  approver?: string;
 };
 /** A hold on a person over dates, inclusive; a null end is open. */
 export type Hold = { from: string | null; to: string | null };
@@ -128,6 +130,11 @@ export function flagPerson(sheetId: string, id: number, reason: string, until: s
 /** Give the person an alias; refused when blank or already a name or alias on the sheet. */
 export function addAlias(sheetId: string, id: number, alias: string, user: string) {
   return postJson<Person>(`${base(sheetId)}/${id}/aliases`, { alias }, user);
+}
+
+/** Set the person's approver: a user name ('' for none). */
+export function setApprover(sheetId: string, id: number, user: string, by: string) {
+  return postJson<Person>(`${base(sheetId)}/${id}/approver`, { user }, by);
 }
 
 /** Retire the person from a date ('' for the sheet's today). */

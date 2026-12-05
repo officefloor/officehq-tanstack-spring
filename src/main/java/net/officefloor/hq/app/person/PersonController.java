@@ -37,7 +37,7 @@ public class PersonController {
             boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds, Integer terms,
             String contact, List<String> aliases, boolean clashing, String origin,
             List<RetirementView> pastRetirements, String tags, Integer baseTerms, List<TermsView> datedTerms,
-            String flag) {
+            String flag, String approver) {
         /** The person as shown on the sheet's today: with the grade in force then. */
         static PersonView of(Person p, LocalDate today, boolean clashing) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today),
@@ -48,7 +48,7 @@ public class PersonController {
                     p.getPastRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList(),
                     p.getTags() == null ? "" : p.getTags(), p.getTerms(),
                     p.getDatedTerms().stream().map(t -> new TermsView(t.getFrom(), t.getTerms())).toList(),
-                    p.flagShownOn(today));
+                    p.flagShownOn(today), p.getApprover() == null ? "" : p.getApprover());
         }
     }
 
@@ -111,6 +111,10 @@ public class PersonController {
 
     /** An alias to add: another name the person goes by (required). */
     public record AliasRequest(@Size(max = 200) String alias) {
+    }
+
+    /** An approver: the user name who may approve or reject the person's PENDING claims (blank: none). */
+    public record ApproverRequest(@Size(max = 200) String user) {
     }
 
     /** A retirement: the date the person is retired from (blank for the sheet's today). */
@@ -261,6 +265,16 @@ public class PersonController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid AliasRequest request) {
         return view(sheetId, user, service.addAlias(sheetId, userOf(user), id, request.alias()));
+    }
+
+    /** Set the person's approver (blank: none). */
+    @PostMapping("/{id}/approver")
+    public PersonView setApprover(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid ApproverRequest request) {
+        return view(sheetId, user, service.setApprover(sheetId, userOf(user), id, request.user()));
     }
 
     /** A steward merges the person into another; refused for anyone else (403), the same person or

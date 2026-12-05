@@ -990,8 +990,11 @@ public class ClaimService {
         sheets.load(sheetId, user);
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
-        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can " + verb + " a claim");
+        // the person's approver may approve or reject their claims as a steward may
+        boolean approver = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .map(p -> p.isApprover(user)).orElse(false);
+        if (!approver && settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward or the person's approver can " + verb + " a claim");
         }
         if (claim.getStatus() != ClaimStatus.PENDING) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,

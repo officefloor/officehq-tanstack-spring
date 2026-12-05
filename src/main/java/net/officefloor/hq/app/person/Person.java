@@ -103,6 +103,10 @@ public class Person {
     @Column(name = "flag_until")
     private LocalDate flagUntil;
 
+    /** The user who may approve or reject the person's PENDING claims as a steward may; null for none. */
+    @Column(name = "approver", length = 200)
+    private String approver;
+
     /** The person's place in the sheet's list: the list runs from the smallest. */
     @Column(name = "list_position", nullable = false)
     private long listPosition;
@@ -165,6 +169,7 @@ public class Person {
         p.originSheetId = originSheetId;
         p.flagReason = flagReason;
         p.flagUntil = flagUntil;
+        p.approver = approver;
         return p;
     }
 
@@ -355,6 +360,21 @@ public class Person {
 
     public List<PastRetirement> getPastRetirements() {
         return List.copyOf(pastRetirements);
+    }
+
+    /** The user who may approve or reject the person's PENDING claims; null for none. */
+    public String getApprover() {
+        return approver;
+    }
+
+    /** Set the person's approver (null for none). */
+    public void setApprover(String approver) {
+        this.approver = approver;
+    }
+
+    /** Whether the user is the person's approver. */
+    public boolean isApprover(String user) {
+        return approver != null && approver.equals(user);
     }
 
     /** Flag the person with a reason until a date (inclusive), replacing any flag they had. */
