@@ -72,6 +72,14 @@ public class SheetHistory {
     private static final String PARENT_KEY = net.officefloor.hq.app.sheet.Sheet.PARENT;
 
     private final JdbcTemplate jdbc;
+    /** Reads that put a sheet back as of a date run one at a time per sheet: each rewrites the same rows before rolling back. */
+    private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock> locks =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The lock held while the sheet's rows are put back as of a date (in a transaction then rolled back). */
+    public java.util.concurrent.locks.ReentrantLock lockFor(String sheetId) {
+        return locks.computeIfAbsent(sheetId, k -> new java.util.concurrent.locks.ReentrantLock());
+    }
 
     public SheetHistory(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
@@ -85,6 +93,9 @@ public class SheetHistory {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public AsOf restore(String sheetId, LocalDate date) {
+        // The rows put back are journalled by the trigger like any change: those lines are dropped
+        // once done, so a later restore in the same transaction replays only the sheet's real changes.
+        Long journalledBefore = jdbc.queryForObject("SELECT COALESCE(MAX(id), 0) FROM change_journal", Long.class);
         Map<String, List<String>> columns = new LinkedHashMap<>();
         for (Table t : TABLES) {
             columns.put(t.name(), jdbc.execute((ConnectionCallback<List<String>>) c -> JournalRows.columns(c, t.name())));
@@ -140,17 +151,20 @@ public class SheetHistory {
             }
         }
         jdbc.update("UPDATE sheet SET today = ? WHERE id = ?", date, sheetId);
-        restoreAncestorRates(sheetId, date, columns);
+        for (String touched : restoreAncestorRates(sheetId, date, columns)) {
+            jdbc.update("DELETE FROM change_journal WHERE sheet_id = ? AND id > ?", touched, journalledBefore);
+        }
         return new AsOf(date, people, claims);
     }
 
     /**
      * Put back, as they stood at the end of {@code date}, the rates of the ancestors the sheet falls
      * back to (its parent, the parent's parent, ... up to {@link RateChain#LEVELS} up), so the rates
-     * read as of the date are those of the date on every level.
+     * read as of the date are those of the date on every level. Returns the sheet and the ancestors
+     * whose rows were put back.
      */
-    private void restoreAncestorRates(String sheetId, LocalDate date, Map<String, List<String>> columns) {
-        Set<String> seen = new HashSet<>(Set.of(sheetId));
+    private Set<String> restoreAncestorRates(String sheetId, LocalDate date, Map<String, List<String>> columns) {
+        Set<String> seen = new java.util.LinkedHashSet<>(Set.of(sheetId));
         String at = sheetId;
         for (int level = 1; level <= RateChain.LEVELS; level++) {
             List<String> parents = jdbc.queryForList(
@@ -158,7 +172,7 @@ public class SheetHistory {
                     String.class, at, PARENT_KEY);
             String parent = parents.isEmpty() ? null : parents.get(0);
             if (parent == null || parent.isBlank() || !seen.add(parent)) {
-                return;
+                return seen;
             }
             List<Object[]> rates = replay(parent, date, columns).get(RATE.name());
             jdbc.update("DELETE FROM rate WHERE sheet_id = ?", parent);
@@ -167,6 +181,7 @@ public class SheetHistory {
             }
             at = parent;
         }
+        return seen;
     }
 
     /** Each table's rows for the sheet after the journal's changes made on or before the date, in order. */

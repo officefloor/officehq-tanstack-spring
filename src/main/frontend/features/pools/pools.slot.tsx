@@ -154,6 +154,13 @@ function PoolRow({
             {m.from || m.to ? ` (${m.from ?? '…'} to ${m.to ?? '…'})` : ''}
             {m.current ? '' : ' (not current)'}, cut{' '}
             <span data-testid="pool-cut">{m.cut ?? ''}</span>
+            {(m.history ?? []).map((h) => (
+              <span key={h.period}>
+                {'; '}
+                {h.period}{' '}
+                <span data-testid={`pool-cut-${h.period}`}>{h.cut ?? ''}</span>
+              </span>
+            ))}
           </li>
         ))}
       </ul>

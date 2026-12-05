@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -39,8 +38,6 @@ public class AsOfFilter extends OncePerRequestFilter {
 
     private final SheetHistory history;
     private final TransactionTemplate rolledBack;
-    /** As-of reads of one sheet run one at a time: each rewrites the same rows before rolling back. */
-    private final ConcurrentHashMap<String, ReentrantLock> locks = new ConcurrentHashMap<>();
 
     public AsOfFilter(SheetHistory history, PlatformTransactionManager transactions) {
         this.history = history;
@@ -72,7 +69,7 @@ public class AsOfFilter extends OncePerRequestFilter {
         Matcher m = SHEET_PATH.matcher(path(request));
         m.matches();
         String sheetId = m.group(1);
-        ReentrantLock lock = locks.computeIfAbsent(sheetId, k -> new ReentrantLock());
+        ReentrantLock lock = history.lockFor(sheetId);
         lock.lock();
         try {
             rolledBack.executeWithoutResult(status -> {

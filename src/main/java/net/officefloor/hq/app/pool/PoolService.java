@@ -63,14 +63,28 @@ public class PoolService {
 
     /**
      * A member as the screen shows it: a person (personId set) or a pool (poolId set); cut is two
-     * decimals, null when the pool has none.
+     * decimals, null when the pool has none. history is the member's cut at the end of each period
+     * whose to-date is on or before the sheet's today (see {@link PoolHistoryService}).
      */
     public record MemberSummary(Long personId, Long poolId, String name, String share, boolean retired, String cut,
-            boolean held, String from, String to, boolean current) {
+            boolean held, String from, String to, boolean current, List<PeriodCut> history) {
+        MemberSummary(Long personId, Long poolId, String name, String share, boolean retired, String cut,
+                boolean held, String from, String to, boolean current) {
+            this(personId, poolId, name, share, retired, cut, held, from, to, current, List.of());
+        }
+
         MemberSummary withCut(String c) {
             return new MemberSummary(personId, poolId, name, share, retired, current ? c : null, held, from, to,
-                    current);
+                    current, history);
         }
+
+        MemberSummary withHistory(List<PeriodCut> h) {
+            return new MemberSummary(personId, poolId, name, share, retired, cut, held, from, to, current, h);
+        }
+    }
+
+    /** A member's cut as it stood at the end of a period (named), null when there was none. */
+    public record PeriodCut(String period, String cut) {
     }
 
     /**
@@ -113,7 +127,12 @@ public class PoolService {
      */
     @Transactional
     public List<PoolSummary> list(String sheetId, String user) {
-        Sheet sheet = sheets.load(sheetId, user);
+        return summaries(sheets.load(sheetId, user));
+    }
+
+    /** The sheet's pools and crews as pools, as the stored rows stand (within the caller's transaction). */
+    public List<PoolSummary> summaries(Sheet sheet) {
+        String sheetId = sheet.getId();
         BigDecimal pot = sheet.getPot();
         LocalDate today = sheet.getToday();
         List<Pool> all = pools.findBySheetIdOrderByIdAsc(sheetId);

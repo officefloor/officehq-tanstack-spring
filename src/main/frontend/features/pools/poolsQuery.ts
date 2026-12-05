@@ -23,6 +23,9 @@ export type PoolMember = {
   /** Whether the membership's dates include the sheet's today. A member that is not current is left
    *  out entirely: not in the total share, not in the balance, no cut (`cut` is null). */
   current: boolean;
+  /** For every period whose to-date is on or before the sheet's today (by from-date), the member's
+   *  cut as it stood at the end of that period, with that day as the sheet's today (null: none). */
+  history: { period: string; cut: string | null }[];
 };
 
 /** A pool on the sheet, with its members (in the order added), total share and whether it is

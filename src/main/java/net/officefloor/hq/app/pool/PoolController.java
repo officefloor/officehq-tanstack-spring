@@ -32,16 +32,18 @@ public class PoolController {
     }
 
     private final PoolService service;
+    private final PoolHistoryService withHistory;
 
-    public PoolController(PoolService service) {
+    public PoolController(PoolService service, PoolHistoryService withHistory) {
         this.service = service;
+        this.withHistory = withHistory;
     }
 
     @GetMapping
     public List<PoolService.PoolSummary> list(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
-        return service.list(sheetId, userOf(user));
+        return withHistory.list(sheetId, userOf(user));
     }
 
     /** A pool as the screen gets it back once added. */
