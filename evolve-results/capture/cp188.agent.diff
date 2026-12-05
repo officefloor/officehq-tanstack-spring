@@ -1,0 +1,175 @@
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetHistory.java b/src/main/java/net/officefloor/hq/app/history/SheetHistory.java
+index a2ee05eab..9782b1552 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetHistory.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetHistory.java
+@@ -159,31 +159,45 @@ public class SheetHistory {
+ 
+     /**
+      * Put back, as they stood at the end of {@code date}, the rates of the ancestors the sheet falls
+-     * back to (its parent, the parent's parent, ... up to {@link RateChain#LEVELS} up), so the rates
++     * back to (its parent, the parent's parent, ... up to {@link RateChain#LEVELS} up, then the sheet it
++     * was cloned from and its own the same way), so the rates
+      * read as of the date are those of the date on every level. Returns the sheet and the ancestors
+      * whose rows were put back.
+      */
+     private Set<String> restoreAncestorRates(String sheetId, LocalDate date, Map<String, List<String>> columns) {
+-        Set<String> seen = new java.util.LinkedHashSet<>(Set.of(sheetId));
+-        String at = sheetId;
+-        for (int level = 1; level <= RateChain.LEVELS; level++) {
+-            List<String> parents = jdbc.queryForList(
+-                    "SELECT setting_value FROM sheet_setting WHERE sheet_id = ? AND setting_key = ? AND from_date IS NULL",
+-                    String.class, at, PARENT_KEY);
+-            String parent = parents.isEmpty() ? null : parents.get(0);
+-            if (parent == null || parent.isBlank() || !seen.add(parent)) {
+-                return seen;
++        Set<String> seen = new java.util.LinkedHashSet<>();
++        String base = sheetId;
++        while (base != null && !base.isBlank() && seen.add(base)) {
++            if (!base.equals(sheetId)) {
++                restoreRates(base, date, columns);
+             }
+-            List<Object[]> rates = replay(parent, date, columns).get(RATE.name());
+-            jdbc.update("DELETE FROM rate WHERE sheet_id = ?", parent);
+-            for (Object[] row : rates) {
+-                insert(RATE, columns.get(RATE.name()), row);
++            String at = base;
++            for (int level = 1; level <= RateChain.LEVELS; level++) {
++                List<String> parents = jdbc.queryForList(
++                        "SELECT setting_value FROM sheet_setting WHERE sheet_id = ? AND setting_key = ? AND from_date IS NULL",
++                        String.class, at, PARENT_KEY);
++                String parent = parents.isEmpty() ? null : parents.get(0);
++                if (parent == null || parent.isBlank() || !seen.add(parent)) {
++                    break;
++                }
++                restoreRates(parent, date, columns);
++                at = parent;
+             }
+-            at = parent;
++            List<String> sources = jdbc.queryForList("SELECT cloned_from FROM sheet WHERE id = ?", String.class, base);
++            base = sources.isEmpty() ? null : sources.get(0);
+         }
+         return seen;
+     }
+ 
++    /** Put back the sheet's rates as they stood at the end of {@code date}. */
++    private void restoreRates(String sheetId, LocalDate date, Map<String, List<String>> columns) {
++        List<Object[]> rates = replay(sheetId, date, columns).get(RATE.name());
++        jdbc.update("DELETE FROM rate WHERE sheet_id = ?", sheetId);
++        for (Object[] row : rates) {
++            insert(RATE, columns.get(RATE.name()), row);
++        }
++    }
++
+     /** Each table's rows for the sheet after the journal's changes made on or before the date, in order. */
+     private Map<String, List<Object[]>> replay(String sheetId, LocalDate date, Map<String, List<String>> columns) {
+         Map<String, List<Object[]>> rows = new LinkedHashMap<>();
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateChain.java b/src/main/java/net/officefloor/hq/app/rate/RateChain.java
+index 872e749f6..54e95be25 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateChain.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateChain.java
+@@ -14,7 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+  * The rates a sheet prices by: its own, then its parent's, its parent's parent's and so on, up to
+- * {@link #LEVELS} sheets up, each tagged with its level (see {@link Rate#inForce}).
++ * {@link #LEVELS} sheets up; then, for a sheet made as a clone, those of the sheet it was cloned from,
++ * taken the same way (its own, its parents', then its source's, and so on). Each is tagged with its
++ * level (see {@link Rate#inForce}), counting on past the parents into the source's.
+  */
+ @Component
+ public class RateChain {
+@@ -38,22 +40,42 @@ public class RateChain {
+      */
+     @Transactional(readOnly = true)
+     public List<Rate> of(String sheetId) {
++        List<String> lineage = lineage(sheetId);
+         List<Rate> chain = new ArrayList<>(withOlder(sheetId));
+-        Set<String> seen = new HashSet<>(Set.of(sheetId));
+-        String at = sheetId;
+-        for (int level = 1; level <= LEVELS; level++) {
+-            String parent = sheets.findById(at).map(Sheet::getParent).orElse(null);
+-            if (parent == null || !seen.add(parent)) {
+-                break;
+-            }
+-            for (Rate r : withOlder(parent)) {
++        for (int level = 1; level < lineage.size(); level++) {
++            for (Rate r : withOlder(lineage.get(level))) {
+                 chain.add(r.inherited(level));
+             }
+-            at = parent;
+         }
+         return chain;
+     }
+ 
++    /**
++     * The sheets a sheet's rates are looked for on, in order: the sheet, its parents up to
++     * {@link #LEVELS} up, then (for a clone) the sheet it was cloned from and its own lineage the same
++     * way. Each sheet appears once.
++     */
++    @Transactional(readOnly = true)
++    public List<String> lineage(String sheetId) {
++        List<String> lineage = new ArrayList<>();
++        Set<String> seen = new HashSet<>();
++        String base = sheetId;
++        while (base != null && seen.add(base)) {
++            lineage.add(base);
++            String at = base;
++            for (int level = 1; level <= LEVELS; level++) {
++                String parent = sheets.findById(at).map(Sheet::getParent).orElse(null);
++                if (parent == null || !seen.add(parent)) {
++                    break;
++                }
++                lineage.add(parent);
++                at = parent;
++            }
++            base = sheets.findById(base).map(Sheet::getClonedFrom).orElse(null);
++        }
++        return lineage;
++    }
++
+     /** The sheet's own rates, each with its older versions attached (oldest first). */
+     private List<Rate> withOlder(String sheetId) {
+         List<Rate> own = rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index f72ed9ae3..6a925e6a8 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -172,6 +172,15 @@ public class Sheet {
+     @Column(name = "last_settle_batch", nullable = false)
+     private int lastSettleBatch;
+ 
++    /** The sheet this one was cloned from; null when it was not made as a clone. */
++    @Column(name = "cloned_from")
++    private String clonedFrom;
++
++    /** The sheet this one was cloned from; null when it was not made as a clone. */
++    public String getClonedFrom() {
++        return clonedFrom;
++    }
++
+     public int getLastSettleBatch() {
+         return lastSettleBatch;
+     }
+@@ -196,10 +205,12 @@ public class Sheet {
+ 
+     /**
+      * A new sheet, {@code id}, cloned from this one: its today, settings, policy date and period
+-     * numbering; not archived, with no claim numbered and no settle batch yet.
++     * numbering; not archived, with no claim numbered and no settle batch yet. It remembers this
++     * sheet as the one it was cloned from.
+      */
+     public Sheet cloneAs(String id, String createdBy, Instant createdAt) {
+         Sheet s = new Sheet(id, createdBy, createdAt, today);
++        s.clonedFrom = this.id;
+         settings.forEach(d -> s.settings.add(new DatedSetting(d.getKey(), d.getFrom(), d.getValue())));
+         s.policyDate = policyDate;
+         s.periodNumberingFrom = periodNumberingFrom;
+diff --git a/src/main/resources/db/migration/V96__sheet_cloned_from.sql b/src/main/resources/db/migration/V96__sheet_cloned_from.sql
+new file mode 100644
+index 000000000..33da6b956
+--- /dev/null
++++ b/src/main/resources/db/migration/V96__sheet_cloned_from.sql
+@@ -0,0 +1,3 @@
++-- A sheet made as a clone remembers the sheet it was cloned from: a grade with no rate in force on the
++-- sheet nor on its parents falls back to that sheet's rates (and on up its parents and source).
++ALTER TABLE sheet ADD COLUMN cloned_from VARCHAR(100);
