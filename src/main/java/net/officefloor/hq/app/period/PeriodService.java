@@ -99,18 +99,47 @@ public class PeriodService {
         int made = 0;
         for (java.time.YearMonth m = java.time.YearMonth.from(f); !m.isAfter(java.time.YearMonth.from(t)); m = m.plusMonths(1)) {
             String name = String.format("%04d-%02d", m.getYear(), m.getMonthValue());
-            LocalDate start = m.atDay(1);
-            LocalDate end = m.atEndOfMonth();
-            if (existing.stream().anyMatch(p -> p.getName().equalsIgnoreCase(name) || p.overlaps(start, end))) {
-                continue;
+            if (addGenerated(sheetId, user, existing, name, m.atDay(1), m.atEndOfMonth())) {
+                made++;
             }
-            Period saved = periods.saveAndFlush(new Period(sheetId, name, start, end));
-            existing.add(saved);
-            audit.change("PERIOD_ADDED", sheetId, user, "period=" + saved.getName(), "from=" + saved.getFrom(),
-                    "to=" + saved.getTo());
-            made++;
         }
         return made;
+    }
+
+    /**
+     * Generate the four calendar quarters of {@code year}, named yyyy-Q1 to yyyy-Q4, each as the
+     * period form would add it (written as PERIOD_ADDED); a quarter whose name is already a period,
+     * or whose days overlap a period on the sheet, is left out. A null year is the year of the
+     * sheet's today. Returns how many were made.
+     */
+    @Transactional
+    public int generateQuarters(String sheetId, String user, Integer year) {
+        LocalDate today = sheets.load(sheetId, user).getToday();
+        sheetRows.lockById(sheetId);
+        int y = year == null ? today.getYear() : year;
+        List<Period> existing = new java.util.ArrayList<>(periods.findBySheetIdOrderByFromAscIdAsc(sheetId));
+        int made = 0;
+        for (int q = 1; q <= 4; q++) {
+            LocalDate start = LocalDate.of(y, q * 3 - 2, 1);
+            LocalDate end = start.plusMonths(3).minusDays(1);
+            if (addGenerated(sheetId, user, existing, String.format("%04d-Q%d", y, q), start, end)) {
+                made++;
+            }
+        }
+        return made;
+    }
+
+    /** Add a generated period unless its name is taken or its days overlap one already there. */
+    private boolean addGenerated(String sheetId, String user, List<Period> existing, String name, LocalDate start,
+            LocalDate end) {
+        if (existing.stream().anyMatch(p -> p.getName().equalsIgnoreCase(name) || p.overlaps(start, end))) {
+            return false;
+        }
+        Period saved = periods.saveAndFlush(new Period(sheetId, name, start, end));
+        existing.add(saved);
+        audit.change("PERIOD_ADDED", sheetId, user, "period=" + saved.getName(), "from=" + saved.getFrom(),
+                "to=" + saved.getTo());
+        return true;
     }
 
     /**

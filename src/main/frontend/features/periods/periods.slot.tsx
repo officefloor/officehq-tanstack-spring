@@ -10,7 +10,7 @@ import { useRates } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
 import { fiscalYearOf, useFiscalStartMonth, useFloor, useLate } from '../settings/settingsQuery';
-import { addPeriod, closePeriod, lockPeriod, softClosePeriod, generateFiscalYear, generatePeriods, reopenPeriod, periodsKey, usePeriods } from './periodsQuery';
+import { addPeriod, closePeriod, lockPeriod, softClosePeriod, generateFiscalYear, generatePeriods, generateQuarters, reopenPeriod, periodsKey, usePeriods } from './periodsQuery';
 import type { PeriodInput } from './periodsQuery';
 import type { Period } from './periodsQuery';
 import { periodDueTotal } from './periodDueTotal';
@@ -286,13 +286,14 @@ function PeriodForm({ sheetId, user }: { sheetId: string; user: string }) {
   );
 }
 
-// Generates one period per calendar month between two dates, or the twelve monthly periods of a
-// fiscal year (by the same rule), and shows how many were made.
+// Generates one period per calendar month between two dates, the twelve monthly periods of a
+// fiscal year (by the same rule), or a calendar year's four quarters, and shows how many were made.
 function GenerateForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [year, setYear] = useState('');
+  const [quarterYear, setQuarterYear] = useState('');
   const [error, setError] = useState('');
   const [made, setMade] = useState<number | null>(null);
 
@@ -313,6 +314,26 @@ function GenerateForm({ sheetId, user }: { sheetId: string; user: string }) {
     },
     onError: () => setError('The fiscal year’s periods could not be generated: the year is not a year.'),
   });
+
+  const generateQ = useSingleMutation({
+    mutationFn: (y: number | null) => generateQuarters(sheetId, y, user),
+    onSuccess: async (r) => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+      setMade(r.made);
+    },
+    onError: () => setError('The quarters could not be generated: the year is not a year.'),
+  });
+
+  const submitQuarters = () => {
+    setError('');
+    setMade(null);
+    const y = quarterYear.trim();
+    if (y !== '' && (!/^\d{1,4}$/.test(y) || Number(y) < 1)) {
+      setError('A year is yyyy.');
+      return;
+    }
+    generateQ.mutate(y === '' ? null : Number(y));
+  };
 
   const submitFy = () => {
     setError('');
@@ -368,6 +389,13 @@ function GenerateForm({ sheetId, user }: { sheetId: string; user: string }) {
       </label>{' '}
       <button type="button" data-testid="period-generate-fy" disabled={generateFy.isPending} onClick={submitFy}>
         Generate fiscal year
+      </button>{' '}
+      <label>
+        Quarters of{' '}
+        <input data-testid="period-generate-quarters-year" inputMode="numeric" placeholder="yyyy" value={quarterYear} onChange={field(setQuarterYear)} />
+      </label>{' '}
+      <button type="button" data-testid="period-generate-quarters" disabled={generateQ.isPending} onClick={submitQuarters}>
+        Generate quarters
       </button>
       {made !== null && (
         <span>

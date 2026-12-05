@@ -66,6 +66,14 @@ export function generateFiscalYear(sheetId: string, year: number | null, user: s
   return postJson<{ made: number }>(`${base(sheetId)}/generate-fiscal-year`, { year }, user);
 }
 
+/** Generate the four calendar quarters of a year as periods named <yyyy>-Q1 to <yyyy>-Q4, each as
+ *  the period form would add it, leaving out a quarter whose name is taken or whose days overlap a
+ *  period; a null year is the year of the sheet's today. The server refuses (400) a year that is not
+ *  one. Resolves to how many were made. */
+export function generateQuarters(sheetId: string, year: number | null, user: string) {
+  return postJson<{ made: number }>(`${base(sheetId)}/generate-quarters`, { year }, user);
+}
+
 /** Paste opening balances: lines of name,period,amount (a person by name or alias, a period on the
  *  sheet, an amount of two decimals, 0.00 or more), each added to the person's opening balance for
  *  the period. The server checks every line first and refuses (422) the whole paste on any bad

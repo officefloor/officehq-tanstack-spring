@@ -101,6 +101,18 @@ public class PeriodController {
         return new GenerateResult(service.generateFiscalYear(sheetId, userOf(user), request.year()));
     }
 
+    /** A year's quarterly generation: the calendar year, null for the year of the sheet's today. */
+    public record GenerateQuartersRequest(@Min(1) @Max(9999) Integer year) {
+    }
+
+    @PostMapping("/generate-quarters")
+    public GenerateResult generateQuarters(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid @NotNull GenerateQuartersRequest request) {
+        return new GenerateResult(service.generateQuarters(sheetId, userOf(user), request.year()));
+    }
+
     /** Pasted opening balances: lines of name,period,amount. */
     public record OpeningsRequest(@NotNull @Size(max = 100_000) String text) {
     }
