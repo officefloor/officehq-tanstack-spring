@@ -1,0 +1,373 @@
+diff --git a/src/main/frontend/features/pools/pools.slot.tsx b/src/main/frontend/features/pools/pools.slot.tsx
+index eed5f8635..ecf2d9140 100644
+--- a/src/main/frontend/features/pools/pools.slot.tsx
++++ b/src/main/frontend/features/pools/pools.slot.tsx
+@@ -154,6 +154,13 @@ function PoolRow({
+             {m.from || m.to ? ` (${m.from ?? '…'} to ${m.to ?? '…'})` : ''}
+             {m.current ? '' : ' (not current)'}, cut{' '}
+             <span data-testid="pool-cut">{m.cut ?? ''}</span>
++            {(m.history ?? []).map((h) => (
++              <span key={h.period}>
++                {'; '}
++                {h.period}{' '}
++                <span data-testid={`pool-cut-${h.period}`}>{h.cut ?? ''}</span>
++              </span>
++            ))}
+           </li>
+         ))}
+       </ul>
+diff --git a/src/main/frontend/features/pools/poolsQuery.ts b/src/main/frontend/features/pools/poolsQuery.ts
+index 7396a8d6e..76ebfbb60 100644
+--- a/src/main/frontend/features/pools/poolsQuery.ts
++++ b/src/main/frontend/features/pools/poolsQuery.ts
+@@ -23,6 +23,9 @@ export type PoolMember = {
+   /** Whether the membership's dates include the sheet's today. A member that is not current is left
+    *  out entirely: not in the total share, not in the balance, no cut (`cut` is null). */
+   current: boolean;
++  /** For every period whose to-date is on or before the sheet's today (by from-date), the member's
++   *  cut as it stood at the end of that period, with that day as the sheet's today (null: none). */
++  history: { period: string; cut: string | null }[];
+ };
+ 
+ /** A pool on the sheet, with its members (in the order added), total share and whether it is
+diff --git a/src/main/java/net/officefloor/hq/app/history/AsOfFilter.java b/src/main/java/net/officefloor/hq/app/history/AsOfFilter.java
+index 0e2820f17..f5755483b 100644
+--- a/src/main/java/net/officefloor/hq/app/history/AsOfFilter.java
++++ b/src/main/java/net/officefloor/hq/app/history/AsOfFilter.java
+@@ -8,7 +8,6 @@ import java.io.IOException;
+ import java.io.UncheckedIOException;
+ import java.time.LocalDate;
+ import java.time.format.DateTimeParseException;
+-import java.util.concurrent.ConcurrentHashMap;
+ import java.util.concurrent.locks.ReentrantLock;
+ import java.util.regex.Matcher;
+ import java.util.regex.Pattern;
+@@ -39,8 +38,6 @@ public class AsOfFilter extends OncePerRequestFilter {
+ 
+     private final SheetHistory history;
+     private final TransactionTemplate rolledBack;
+-    /** As-of reads of one sheet run one at a time: each rewrites the same rows before rolling back. */
+-    private final ConcurrentHashMap<String, ReentrantLock> locks = new ConcurrentHashMap<>();
+ 
+     public AsOfFilter(SheetHistory history, PlatformTransactionManager transactions) {
+         this.history = history;
+@@ -72,7 +69,7 @@ public class AsOfFilter extends OncePerRequestFilter {
+         Matcher m = SHEET_PATH.matcher(path(request));
+         m.matches();
+         String sheetId = m.group(1);
+-        ReentrantLock lock = locks.computeIfAbsent(sheetId, k -> new ReentrantLock());
++        ReentrantLock lock = history.lockFor(sheetId);
+         lock.lock();
+         try {
+             rolledBack.executeWithoutResult(status -> {
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetHistory.java b/src/main/java/net/officefloor/hq/app/history/SheetHistory.java
+index 612d63e15..a2ee05eab 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetHistory.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetHistory.java
+@@ -72,6 +72,14 @@ public class SheetHistory {
+     private static final String PARENT_KEY = net.officefloor.hq.app.sheet.Sheet.PARENT;
+ 
+     private final JdbcTemplate jdbc;
++    /** Reads that put a sheet back as of a date run one at a time per sheet: each rewrites the same rows before rolling back. */
++    private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock> locks =
++            new java.util.concurrent.ConcurrentHashMap<>();
++
++    /** The lock held while the sheet's rows are put back as of a date (in a transaction then rolled back). */
++    public java.util.concurrent.locks.ReentrantLock lockFor(String sheetId) {
++        return locks.computeIfAbsent(sheetId, k -> new java.util.concurrent.locks.ReentrantLock());
++    }
+ 
+     public SheetHistory(JdbcTemplate jdbc) {
+         this.jdbc = jdbc;
+@@ -85,6 +93,9 @@ public class SheetHistory {
+      */
+     @Transactional(propagation = Propagation.MANDATORY)
+     public AsOf restore(String sheetId, LocalDate date) {
++        // The rows put back are journalled by the trigger like any change: those lines are dropped
++        // once done, so a later restore in the same transaction replays only the sheet's real changes.
++        Long journalledBefore = jdbc.queryForObject("SELECT COALESCE(MAX(id), 0) FROM change_journal", Long.class);
+         Map<String, List<String>> columns = new LinkedHashMap<>();
+         for (Table t : TABLES) {
+             columns.put(t.name(), jdbc.execute((ConnectionCallback<List<String>>) c -> JournalRows.columns(c, t.name())));
+@@ -140,17 +151,20 @@ public class SheetHistory {
+             }
+         }
+         jdbc.update("UPDATE sheet SET today = ? WHERE id = ?", date, sheetId);
+-        restoreAncestorRates(sheetId, date, columns);
++        for (String touched : restoreAncestorRates(sheetId, date, columns)) {
++            jdbc.update("DELETE FROM change_journal WHERE sheet_id = ? AND id > ?", touched, journalledBefore);
++        }
+         return new AsOf(date, people, claims);
+     }
+ 
+     /**
+      * Put back, as they stood at the end of {@code date}, the rates of the ancestors the sheet falls
+      * back to (its parent, the parent's parent, ... up to {@link RateChain#LEVELS} up), so the rates
+-     * read as of the date are those of the date on every level.
++     * read as of the date are those of the date on every level. Returns the sheet and the ancestors
++     * whose rows were put back.
+      */
+-    private void restoreAncestorRates(String sheetId, LocalDate date, Map<String, List<String>> columns) {
+-        Set<String> seen = new HashSet<>(Set.of(sheetId));
++    private Set<String> restoreAncestorRates(String sheetId, LocalDate date, Map<String, List<String>> columns) {
++        Set<String> seen = new java.util.LinkedHashSet<>(Set.of(sheetId));
+         String at = sheetId;
+         for (int level = 1; level <= RateChain.LEVELS; level++) {
+             List<String> parents = jdbc.queryForList(
+@@ -158,7 +172,7 @@ public class SheetHistory {
+                     String.class, at, PARENT_KEY);
+             String parent = parents.isEmpty() ? null : parents.get(0);
+             if (parent == null || parent.isBlank() || !seen.add(parent)) {
+-                return;
++                return seen;
+             }
+             List<Object[]> rates = replay(parent, date, columns).get(RATE.name());
+             jdbc.update("DELETE FROM rate WHERE sheet_id = ?", parent);
+@@ -167,6 +181,7 @@ public class SheetHistory {
+             }
+             at = parent;
+         }
++        return seen;
+     }
+ 
+     /** Each table's rows for the sheet after the journal's changes made on or before the date, in order. */
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolController.java b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+index adf793f50..2cace721f 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolController.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+@@ -32,16 +32,18 @@ public class PoolController {
+     }
+ 
+     private final PoolService service;
++    private final PoolHistoryService withHistory;
+ 
+-    public PoolController(PoolService service) {
++    public PoolController(PoolService service, PoolHistoryService withHistory) {
+         this.service = service;
++        this.withHistory = withHistory;
+     }
+ 
+     @GetMapping
+     public List<PoolService.PoolSummary> list(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+             @RequestHeader(name = "X-User", defaultValue = "") String user) {
+-        return service.list(sheetId, userOf(user));
++        return withHistory.list(sheetId, userOf(user));
+     }
+ 
+     /** A pool as the screen gets it back once added. */
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolHistoryService.java b/src/main/java/net/officefloor/hq/app/pool/PoolHistoryService.java
+new file mode 100644
+index 000000000..0a4701565
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolHistoryService.java
+@@ -0,0 +1,157 @@
++package net.officefloor.hq.app.pool;
++
++import jakarta.persistence.EntityManager;
++import jakarta.persistence.PersistenceContext;
++import java.time.LocalDate;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.concurrent.locks.ReentrantLock;
++import net.officefloor.hq.app.history.SheetHistory;
++import net.officefloor.hq.app.period.Period;
++import net.officefloor.hq.app.period.PeriodRepository;
++import net.officefloor.hq.app.sheet.Sheet;
++import net.officefloor.hq.app.sheet.SheetRepository;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.TransactionDefinition;
++import org.springframework.transaction.support.TransactionSynchronizationManager;
++import org.springframework.transaction.support.TransactionTemplate;
++
++/**
++ * The sheet's pools with each member's cut history: for every period whose to-date is on or before
++ * the sheet's today (by from-date), the member's cut as it stood at the end of that period — the
++ * pools, their members, the pot and the holds as they were then (see {@link SheetHistory}), with
++ * that day as the sheet's today — null when there was none (the member, its pool or a cut did not
++ * exist then). The history is worked out in a transaction that is then rolled back: nothing is
++ * stored and nothing audited.
++ */
++@Service
++public class PoolHistoryService {
++
++    private final PoolService pools;
++    private final PeriodRepository periods;
++    private final SheetRepository sheetRows;
++    private final SheetHistory history;
++    private final TransactionTemplate rolledBack;
++
++    @PersistenceContext
++    private EntityManager entityManager;
++
++    public PoolHistoryService(PoolService pools, PeriodRepository periods, SheetRepository sheetRows,
++            SheetHistory history, PlatformTransactionManager transactions) {
++        this.pools = pools;
++        this.periods = periods;
++        this.sheetRows = sheetRows;
++        this.history = history;
++        this.rolledBack = new TransactionTemplate(transactions);
++        this.rolledBack.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
++    }
++
++    /** The sheet's pools (as {@link PoolService#list}), each member with its cut history. */
++    public List<PoolService.PoolSummary> list(String sheetId, String user) {
++        List<PoolService.PoolSummary> now = pools.list(sheetId, user);
++        if (now.isEmpty()) {
++            return now;
++        }
++        ReentrantLock lock = history.lockFor(sheetId);
++        lock.lock();
++        try {
++            Map<String, Map<String, String>> cuts;
++            if (TransactionSynchronizationManager.isActualTransactionActive()) {
++                // Already inside a transaction that is rolled back (the as-of view): work in it, then
++                // put the sheet back as of its (as-of) today.
++                cuts = cutsAtPeriodEnds(sheetId, true);
++            } else {
++                cuts = rolledBack.execute(status -> {
++                    status.setRollbackOnly();
++                    return cutsAtPeriodEnds(sheetId, false);
++                });
++            }
++            return withHistory(now, cuts);
++        } finally {
++            lock.unlock();
++        }
++    }
++
++    /**
++     * By period name (in from-date order), each member's cut (by {@link #key}) at the end of the
++     * period. Rewrites the sheet's rows within the current transaction, which must be rolled back.
++     */
++    private Map<String, Map<String, String>> cutsAtPeriodEnds(String sheetId, boolean putBack) {
++        Map<String, Map<String, String>> out = new LinkedHashMap<>();
++        Sheet sheet = sheetRows.findById(sheetId).orElse(null);
++        if (sheet == null || sheet.getToday() == null) {
++            return out;
++        }
++        LocalDate today = sheet.getToday();
++        List<Period> ended = periods.findBySheetIdOrderByFromAscIdAsc(sheetId).stream()
++                .filter(p -> p.getTo() != null && !p.getTo().isAfter(today)).toList();
++        if (ended.isEmpty()) {
++            return out;
++        }
++        Map<LocalDate, Map<String, String>> byDate = new HashMap<>();
++        for (Period p : ended) {
++            Map<String, String> cuts = byDate.get(p.getTo());
++            if (cuts == null) {
++                cuts = cutsAsOf(sheetId, p.getTo());
++                byDate.put(p.getTo(), cuts);
++            }
++            out.put(p.getName(), cuts);
++        }
++        if (putBack) {
++            entityManager.flush();
++            history.restore(sheetId, today);
++            entityManager.clear();
++        }
++        return out;
++    }
++
++    /** Each member's cut (by {@link #key}) with the sheet put back as it stood at the end of the date. */
++    private Map<String, String> cutsAsOf(String sheetId, LocalDate date) {
++        entityManager.flush();
++        history.restore(sheetId, date);
++        entityManager.clear();
++        Map<String, String> cuts = new HashMap<>();
++        Sheet then = sheetRows.findById(sheetId).orElse(null);
++        if (then == null) {
++            return cuts;
++        }
++        for (PoolService.PoolSummary pool : pools.summaries(then)) {
++            for (PoolService.MemberSummary m : pool.members()) {
++                if (m.cut() != null) {
++                    cuts.put(key(pool, m), m.cut());
++                }
++            }
++        }
++        return cuts;
++    }
++
++    private static List<PoolService.PoolSummary> withHistory(List<PoolService.PoolSummary> now,
++            Map<String, Map<String, String>> cuts) {
++        if (cuts == null || cuts.isEmpty()) {
++            return now;
++        }
++        List<PoolService.PoolSummary> out = new ArrayList<>(now.size());
++        for (PoolService.PoolSummary pool : now) {
++            List<PoolService.MemberSummary> members = new ArrayList<>(pool.members().size());
++            for (PoolService.MemberSummary m : pool.members()) {
++                String key = key(pool, m);
++                List<PoolService.PeriodCut> line = new ArrayList<>();
++                cuts.forEach((period, byMember) -> line.add(new PoolService.PeriodCut(period, byMember.get(key))));
++                members.add(m.withHistory(line));
++            }
++            out.add(new PoolService.PoolSummary(pool.id(), pool.name(), members, pool.totalShare(), pool.balanced(),
++                    pool.crew()));
++        }
++        return out;
++    }
++
++    /** A member's line: its pool (or crew) and the person or pool it is. */
++    private static String key(PoolService.PoolSummary pool, PoolService.MemberSummary m) {
++        return (pool.crew() ? "crew-" : "pool-") + pool.id() + "/"
++                + (m.poolId() != null ? "pool-" + m.poolId() : "person-" + m.personId());
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index e37dfc6ef..285c4ff5d 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -63,16 +63,30 @@ public class PoolService {
+ 
+     /**
+      * A member as the screen shows it: a person (personId set) or a pool (poolId set); cut is two
+-     * decimals, null when the pool has none.
++     * decimals, null when the pool has none. history is the member's cut at the end of each period
++     * whose to-date is on or before the sheet's today (see {@link PoolHistoryService}).
+      */
+     public record MemberSummary(Long personId, Long poolId, String name, String share, boolean retired, String cut,
+-            boolean held, String from, String to, boolean current) {
++            boolean held, String from, String to, boolean current, List<PeriodCut> history) {
++        MemberSummary(Long personId, Long poolId, String name, String share, boolean retired, String cut,
++                boolean held, String from, String to, boolean current) {
++            this(personId, poolId, name, share, retired, cut, held, from, to, current, List.of());
++        }
++
+         MemberSummary withCut(String c) {
+             return new MemberSummary(personId, poolId, name, share, retired, current ? c : null, held, from, to,
+-                    current);
++                    current, history);
++        }
++
++        MemberSummary withHistory(List<PeriodCut> h) {
++            return new MemberSummary(personId, poolId, name, share, retired, cut, held, from, to, current, h);
+         }
+     }
+ 
++    /** A member's cut as it stood at the end of a period (named), null when there was none. */
++    public record PeriodCut(String period, String cut) {
++    }
++
+     /**
+      * A pool with its members, total share and whether it is balanced; crew is true for a crew shown
+      * as a pool (its id is then the crew's id, and its members follow the crew).
+@@ -113,7 +127,12 @@ public class PoolService {
+      */
+     @Transactional
+     public List<PoolSummary> list(String sheetId, String user) {
+-        Sheet sheet = sheets.load(sheetId, user);
++        return summaries(sheets.load(sheetId, user));
++    }
++
++    /** The sheet's pools and crews as pools, as the stored rows stand (within the caller's transaction). */
++    public List<PoolSummary> summaries(Sheet sheet) {
++        String sheetId = sheet.getId();
+         BigDecimal pot = sheet.getPot();
+         LocalDate today = sheet.getToday();
+         List<Pool> all = pools.findBySheetIdOrderByIdAsc(sheetId);
