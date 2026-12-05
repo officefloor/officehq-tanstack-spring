@@ -291,7 +291,7 @@ public class RollupService {
     }
 
     /**
-     * The figure under a claim's late charge: its settled due, else its stated figure (unless PENDING), else its due now (rounded by the sheet's policy date), unfloored;
+     * The figure under a claim's late charge: its settled due, else its stated figure, else its due now (rounded by the sheet's policy date), unfloored;
      * the floor is applied after the late charge (null: n/a).
      */
     private static BigDecimal figure(Sheet sheet, List<Claim> sheetClaims, List<Rate> sheetRates, Person person,

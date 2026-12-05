@@ -1340,7 +1340,7 @@ public class ClaimService {
 
     /**
      * The figure under a claim's late charge: the due fixed when it was settled, else the figure its latest
-     * statement bound it to (unless PENDING: a PENDING claim is not bound), else its due now; null for n/a.
+     * statement bound it to (a PENDING claim too), else its due now; null for n/a.
      */
     public BigDecimal figure(String sheetId, Person person, Claim claim) {
         return figure(sheetId, person, claim, claim.getStatus());

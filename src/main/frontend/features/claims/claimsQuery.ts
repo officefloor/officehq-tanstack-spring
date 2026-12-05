@@ -27,9 +27,9 @@ export function deferralShown(claim: Claim, today: string): boolean {
   return !!claim.deferredUntil && today !== '' && today < claim.deferredUntil;
 }
 
-/** Whether a claim is held to its person's latest statement's figure: stated, and not PENDING (which shows its live figure). */
+/** Whether a claim is held to its person's latest statement's figure: stated (a PENDING claim too). */
 export function isBound(claim: Claim): boolean {
-  return claim.stated && claim.status !== 'PENDING';
+  return claim.stated;
 }
 
 /** A claim as the store holds it; `number` is its number (sheet-wide digits, or <period>-<n> / X-<n> under period numbering), null while DRAFT. `amount` always has two decimals; `date` is yyyy-MM-dd. `settledDue` is the due fixed when it was settled (two decimals), null when none was fixed. `openedBy` is who opened it, null until opened. `stated` is whether the person's latest statement bound it, to the figure `statedDue` (null when n/a). */

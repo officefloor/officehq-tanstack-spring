@@ -34,8 +34,8 @@ public enum ClaimStatus {
         return this == OPEN || this == PENDING;
     }
 
-    /** Whether a claim in this status is bound by its person's latest statement (a PENDING claim shows its live figure). */
+    /** Whether a claim in this status is bound by its person's latest statement (every counting claim, PENDING too). */
     public boolean isBound() {
-        return this != PENDING;
+        return true;
     }
 }
