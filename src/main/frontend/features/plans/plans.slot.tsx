@@ -10,10 +10,72 @@ import type { Person } from '../people/peopleQuery';
 import { useRowError } from '../people/rowError';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { sheetKey, useSheet } from '../sheet/sheetQuery';
-import { addPlan, generatePlans, plansKey, usePlans } from './plansQuery';
+import { addPlan, generatePlans, pausePlan, plansKey, usePlans } from './plansQuery';
+import type { Plan } from './plansQuery';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const WHOLE = /^\d+$/;
+
+// One plan on the person's row: what it is, whether it is paused, and buttons that pause and
+// resume it (as of the sheet's today); a refused pause or resume shows the plan's own error.
+function PlanRow({ plan: p, sheetId, user }: { plan: Plan; sheetId: string; user: string }) {
+  const queryClient = useQueryClient();
+  const [error, setError] = useRowError(p.personId);
+
+  const pause = useSingleMutation({
+    mutationFn: (on: boolean) => pausePlan(sheetId, p.id, on, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
+    },
+    onError: (e, on) =>
+      setError(
+        e instanceof HttpError && e.status === 409
+          ? on
+            ? 'The plan is already paused.'
+            : 'The plan is not paused.'
+          : on
+            ? 'The plan could not be paused.'
+            : 'The plan could not be resumed.',
+      ),
+  });
+
+  const act = (on: boolean) => {
+    setError('');
+    pause.mutate(on);
+  };
+
+  return (
+    <li data-testid={`plan-row-${p.id}`}>
+      <span data-testid="plan-amount-shown">{p.amount}</span> from{' '}
+      <span data-testid="plan-start">{p.start}</span>{' '}
+      {p.day !== null ? (
+        <>
+          monthly on day <span data-testid="plan-day">{p.day}</span>
+        </>
+      ) : (
+        <>
+          every <span data-testid="plan-every">{p.every}</span> days
+        </>
+      )}{' '}
+      to <span data-testid="plan-end">{p.end}</span>; made{' '}
+      <span data-testid="plan-generated">{p.generated}</span>; next{' '}
+      <span data-testid="plan-next-dates">{p.nextDates}</span>; paused{' '}
+      <span data-testid="plan-paused">{p.paused ? 'yes' : 'no'}</span>{' '}
+      <button type="button" data-testid="plan-pause" disabled={pause.isPending} onClick={() => act(true)}>
+        Pause
+      </button>{' '}
+      <button type="button" data-testid="plan-resume" disabled={pause.isPending} onClick={() => act(false)}>
+        Resume
+      </button>
+      {error && (
+        <span data-testid="plan-error" role="alert">
+          {' '}
+          {error}
+        </span>
+      )}
+    </li>
+  );
+}
 
 // The "Plans" column of the people table: the person's plans (each with how many claims it has
 // made so far), and a form that adds one: an amount, a start date (blank: the sheet's today),
@@ -99,22 +161,7 @@ function PlanCell({ person, sheetId, user }: { person: Person; sheetId: string; 
         {(plans.data ?? [])
           .filter((p) => p.personId === person.id)
           .map((p) => (
-            <li key={p.id} data-testid={`plan-row-${p.id}`}>
-              <span data-testid="plan-amount-shown">{p.amount}</span> from{' '}
-              <span data-testid="plan-start">{p.start}</span>{' '}
-              {p.day !== null ? (
-                <>
-                  monthly on day <span data-testid="plan-day">{p.day}</span>
-                </>
-              ) : (
-                <>
-                  every <span data-testid="plan-every">{p.every}</span> days
-                </>
-              )}{' '}
-              to <span data-testid="plan-end">{p.end}</span>; made{' '}
-              <span data-testid="plan-generated">{p.generated}</span>; next{' '}
-              <span data-testid="plan-next-dates">{p.nextDates}</span>
-            </li>
+            <PlanRow key={p.id} plan={p} sheetId={sheetId} user={user} />
           ))}
       </ul>
       <form onSubmit={submit}>

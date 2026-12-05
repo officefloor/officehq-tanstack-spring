@@ -26,12 +26,12 @@ public class PlanController {
 
     /** A plan as the screen shows it; the amount always carries two decimals; generated is how many claims it has made. */
     public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
-            LocalDate end, long generated, String nextDates) {
+            LocalDate end, long generated, String nextDates, boolean paused) {
         static PlanView of(PlanService.PlanWithCount p) {
             Plan plan = p.plan();
             return new PlanView(plan.getId(), plan.getPersonId(), plan.getAmount().toPlainString(), plan.getStart(),
                     plan.getEvery(), plan.getDay(), plan.getEnd(), p.generated(),
-                    String.join(", ", p.nextDates().stream().map(LocalDate::toString).toList()));
+                    String.join(", ", p.nextDates().stream().map(LocalDate::toString).toList()), p.paused());
         }
     }
 
@@ -69,6 +69,24 @@ public class PlanController {
         PlanService.PlanWithCount plan = service.add(sheetId, userOf(user), personId, request.amount(), request.start(), request.every(),
                 request.day(), request.end());
         return PlanView.of(plan);
+    }
+
+    /** Pause a plan as of the sheet's today; refused (409) when it is already paused. */
+    @PostMapping("/plans/{planId}/pause")
+    public PlanView pause(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long planId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return PlanView.of(service.pause(sheetId, userOf(user), planId, true));
+    }
+
+    /** Resume a paused plan as of the sheet's today; refused (409) when it is not paused. */
+    @PostMapping("/plans/{planId}/resume")
+    public PlanView resume(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long planId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return PlanView.of(service.pause(sheetId, userOf(user), planId, false));
     }
 
     /** Make the plans' DRAFT claims due by the sheet's today. */

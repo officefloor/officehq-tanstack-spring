@@ -12,6 +12,7 @@ import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * A person's plan: a claim of the amount on the start date, then every N days, up to the end date;
@@ -87,12 +88,20 @@ public class Plan {
      * The first {@code count} plan dates after {@code today} and on or before the end, in order.
      */
     public List<LocalDate> nextDates(LocalDate today, int count) {
+        return nextDates(today, count, d -> false);
+    }
+
+    /**
+     * The first {@code count} plan dates after {@code today} and on or before the end that are not
+     * {@code skipped}, in order.
+     */
+    public List<LocalDate> nextDates(LocalDate today, int count, Predicate<LocalDate> skipped) {
         List<LocalDate> next = new ArrayList<>();
         if (day != null) {
             for (YearMonth m = YearMonth.from(start); next.size() < count && !m.atDay(1).isAfter(end);
                     m = m.plusMonths(1)) {
                 LocalDate d = m.atDay(Math.min(day, m.lengthOfMonth()));
-                if (!d.isBefore(start) && d.isAfter(today) && !d.isAfter(end)) {
+                if (!d.isBefore(start) && d.isAfter(today) && !d.isAfter(end) && !skipped.test(d)) {
                     next.add(d);
                 }
             }
@@ -104,7 +113,9 @@ public class Plan {
             d = start.plusDays(steps * every);
         }
         for (; next.size() < count && !d.isAfter(end); d = d.plusDays(every)) {
-            next.add(d);
+            if (!skipped.test(d)) {
+                next.add(d);
+            }
         }
         return next;
     }

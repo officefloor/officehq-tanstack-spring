@@ -6,6 +6,8 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimService;
@@ -34,11 +36,24 @@ public class PlanService {
     static final int NEXT_DATES = 5;
 
     /** A plan with how many claims it has made so far, and its next dates after the sheet's today. */
-    public record PlanWithCount(Plan plan, long generated, List<LocalDate> nextDates) {
+    public record PlanWithCount(Plan plan, long generated, List<LocalDate> nextDates, boolean paused) {
+    }
+
+    /** A plan's dates a pause skips: on or after the day paused and before the day resumed. */
+    static Predicate<LocalDate> skippedBy(List<PlanPause> pauses) {
+        return d -> pauses.stream().anyMatch(p -> p.skips(d));
+    }
+
+    /** A plan with its count, its next dates (none while it is paused) and whether it is paused. */
+    private static PlanWithCount withCount(Plan plan, long generated, List<PlanPause> pauses, LocalDate today) {
+        boolean paused = pauses.stream().anyMatch(PlanPause::isOpen);
+        List<LocalDate> next = paused ? List.of() : plan.nextDates(today, NEXT_DATES, skippedBy(pauses));
+        return new PlanWithCount(plan, generated, next, paused);
     }
 
     private final PlanRepository plans;
     private final PlanClaimRepository planClaims;
+    private final PlanPauseRepository pauses;
     private final PersonRepository people;
     private final SheetService sheets;
     private final SheetRepository sheetRows;
@@ -49,7 +64,8 @@ public class PlanService {
 
     public PlanService(PlanRepository plans, PlanClaimRepository planClaims, PersonRepository people,
             SheetService sheets, SheetRepository sheetRows, ClaimService claims, TransactionTemplate transactions,
-            Audit audit, SettingsService settings) {
+            Audit audit, SettingsService settings, PlanPauseRepository pauses) {
+        this.pauses = pauses;
         this.settings = settings;
         this.plans = plans;
         this.planClaims = planClaims;
@@ -70,8 +86,11 @@ public class PlanService {
             counts.put((Long) row[0], (Long) row[1]);
         }
         LocalDate today = sheets.today(sheetId, user);
+        Map<Long, List<PlanPause>> paused = pauses.findBySheet(sheetId).stream()
+                .collect(Collectors.groupingBy(PlanPause::getPlanId));
         return plans.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .map(p -> new PlanWithCount(p, counts.getOrDefault(p.getId(), 0L), p.nextDates(today, NEXT_DATES)))
+                .map(p -> withCount(p, counts.getOrDefault(p.getId(), 0L), paused.getOrDefault(p.getId(), List.of()),
+                        today))
                 .toList();
     }
 
@@ -116,7 +135,7 @@ public class PlanService {
                 "amount=" + saved.getAmount().toPlainString(), "start=" + saved.getStart(),
                 saved.getDay() != null ? "day=" + saved.getDay() : "every=" + saved.getEvery(),
                 "end=" + saved.getEnd());
-        return new PlanWithCount(saved, 0, saved.nextDates(sheets.today(sheetId, user), NEXT_DATES));
+        return withCount(saved, 0, List.of(), sheets.today(sheetId, user));
     }
 
     /** Generate the plans' claims: how many were made (none for a viewer, or on an archived sheet). */
@@ -129,9 +148,15 @@ public class PlanService {
             return 0;
         }
         LocalDate today = transactions.execute(t -> sheets.today(sheetId, user));
+        Map<Long, List<PlanPause>> paused = transactions.execute(t -> pauses.findBySheet(sheetId).stream()
+                .collect(Collectors.groupingBy(PlanPause::getPlanId)));
         int made = 0;
         for (Plan plan : all) {
+            Predicate<LocalDate> skipped = skippedBy(paused.getOrDefault(plan.getId(), List.of()));
             for (LocalDate date : plan.datesUpTo(today)) {
+                if (skipped.test(date)) {
+                    continue;
+                }
                 if (Boolean.TRUE.equals(transactions.execute(t -> planClaims.existsByPlanIdAndDate(plan.getId(), date)))) {
                     continue;
                 }
@@ -148,5 +173,39 @@ public class PlanService {
             }
         }
         return made;
+    }
+
+    /**
+     * Pause a plan as of the sheet's today (true) or resume it (false). Refused (409) to pause a
+     * paused plan or to resume a running one.
+     */
+    @Transactional
+    public PlanWithCount pause(String sheetId, String user, long planId, boolean on) {
+        sheets.load(sheetId, user);
+        sheetRows.lockById(sheetId);
+        Plan plan = plans.findById(planId).filter(p -> p.getSheetId().equals(sheetId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such plan"));
+        Person person = people.findByIdAndSheetId(plan.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        LocalDate today = sheets.today(sheetId, user);
+        var open = pauses.findFirstByPlanIdAndResumedOnIsNull(planId);
+        if (on) {
+            if (open.isPresent()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The plan is already paused.");
+            }
+            pauses.saveAndFlush(new PlanPause(planId, today));
+        } else {
+            PlanPause pause = open.orElseThrow(
+                    () -> new ResponseStatusException(HttpStatus.CONFLICT, "The plan is not paused."));
+            pause.resume(today);
+            pauses.saveAndFlush(pause);
+        }
+        audit.change(on ? "PLAN_PAUSED" : "PLAN_RESUMED", sheetId, user, "name=" + person.getName(),
+                "start=" + plan.getStart());
+        Map<Long, Long> counts = new HashMap<>();
+        for (Object[] row : planClaims.countsBySheet(sheetId)) {
+            counts.put((Long) row[0], (Long) row[1]);
+        }
+        return withCount(plan, counts.getOrDefault(planId, 0L), pauses.findByPlanId(planId), today);
     }
 }

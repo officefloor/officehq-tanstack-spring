@@ -16,6 +16,8 @@ export type Plan = {
   generated: number;
   /** The first five plan dates after the sheet's today and on or before the end, comma separated. */
   nextDates: string;
+  /** Whether the plan is paused: its dates from the day paused until resumed are skipped. */
+  paused: boolean;
 };
 
 // Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
@@ -46,4 +48,10 @@ export function addPlan(
 /** Make the plans' DRAFT claims due by the sheet's today: how many were made. */
 export function generatePlans(sheetId: string, user: string) {
   return postJson<{ made: number }>(`${base(sheetId)}/plans/generate`, {}, user);
+}
+
+/** Pause (true) or resume (false) a plan as of the sheet's today; the server refuses (409) pausing
+ *  a paused plan or resuming a running one. */
+export function pausePlan(sheetId: string, planId: number, on: boolean, user: string) {
+  return postJson<Plan>(`${base(sheetId)}/plans/${planId}/${on ? 'pause' : 'resume'}`, {}, user);
 }
