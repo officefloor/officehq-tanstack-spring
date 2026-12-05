@@ -29,7 +29,16 @@ function AsOf() {
 
   if (!user) return null;
 
-  const change = (date: string) => setAsOf(date || undefined);
+  // Setting or clearing the date drops every cached read at once, before the new date is shown,
+  // so nothing taken from the screen afterwards (an export) can still carry the old figures.
+  const change = (date: string) => {
+    if (date !== shownAsOf.current) {
+      shownAsOf.current = date;
+      setRequestAsOf(date);
+      void queryClient.resetQueries();
+    }
+    setAsOf(date || undefined);
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
