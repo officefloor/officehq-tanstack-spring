@@ -1,0 +1,11 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp249-3f98bm2r
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+[serve] app did not become ready at http://localhost:3007/actuator/health
+[gate attempt 1] serve failed: app did not become ready at http://localhost:3007/actuator/health
+[serve] app did not become ready at http://localhost:3007/actuator/health
+[gate attempt 2] serve failed: app did not become ready at http://localhost:3007/actuator/health

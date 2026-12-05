@@ -1,0 +1,66 @@
+{
+  "checkpoint": 154,
+  "checkpoint_id": "cp154_classic-summary",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 7,
+  "branch": "evolve/202611221-ts/just-solve/chain7",
+  "commit_sha": "e7710f140d14e9f0b1499b4f8a4cae85c4d887e7",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-04T13:34:54",
+  "seconds": 266,
+  "build_log_file": "cp154.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp154_classic-summary.spec.ts::classic summary": true,
+      "cp154_classic-summary.spec.ts::classic summary scenario 1": true,
+      "cp154_classic-summary.spec.ts::classic summary scenario 2": true,
+      "cp154_classic-summary.spec.ts::classic summary scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp154_classic-summary.spec.ts::classic summary",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 20661,
+        "failure": ""
+      },
+      {
+        "test_id": "cp154_classic-summary.spec.ts::classic summary scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 51142,
+        "failure": ""
+      },
+      {
+        "test_id": "cp154_classic-summary.spec.ts::classic summary scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 50580,
+        "failure": ""
+      },
+      {
+        "test_id": "cp154_classic-summary.spec.ts::classic summary scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 30559,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

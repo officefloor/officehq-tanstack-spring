@@ -1,0 +1,66 @@
+{
+  "checkpoint": 205,
+  "checkpoint_id": "cp205_plan-history",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 7,
+  "branch": "evolve/202611221-ts/just-solve/chain7",
+  "commit_sha": "60d7734061899a687184a29af5aa9a15cdf423cb",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-05T04:46:56",
+  "seconds": 272,
+  "build_log_file": "cp205.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp205_plan-history.spec.ts::plan history": true,
+      "cp205_plan-history.spec.ts::plan history scenario 1": true,
+      "cp205_plan-history.spec.ts::plan history scenario 2": true,
+      "cp205_plan-history.spec.ts::plan history scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp205_plan-history.spec.ts::plan history",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 21086,
+        "failure": ""
+      },
+      {
+        "test_id": "cp205_plan-history.spec.ts::plan history scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 54750,
+        "failure": ""
+      },
+      {
+        "test_id": "cp205_plan-history.spec.ts::plan history scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 40227,
+        "failure": ""
+      },
+      {
+        "test_id": "cp205_plan-history.spec.ts::plan history scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 41543,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

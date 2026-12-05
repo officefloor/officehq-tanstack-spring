@@ -1,0 +1,37 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp49-w68554ws
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 1)
+
+Running 4 tests using 1 worker
+
+  ✘  1 [chromium] › cp49_paste-claims.spec.ts:6:7 › paste claims › paste claims (3.5s)
+  ✓  2 [chromium] › cp49_paste-claims.spec.ts:79:7 › paste claims › paste claims scenario 1 (10.9s)
+  ✓  3 [chromium] › cp49_paste-claims.spec.ts:364:7 › paste claims › paste claims scenario 2 (22.1s)
+  ✓  4 [chromium] › cp49_paste-claims.spec.ts:705:7 › paste claims › paste claims scenario 3 (23.6s)
+
+
+  1) [chromium] › cp49_paste-claims.spec.ts:6:7 › paste claims › paste claims ──────────────────────
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m3[39m
+    Received: [31m0[39m
+
+      16 |     expect(await ui.retire(pg_uma, p_ben, "2026-03-05")).toBe(true);
+      17 |     await ui.showRetired(pg_uma, true);
+    > 18 |     expect(await ui.pasteClaims(pg_uma, "Ada,10.00,2026-03-01,first\n ADA ,2.50,,\nben,3.00,2026-03-05,a, b")).toBe(3);
+         |                                                                                                                ^
+      19 |     const c_ada_0 = await ui.claimAt(pg_uma, p_ada, 0);
+      20 |     const c_ada_1 = await ui.claimAt(pg_uma, p_ada, 1);
+      21 |     const c_ben_0 = await ui.claimAt(pg_uma, p_ben, 0);
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp49_paste-claims.spec.ts:18:112
+
+  1 failed
+    [chromium] › cp49_paste-claims.spec.ts:6:7 › paste claims › paste claims ───────────────────────
+  3 passed (1.1m)

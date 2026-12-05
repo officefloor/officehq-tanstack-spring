@@ -1,0 +1,66 @@
+{
+  "checkpoint": 237,
+  "checkpoint_id": "cp237_today-permission",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 7,
+  "branch": "evolve/202611221-ts/just-solve/chain7",
+  "commit_sha": "a52e975d5ea9e9d385691edc8dcfdf1edd590a17",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-05T17:26:53",
+  "seconds": 274,
+  "build_log_file": "cp237.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp237_today-permission.spec.ts::today permission": true,
+      "cp237_today-permission.spec.ts::today permission scenario 1": true,
+      "cp237_today-permission.spec.ts::today permission scenario 2": true,
+      "cp237_today-permission.spec.ts::today permission scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp237_today-permission.spec.ts::today permission",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16111,
+        "failure": ""
+      },
+      {
+        "test_id": "cp237_today-permission.spec.ts::today permission scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 49450,
+        "failure": ""
+      },
+      {
+        "test_id": "cp237_today-permission.spec.ts::today permission scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 29139,
+        "failure": ""
+      },
+      {
+        "test_id": "cp237_today-permission.spec.ts::today permission scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 81223,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

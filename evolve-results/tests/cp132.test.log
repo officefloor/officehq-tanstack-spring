@@ -1,0 +1,28 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp132-snzkof4v
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit -15)
+
+Running 4 tests using 1 worker
+
+  ✘  1 [chromium] › cp132_tree-numbering.spec.ts:6:7 › tree numbering › tree numbering (42.1s)
+  ✓  2 [chromium] › cp132_tree-numbering.spec.ts:107:7 › tree numbering › tree numbering scenario 1 (18.2s)
+  ✓  3 [chromium] › cp132_tree-numbering.spec.ts:612:7 › tree numbering › tree numbering scenario 2 (15.8s)
+
+[gate attempt 1] no parseable Playwright JSON report (exit -15)
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 2, exit 0)
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › cp132_tree-numbering.spec.ts:6:7 › tree numbering › tree numbering (23.2s)
+  ✓  2 [chromium] › cp132_tree-numbering.spec.ts:107:7 › tree numbering › tree numbering scenario 1 (39.9s)
+  ✓  3 [chromium] › cp132_tree-numbering.spec.ts:612:7 › tree numbering › tree numbering scenario 2 (25.4s)
+  ✓  4 [chromium] › cp132_tree-numbering.spec.ts:944:7 › tree numbering › tree numbering scenario 3 (38.2s)
+
+  Slow test file: [chromium] › cp132_tree-numbering.spec.ts (2.1m)
+  Consider splitting slow test files to speed up parallel execution
+  4 passed (2.1m)

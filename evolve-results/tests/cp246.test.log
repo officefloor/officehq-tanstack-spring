@@ -1,0 +1,112 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp246-ytftai27
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 1)
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › cp246_claim-counts-per-person.spec.ts:6:7 › claim counts per person › claim counts per person (19.8s)
+  ✓  2 [chromium] › cp246_claim-counts-per-person.spec.ts:65:7 › claim counts per person › claim counts per person scenario 1 (59.1s)
+  ✘  3 [chromium] › cp246_claim-counts-per-person.spec.ts:711:7 › claim counts per person › claim counts per person scenario 2 (50.1s)
+  ✓  4 [chromium] › cp246_claim-counts-per-person.spec.ts:1291:7 › claim counts per person › claim counts per person scenario 3 (46.7s)
+
+
+  1) [chromium] › cp246_claim-counts-per-person.spec.ts:711:7 › claim counts per person › claim counts per person scenario 2 
+
+    Error: [31mTimed out 30000ms waiting for [39m[2mexpect([22m[31mlocator[39m[2m).[22mtoHaveText[2m([22m[32mexpected[39m[2m)[22m
+
+    Locator: getByTestId('sheet-current-id')
+    Expected string: [32m""[39m
+    Received string: [31m"-reload"[39m
+    Call log:
+      [2m- expect.toHaveText with timeout 30000ms[22m
+    [2m  - waiting for getByTestId('sheet-current-id')[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+    [2m  -   locator resolved to <strong data-testid="sheet-current-id">-reload</strong>[22m
+    [2m  -   unexpected value "-reload"[22m
+
+
+       at ../support/ui.ts:215
+
+      213 |   await page.getByTestId('sheet-id-input').fill(sheet);
+      214 |   await page.getByTestId('sheet-load').click();
+    > 215 |   await expect(page.getByTestId('sheet-current-id')).toHaveText(sheet, { timeout: LOAD_WAIT });
+          |                                                      ^
+      216 | }
+      217 |
+      218 | /** Re-load the active sheet so the screen shows what the store holds now. Loading the same id
+
+        at loadSheet (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:215:54)
+        at Object.refresh (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:236:3)
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp246_claim-counts-per-person.spec.ts:792:5
+
+  1 failed
+    [chromium] › cp246_claim-counts-per-person.spec.ts:711:7 › claim counts per person › claim counts per person scenario 2 
+  3 passed (3.0m)

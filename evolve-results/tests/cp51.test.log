@@ -1,0 +1,39 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp51-8n6lrkg4
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 1)
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › cp51_proofs.spec.ts:6:7 › proofs › proofs (15.6s)
+  ✓  2 [chromium] › cp51_proofs.spec.ts:87:7 › proofs › proofs scenario 1 (8.5s)
+  ✓  3 [chromium] › cp51_proofs.spec.ts:349:7 › proofs › proofs scenario 2 (16.8s)
+  ✘  4 [chromium] › cp51_proofs.spec.ts:711:7 › proofs › proofs scenario 3 (9.6s)
+
+
+  1) [chromium] › cp51_proofs.spec.ts:711:7 › proofs › proofs scenario 3 ───────────────────────────
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m1[39m
+    Received: [31m0[39m
+
+      758 |     expect(await ui.defer(pg_vic, c_ada_0, "2026-05-21")).toBe(true);
+      759 |     expect(await ui.claimAction(pg_vic, c_ada_1, "open")).toBe(true);
+    > 760 |     expect(await ui.pasteClaims(pg_vic, "Ada,10.35,2026-03-28,")).toBe(1);
+          |                                                                   ^
+      761 |     const c_ada_2 = await ui.claimAt(pg_vic, p_ada, 2);
+      762 |     await ui.refresh(pg_vic);
+      763 |     await expect(pg_vic.getByTestId("person-row-" + p_ada).getByTestId("person-claimed")).toHaveText("0.00");
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp51_proofs.spec.ts:760:67
+
+  Slow test file: [chromium] › cp51_proofs.spec.ts (50.4s)
+  Consider splitting slow test files to speed up parallel execution
+  1 failed
+    [chromium] › cp51_proofs.spec.ts:711:7 › proofs › proofs scenario 3 ────────────────────────────
+  3 passed (54.2s)

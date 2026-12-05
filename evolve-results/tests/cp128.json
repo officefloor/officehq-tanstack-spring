@@ -1,0 +1,68 @@
+{
+  "checkpoint": 128,
+  "checkpoint_id": "cp128_transfer-merges",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 7,
+  "branch": "evolve/202611221-ts/just-solve/chain7",
+  "commit_sha": "34a2991d2ffc414ddb6000aa73acd7ce52699f02",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-04T06:50:52",
+  "seconds": 220,
+  "build_log_file": "cp128.test.log",
+  "replaced_tests": [
+    "cp111_transfer-person.spec.ts::transfer person"
+  ],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp128_transfer-merges.spec.ts::transfer merges": false,
+      "cp128_transfer-merges.spec.ts::transfer merges scenario 1": true,
+      "cp128_transfer-merges.spec.ts::transfer merges scenario 2": true,
+      "cp128_transfer-merges.spec.ts::transfer merges scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp128_transfer-merges.spec.ts::transfer merges",
+        "category": "functionality",
+        "passed": false,
+        "duration_ms": 43857,
+        "failure": "Error: \u001b[31mTimed out 30000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('sheet-current-id')\nExpected string: \u001b[32m\"\"\u001b[39m\nReceived string: \u001b[31m\"-reload\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 30000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('sheet-current-id')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\n\n   at ../support/ui.ts:215\n\n  213 |   await page.getByTestId('sheet-id-input').fill(sheet);\n  214 |   await page.getByTestId('sheet-load').click();\n> 215 |   await expect(page.getByTestId('sheet-current-id')).toHaveText(sheet, { timeout: LOAD_WAIT });\n      |                                                      ^\n  216 | }\n  217 |\n  218 | /** Re-load the active sheet so the screen shows what the store holds now. Loading the same id\n\n    at loadSheet (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:215:54)\n    at Object.refresh (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:236:3)\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp128_transfer-merges.spec.ts:33:5 | Error: \u001b[31mTimed out 30000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('sheet-current-id')\nExpected string: \u001b[32m\"\"\u001b[39m\nReceived string: \u001b[31m\"-reload\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 30000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('sheet-current-id')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator res"
+      },
+      {
+        "test_id": "cp128_transfer-merges.spec.ts::transfer merges scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 19501,
+        "failure": ""
+      },
+      {
+        "test_id": "cp128_transfer-merges.spec.ts::transfer merges scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 25233,
+        "failure": ""
+      },
+      {
+        "test_id": "cp128_transfer-merges.spec.ts::transfer merges scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 38672,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

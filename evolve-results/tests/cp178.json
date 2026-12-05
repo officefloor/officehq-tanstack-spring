@@ -1,0 +1,66 @@
+{
+  "checkpoint": 178,
+  "checkpoint_id": "cp178_steward-dashboard",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 7,
+  "branch": "evolve/202611221-ts/just-solve/chain7",
+  "commit_sha": "0fe9ccf7359c12a7aeeb090736b23b792bb1c852",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-04T18:49:26",
+  "seconds": 256,
+  "build_log_file": "cp178.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp178_steward-dashboard.spec.ts::steward dashboard": true,
+      "cp178_steward-dashboard.spec.ts::steward dashboard scenario 1": true,
+      "cp178_steward-dashboard.spec.ts::steward dashboard scenario 2": true,
+      "cp178_steward-dashboard.spec.ts::steward dashboard scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp178_steward-dashboard.spec.ts::steward dashboard",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 22054,
+        "failure": ""
+      },
+      {
+        "test_id": "cp178_steward-dashboard.spec.ts::steward dashboard scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 43364,
+        "failure": ""
+      },
+      {
+        "test_id": "cp178_steward-dashboard.spec.ts::steward dashboard scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 32362,
+        "failure": ""
+      },
+      {
+        "test_id": "cp178_steward-dashboard.spec.ts::steward dashboard scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 43520,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

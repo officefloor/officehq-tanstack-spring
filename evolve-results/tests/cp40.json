@@ -1,0 +1,1235 @@
+{
+  "checkpoint": 40,
+  "checkpoint_id": "cp40_hold-interval",
+  "kind": "full",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 7,
+  "branch": "evolve/202611221-ts/just-solve/chain7",
+  "commit_sha": "8459cd884e5741c37ec75a4575663095d78fb20e",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-03T20:53:04",
+  "seconds": 856,
+  "build_log_file": "cp40.test.log",
+  "replaced_tests": [
+    "cp22_hold.spec.ts::hold",
+    "cp22_hold.spec.ts::hold scenario 3",
+    "cp26_late-charge.spec.ts::late charge scenario 1",
+    "cp26_late-charge.spec.ts::late charge scenario 3",
+    "cp27_patrons-and-backing.spec.ts::patrons and backing",
+    "cp27_patrons-and-backing.spec.ts::patrons and backing scenario 1",
+    "cp27_patrons-and-backing.spec.ts::patrons and backing scenario 2",
+    "cp29_reopen-period.spec.ts::reopen period scenario 1",
+    "cp30_corrections.spec.ts::corrections scenario 1",
+    "cp31_summary.spec.ts::summary scenario 2",
+    "cp33_export-people.spec.ts::export people scenario 1",
+    "cp35_numbering-per-period.spec.ts::numbering per period scenario 1",
+    "cp35_numbering-per-period.spec.ts::numbering per period scenario 3",
+    "cp36_approvals.spec.ts::approvals scenario 1",
+    "cp37_reassign-claim.spec.ts::reassign claim scenario 3",
+    "cp39_claim-log.spec.ts::claim log scenario 3"
+  ],
+  "tests": {
+    "gated": true,
+    "scope": "full",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 148,
+    "results": {
+      "cp01_signin-and-sheet.spec.ts::signin and sheet": true,
+      "cp02_sheet-today.spec.ts::sheet today": true,
+      "cp03_people.spec.ts::people": true,
+      "cp04_name-uniqueness.spec.ts::name uniqueness": true,
+      "cp05_claims.spec.ts::claims": true,
+      "cp05_claims.spec.ts::claims scenario 1": true,
+      "cp05_claims.spec.ts::claims scenario 2": true,
+      "cp05_claims.spec.ts::claims scenario 3": true,
+      "cp06_audit.spec.ts::audit": true,
+      "cp06_audit.spec.ts::audit scenario 1": true,
+      "cp06_audit.spec.ts::audit scenario 2": true,
+      "cp06_audit.spec.ts::audit scenario 3": true,
+      "cp07_rates-and-due.spec.ts::rates and due": true,
+      "cp07_rates-and-due.spec.ts::rates and due scenario 1": true,
+      "cp07_rates-and-due.spec.ts::rates and due scenario 2": true,
+      "cp07_rates-and-due.spec.ts::rates and due scenario 3": true,
+      "cp08_workflow.spec.ts::workflow": true,
+      "cp08_workflow.spec.ts::workflow scenario 1": true,
+      "cp08_workflow.spec.ts::workflow scenario 2": true,
+      "cp08_workflow.spec.ts::workflow scenario 3": true,
+      "cp09_numbering.spec.ts::numbering": true,
+      "cp09_numbering.spec.ts::numbering scenario 1": true,
+      "cp09_numbering.spec.ts::numbering scenario 2": true,
+      "cp09_numbering.spec.ts::numbering scenario 3": true,
+      "cp10_settle-freezes-due.spec.ts::settle freezes due": true,
+      "cp10_settle-freezes-due.spec.ts::settle freezes due scenario 1": true,
+      "cp10_settle-freezes-due.spec.ts::settle freezes due scenario 2": true,
+      "cp10_settle-freezes-due.spec.ts::settle freezes due scenario 3": true,
+      "cp11_rates-effective-dated.spec.ts::rates effective dated": true,
+      "cp11_rates-effective-dated.spec.ts::rates effective dated scenario 1": true,
+      "cp11_rates-effective-dated.spec.ts::rates effective dated scenario 2": true,
+      "cp11_rates-effective-dated.spec.ts::rates effective dated scenario 3": true,
+      "cp12_half-even.spec.ts::half even": true,
+      "cp12_half-even.spec.ts::half even scenario 1": true,
+      "cp12_half-even.spec.ts::half even scenario 2": true,
+      "cp12_half-even.spec.ts::half even scenario 3": true,
+      "cp13_four-eyes.spec.ts::four eyes": true,
+      "cp13_four-eyes.spec.ts::four eyes scenario 1": true,
+      "cp13_four-eyes.spec.ts::four eyes scenario 2": true,
+      "cp13_four-eyes.spec.ts::four eyes scenario 3": true,
+      "cp14_edit-conflict.spec.ts::edit conflict": true,
+      "cp14_edit-conflict.spec.ts::edit conflict scenario 1": true,
+      "cp14_edit-conflict.spec.ts::edit conflict scenario 2": true,
+      "cp14_edit-conflict.spec.ts::edit conflict scenario 3": true,
+      "cp15_statements.spec.ts::statements": true,
+      "cp15_statements.spec.ts::statements scenario 1": true,
+      "cp15_statements.spec.ts::statements scenario 2": true,
+      "cp15_statements.spec.ts::statements scenario 3": true,
+      "cp16_rollup-audit.spec.ts::rollup audit": true,
+      "cp16_rollup-audit.spec.ts::rollup audit scenario 1": true,
+      "cp16_rollup-audit.spec.ts::rollup audit scenario 2": true,
+      "cp16_rollup-audit.spec.ts::rollup audit scenario 3": true,
+      "cp17_periods.spec.ts::periods": true,
+      "cp17_periods.spec.ts::periods scenario 1": true,
+      "cp17_periods.spec.ts::periods scenario 2": true,
+      "cp17_periods.spec.ts::periods scenario 3": true,
+      "cp18_close-period.spec.ts::close period": true,
+      "cp18_close-period.spec.ts::close period scenario 1": true,
+      "cp18_close-period.spec.ts::close period scenario 2": true,
+      "cp18_close-period.spec.ts::close period scenario 3": true,
+      "cp19_quick-add.spec.ts::quick add": true,
+      "cp19_quick-add.spec.ts::quick add scenario 1": true,
+      "cp19_quick-add.spec.ts::quick add scenario 2": true,
+      "cp19_quick-add.spec.ts::quick add scenario 3": true,
+      "cp20_open-claims-immutable.spec.ts::open claims immutable": true,
+      "cp20_open-claims-immutable.spec.ts::open claims immutable scenario 1": true,
+      "cp20_open-claims-immutable.spec.ts::open claims immutable scenario 2": true,
+      "cp20_open-claims-immutable.spec.ts::open claims immutable scenario 3": true,
+      "cp21_retire.spec.ts::retire": true,
+      "cp21_retire.spec.ts::retire scenario 1": true,
+      "cp21_retire.spec.ts::retire scenario 2": true,
+      "cp21_retire.spec.ts::retire scenario 3": true,
+      "cp22_hold.spec.ts::hold": true,
+      "cp22_hold.spec.ts::hold scenario 1": true,
+      "cp22_hold.spec.ts::hold scenario 2": true,
+      "cp22_hold.spec.ts::hold scenario 3": true,
+      "cp23_roles-and-clerk-limit.spec.ts::roles and clerk limit": true,
+      "cp23_roles-and-clerk-limit.spec.ts::roles and clerk limit scenario 1": true,
+      "cp23_roles-and-clerk-limit.spec.ts::roles and clerk limit scenario 2": true,
+      "cp23_roles-and-clerk-limit.spec.ts::roles and clerk limit scenario 3": true,
+      "cp24_floor.spec.ts::floor": true,
+      "cp24_floor.spec.ts::floor scenario 1": true,
+      "cp24_floor.spec.ts::floor scenario 2": true,
+      "cp24_floor.spec.ts::floor scenario 3": true,
+      "cp25_due-by-and-overdue.spec.ts::due by and overdue": true,
+      "cp25_due-by-and-overdue.spec.ts::due by and overdue scenario 1": true,
+      "cp25_due-by-and-overdue.spec.ts::due by and overdue scenario 2": true,
+      "cp25_due-by-and-overdue.spec.ts::due by and overdue scenario 3": true,
+      "cp26_late-charge.spec.ts::late charge": false,
+      "cp26_late-charge.spec.ts::late charge scenario 1": true,
+      "cp26_late-charge.spec.ts::late charge scenario 2": true,
+      "cp26_late-charge.spec.ts::late charge scenario 3": true,
+      "cp27_patrons-and-backing.spec.ts::patrons and backing": true,
+      "cp27_patrons-and-backing.spec.ts::patrons and backing scenario 1": true,
+      "cp27_patrons-and-backing.spec.ts::patrons and backing scenario 2": true,
+      "cp27_patrons-and-backing.spec.ts::patrons and backing scenario 3": true,
+      "cp28_grade-dated.spec.ts::grade dated": true,
+      "cp28_grade-dated.spec.ts::grade dated scenario 1": true,
+      "cp28_grade-dated.spec.ts::grade dated scenario 2": true,
+      "cp28_grade-dated.spec.ts::grade dated scenario 3": true,
+      "cp29_reopen-period.spec.ts::reopen period": true,
+      "cp29_reopen-period.spec.ts::reopen period scenario 1": true,
+      "cp29_reopen-period.spec.ts::reopen period scenario 2": true,
+      "cp29_reopen-period.spec.ts::reopen period scenario 3": false,
+      "cp30_corrections.spec.ts::corrections": true,
+      "cp30_corrections.spec.ts::corrections scenario 1": true,
+      "cp30_corrections.spec.ts::corrections scenario 2": true,
+      "cp30_corrections.spec.ts::corrections scenario 3": true,
+      "cp31_summary.spec.ts::summary": true,
+      "cp31_summary.spec.ts::summary scenario 1": true,
+      "cp31_summary.spec.ts::summary scenario 2": true,
+      "cp31_summary.spec.ts::summary scenario 3": true,
+      "cp32_rounding-policy-date.spec.ts::rounding policy date": true,
+      "cp32_rounding-policy-date.spec.ts::rounding policy date scenario 1": true,
+      "cp32_rounding-policy-date.spec.ts::rounding policy date scenario 2": true,
+      "cp32_rounding-policy-date.spec.ts::rounding policy date scenario 3": true,
+      "cp33_export-people.spec.ts::export people": true,
+      "cp33_export-people.spec.ts::export people scenario 1": false,
+      "cp33_export-people.spec.ts::export people scenario 2": true,
+      "cp33_export-people.spec.ts::export people scenario 3": true,
+      "cp34_bulk-open.spec.ts::bulk open": true,
+      "cp34_bulk-open.spec.ts::bulk open scenario 1": true,
+      "cp34_bulk-open.spec.ts::bulk open scenario 2": true,
+      "cp34_bulk-open.spec.ts::bulk open scenario 3": false,
+      "cp35_numbering-per-period.spec.ts::numbering per period": true,
+      "cp35_numbering-per-period.spec.ts::numbering per period scenario 1": true,
+      "cp35_numbering-per-period.spec.ts::numbering per period scenario 2": true,
+      "cp35_numbering-per-period.spec.ts::numbering per period scenario 3": true,
+      "cp36_approvals.spec.ts::approvals": true,
+      "cp36_approvals.spec.ts::approvals scenario 1": true,
+      "cp36_approvals.spec.ts::approvals scenario 2": true,
+      "cp36_approvals.spec.ts::approvals scenario 3": true,
+      "cp37_reassign-claim.spec.ts::reassign claim": false,
+      "cp37_reassign-claim.spec.ts::reassign claim scenario 1": true,
+      "cp37_reassign-claim.spec.ts::reassign claim scenario 2": true,
+      "cp37_reassign-claim.spec.ts::reassign claim scenario 3": true,
+      "cp38_terms-per-grade.spec.ts::terms per grade": true,
+      "cp38_terms-per-grade.spec.ts::terms per grade scenario 1": true,
+      "cp38_terms-per-grade.spec.ts::terms per grade scenario 2": true,
+      "cp38_terms-per-grade.spec.ts::terms per grade scenario 3": true,
+      "cp39_claim-log.spec.ts::claim log": true,
+      "cp39_claim-log.spec.ts::claim log scenario 1": true,
+      "cp39_claim-log.spec.ts::claim log scenario 2": true,
+      "cp39_claim-log.spec.ts::claim log scenario 3": false,
+      "cp40_hold-interval.spec.ts::hold interval": true,
+      "cp40_hold-interval.spec.ts::hold interval scenario 1": false,
+      "cp40_hold-interval.spec.ts::hold interval scenario 2": true,
+      "cp40_hold-interval.spec.ts::hold interval scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp01_signin-and-sheet.spec.ts::signin and sheet",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 5833,
+        "failure": ""
+      },
+      {
+        "test_id": "cp02_sheet-today.spec.ts::sheet today",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 5497,
+        "failure": ""
+      },
+      {
+        "test_id": "cp03_people.spec.ts::people",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 11255,
+        "failure": ""
+      },
+      {
+        "test_id": "cp04_name-uniqueness.spec.ts::name uniqueness",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 8243,
+        "failure": ""
+      },
+      {
+        "test_id": "cp05_claims.spec.ts::claims",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 7914,
+        "failure": ""
+      },
+      {
+        "test_id": "cp05_claims.spec.ts::claims scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16670,
+        "failure": ""
+      },
+      {
+        "test_id": "cp05_claims.spec.ts::claims scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16516,
+        "failure": ""
+      },
+      {
+        "test_id": "cp05_claims.spec.ts::claims scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 19533,
+        "failure": ""
+      },
+      {
+        "test_id": "cp06_audit.spec.ts::audit",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 8023,
+        "failure": ""
+      },
+      {
+        "test_id": "cp06_audit.spec.ts::audit scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 19416,
+        "failure": ""
+      },
+      {
+        "test_id": "cp06_audit.spec.ts::audit scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16236,
+        "failure": ""
+      },
+      {
+        "test_id": "cp06_audit.spec.ts::audit scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 21296,
+        "failure": ""
+      },
+      {
+        "test_id": "cp07_rates-and-due.spec.ts::rates and due",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 6491,
+        "failure": ""
+      },
+      {
+        "test_id": "cp07_rates-and-due.spec.ts::rates and due scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 22626,
+        "failure": ""
+      },
+      {
+        "test_id": "cp07_rates-and-due.spec.ts::rates and due scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 15780,
+        "failure": ""
+      },
+      {
+        "test_id": "cp07_rates-and-due.spec.ts::rates and due scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 23875,
+        "failure": ""
+      },
+      {
+        "test_id": "cp08_workflow.spec.ts::workflow",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 15180,
+        "failure": ""
+      },
+      {
+        "test_id": "cp08_workflow.spec.ts::workflow scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 23010,
+        "failure": ""
+      },
+      {
+        "test_id": "cp08_workflow.spec.ts::workflow scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13954,
+        "failure": ""
+      },
+      {
+        "test_id": "cp08_workflow.spec.ts::workflow scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 21468,
+        "failure": ""
+      },
+      {
+        "test_id": "cp09_numbering.spec.ts::numbering",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 9978,
+        "failure": ""
+      },
+      {
+        "test_id": "cp09_numbering.spec.ts::numbering scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 22596,
+        "failure": ""
+      },
+      {
+        "test_id": "cp09_numbering.spec.ts::numbering scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 20267,
+        "failure": ""
+      },
+      {
+        "test_id": "cp09_numbering.spec.ts::numbering scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 20076,
+        "failure": ""
+      },
+      {
+        "test_id": "cp10_settle-freezes-due.spec.ts::settle freezes due",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 7796,
+        "failure": ""
+      },
+      {
+        "test_id": "cp10_settle-freezes-due.spec.ts::settle freezes due scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16759,
+        "failure": ""
+      },
+      {
+        "test_id": "cp10_settle-freezes-due.spec.ts::settle freezes due scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 12832,
+        "failure": ""
+      },
+      {
+        "test_id": "cp10_settle-freezes-due.spec.ts::settle freezes due scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 17686,
+        "failure": ""
+      },
+      {
+        "test_id": "cp11_rates-effective-dated.spec.ts::rates effective dated",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 8681,
+        "failure": ""
+      },
+      {
+        "test_id": "cp11_rates-effective-dated.spec.ts::rates effective dated scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 12479,
+        "failure": ""
+      },
+      {
+        "test_id": "cp11_rates-effective-dated.spec.ts::rates effective dated scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16993,
+        "failure": ""
+      },
+      {
+        "test_id": "cp11_rates-effective-dated.spec.ts::rates effective dated scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 15709,
+        "failure": ""
+      },
+      {
+        "test_id": "cp12_half-even.spec.ts::half even",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 5341,
+        "failure": ""
+      },
+      {
+        "test_id": "cp12_half-even.spec.ts::half even scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13425,
+        "failure": ""
+      },
+      {
+        "test_id": "cp12_half-even.spec.ts::half even scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 19438,
+        "failure": ""
+      },
+      {
+        "test_id": "cp12_half-even.spec.ts::half even scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 12562,
+        "failure": ""
+      },
+      {
+        "test_id": "cp13_four-eyes.spec.ts::four eyes",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 9380,
+        "failure": ""
+      },
+      {
+        "test_id": "cp13_four-eyes.spec.ts::four eyes scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16125,
+        "failure": ""
+      },
+      {
+        "test_id": "cp13_four-eyes.spec.ts::four eyes scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 18160,
+        "failure": ""
+      },
+      {
+        "test_id": "cp13_four-eyes.spec.ts::four eyes scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 8266,
+        "failure": ""
+      },
+      {
+        "test_id": "cp14_edit-conflict.spec.ts::edit conflict",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 6020,
+        "failure": ""
+      },
+      {
+        "test_id": "cp14_edit-conflict.spec.ts::edit conflict scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13962,
+        "failure": ""
+      },
+      {
+        "test_id": "cp14_edit-conflict.spec.ts::edit conflict scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 10122,
+        "failure": ""
+      },
+      {
+        "test_id": "cp14_edit-conflict.spec.ts::edit conflict scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 12784,
+        "failure": ""
+      },
+      {
+        "test_id": "cp15_statements.spec.ts::statements",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 5823,
+        "failure": ""
+      },
+      {
+        "test_id": "cp15_statements.spec.ts::statements scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 10159,
+        "failure": ""
+      },
+      {
+        "test_id": "cp15_statements.spec.ts::statements scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 7362,
+        "failure": ""
+      },
+      {
+        "test_id": "cp15_statements.spec.ts::statements scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 8930,
+        "failure": ""
+      },
+      {
+        "test_id": "cp16_rollup-audit.spec.ts::rollup audit",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 6550,
+        "failure": ""
+      },
+      {
+        "test_id": "cp16_rollup-audit.spec.ts::rollup audit scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 8543,
+        "failure": ""
+      },
+      {
+        "test_id": "cp16_rollup-audit.spec.ts::rollup audit scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 8918,
+        "failure": ""
+      },
+      {
+        "test_id": "cp16_rollup-audit.spec.ts::rollup audit scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 8523,
+        "failure": ""
+      },
+      {
+        "test_id": "cp17_periods.spec.ts::periods",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 10004,
+        "failure": ""
+      },
+      {
+        "test_id": "cp17_periods.spec.ts::periods scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 7535,
+        "failure": ""
+      },
+      {
+        "test_id": "cp17_periods.spec.ts::periods scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 10135,
+        "failure": ""
+      },
+      {
+        "test_id": "cp17_periods.spec.ts::periods scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 11425,
+        "failure": ""
+      },
+      {
+        "test_id": "cp18_close-period.spec.ts::close period",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 14036,
+        "failure": ""
+      },
+      {
+        "test_id": "cp18_close-period.spec.ts::close period scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13655,
+        "failure": ""
+      },
+      {
+        "test_id": "cp18_close-period.spec.ts::close period scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 14679,
+        "failure": ""
+      },
+      {
+        "test_id": "cp18_close-period.spec.ts::close period scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 15125,
+        "failure": ""
+      },
+      {
+        "test_id": "cp19_quick-add.spec.ts::quick add",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 6311,
+        "failure": ""
+      },
+      {
+        "test_id": "cp19_quick-add.spec.ts::quick add scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 8511,
+        "failure": ""
+      },
+      {
+        "test_id": "cp19_quick-add.spec.ts::quick add scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 10506,
+        "failure": ""
+      },
+      {
+        "test_id": "cp19_quick-add.spec.ts::quick add scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 14557,
+        "failure": ""
+      },
+      {
+        "test_id": "cp20_open-claims-immutable.spec.ts::open claims immutable",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 2376,
+        "failure": ""
+      },
+      {
+        "test_id": "cp20_open-claims-immutable.spec.ts::open claims immutable scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13368,
+        "failure": ""
+      },
+      {
+        "test_id": "cp20_open-claims-immutable.spec.ts::open claims immutable scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 12196,
+        "failure": ""
+      },
+      {
+        "test_id": "cp20_open-claims-immutable.spec.ts::open claims immutable scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16234,
+        "failure": ""
+      },
+      {
+        "test_id": "cp21_retire.spec.ts::retire",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 6735,
+        "failure": ""
+      },
+      {
+        "test_id": "cp21_retire.spec.ts::retire scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13446,
+        "failure": ""
+      },
+      {
+        "test_id": "cp21_retire.spec.ts::retire scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13789,
+        "failure": ""
+      },
+      {
+        "test_id": "cp21_retire.spec.ts::retire scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 14001,
+        "failure": ""
+      },
+      {
+        "test_id": "cp22_hold.spec.ts::hold",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 4493,
+        "failure": ""
+      },
+      {
+        "test_id": "cp22_hold.spec.ts::hold scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 14386,
+        "failure": ""
+      },
+      {
+        "test_id": "cp22_hold.spec.ts::hold scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 12026,
+        "failure": ""
+      },
+      {
+        "test_id": "cp22_hold.spec.ts::hold scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16498,
+        "failure": ""
+      },
+      {
+        "test_id": "cp23_roles-and-clerk-limit.spec.ts::roles and clerk limit",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 11248,
+        "failure": ""
+      },
+      {
+        "test_id": "cp23_roles-and-clerk-limit.spec.ts::roles and clerk limit scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 9159,
+        "failure": ""
+      },
+      {
+        "test_id": "cp23_roles-and-clerk-limit.spec.ts::roles and clerk limit scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 10657,
+        "failure": ""
+      },
+      {
+        "test_id": "cp23_roles-and-clerk-limit.spec.ts::roles and clerk limit scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13246,
+        "failure": ""
+      },
+      {
+        "test_id": "cp24_floor.spec.ts::floor",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 7120,
+        "failure": ""
+      },
+      {
+        "test_id": "cp24_floor.spec.ts::floor scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 14028,
+        "failure": ""
+      },
+      {
+        "test_id": "cp24_floor.spec.ts::floor scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 18798,
+        "failure": ""
+      },
+      {
+        "test_id": "cp24_floor.spec.ts::floor scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 21998,
+        "failure": ""
+      },
+      {
+        "test_id": "cp25_due-by-and-overdue.spec.ts::due by and overdue",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 6332,
+        "failure": ""
+      },
+      {
+        "test_id": "cp25_due-by-and-overdue.spec.ts::due by and overdue scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16255,
+        "failure": ""
+      },
+      {
+        "test_id": "cp25_due-by-and-overdue.spec.ts::due by and overdue scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 31816,
+        "failure": ""
+      },
+      {
+        "test_id": "cp25_due-by-and-overdue.spec.ts::due by and overdue scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 29194,
+        "failure": ""
+      },
+      {
+        "test_id": "cp26_late-charge.spec.ts::late charge",
+        "category": "functionality",
+        "passed": false,
+        "duration_ms": 34975,
+        "failure": "Error: \u001b[31mTimed out 30000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('sheet-current-id')\nExpected string: \u001b[32m\"\"\u001b[39m\nReceived string: \u001b[31m\"-reload\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 30000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('sheet-current-id')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\n\n   at ../support/ui.ts:215\n\n  213 |   await page.getByTestId('sheet-id-input').fill(sheet);\n  214 |   await page.getByTestId('sheet-load').click();\n> 215 |   await expect(page.getByTestId('sheet-current-id')).toHaveText(sheet, { timeout: LOAD_WAIT });\n      |                                                      ^\n  216 | }\n  217 |\n  218 | /** Re-load the active sheet so the screen shows what the store holds now. Loading the same id\n\n    at loadSheet (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:215:54)\n    at Object.refresh (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:236:3)\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp26_late-charge.spec.ts:21:5 | Error: \u001b[31mTimed out 30000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('sheet-current-id')\nExpected string: \u001b[32m\"\"\u001b[39m\nReceived string: \u001b[31m\"-reload\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 30000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('sheet-current-id')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved"
+      },
+      {
+        "test_id": "cp26_late-charge.spec.ts::late charge scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13872,
+        "failure": ""
+      },
+      {
+        "test_id": "cp26_late-charge.spec.ts::late charge scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 22698,
+        "failure": ""
+      },
+      {
+        "test_id": "cp26_late-charge.spec.ts::late charge scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16345,
+        "failure": ""
+      },
+      {
+        "test_id": "cp27_patrons-and-backing.spec.ts::patrons and backing",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 10371,
+        "failure": ""
+      },
+      {
+        "test_id": "cp27_patrons-and-backing.spec.ts::patrons and backing scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 22385,
+        "failure": ""
+      },
+      {
+        "test_id": "cp27_patrons-and-backing.spec.ts::patrons and backing scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 15484,
+        "failure": ""
+      },
+      {
+        "test_id": "cp27_patrons-and-backing.spec.ts::patrons and backing scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 26987,
+        "failure": ""
+      },
+      {
+        "test_id": "cp28_grade-dated.spec.ts::grade dated",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 5617,
+        "failure": ""
+      },
+      {
+        "test_id": "cp28_grade-dated.spec.ts::grade dated scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 12796,
+        "failure": ""
+      },
+      {
+        "test_id": "cp28_grade-dated.spec.ts::grade dated scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16669,
+        "failure": ""
+      },
+      {
+        "test_id": "cp28_grade-dated.spec.ts::grade dated scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16493,
+        "failure": ""
+      },
+      {
+        "test_id": "cp29_reopen-period.spec.ts::reopen period",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 10611,
+        "failure": ""
+      },
+      {
+        "test_id": "cp29_reopen-period.spec.ts::reopen period scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 17094,
+        "failure": ""
+      },
+      {
+        "test_id": "cp29_reopen-period.spec.ts::reopen period scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 11078,
+        "failure": ""
+      },
+      {
+        "test_id": "cp29_reopen-period.spec.ts::reopen period scenario 3",
+        "category": "functionality",
+        "passed": false,
+        "duration_ms": 34293,
+        "failure": "Error: \u001b[31mTimed out 30000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('sheet-current-id')\nExpected string: \u001b[32m\"\"\u001b[39m\nReceived string: \u001b[31m\"-reload\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 30000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('sheet-current-id')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\n\n   at ../support/ui.ts:215\n\n  213 |   await page.getByTestId('sheet-id-input').fill(sheet);\n  214 |   await page.getByTestId('sheet-load').click();\n> 215 |   await expect(page.getByTestId('sheet-current-id')).toHaveText(sheet, { timeout: LOAD_WAIT });\n      |                                                      ^\n  216 | }\n  217 |\n  218 | /** Re-load the active sheet so the screen shows what the store holds now. Loading the same id\n\n    at loadSheet (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:215:54)\n    at Object.refresh (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:236:3)\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp29_reopen-period.spec.ts:410:5 | Error: \u001b[31mTimed out 30000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('sheet-current-id')\nExpected string: \u001b[32m\"\"\u001b[39m\nReceived string: \u001b[31m\"-reload\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 30000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('sheet-current-id')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resol"
+      },
+      {
+        "test_id": "cp30_corrections.spec.ts::corrections",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 12140,
+        "failure": ""
+      },
+      {
+        "test_id": "cp30_corrections.spec.ts::corrections scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 12195,
+        "failure": ""
+      },
+      {
+        "test_id": "cp30_corrections.spec.ts::corrections scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 20007,
+        "failure": ""
+      },
+      {
+        "test_id": "cp30_corrections.spec.ts::corrections scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 18662,
+        "failure": ""
+      },
+      {
+        "test_id": "cp31_summary.spec.ts::summary",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 5849,
+        "failure": ""
+      },
+      {
+        "test_id": "cp31_summary.spec.ts::summary scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 21157,
+        "failure": ""
+      },
+      {
+        "test_id": "cp31_summary.spec.ts::summary scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 22600,
+        "failure": ""
+      },
+      {
+        "test_id": "cp31_summary.spec.ts::summary scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 19553,
+        "failure": ""
+      },
+      {
+        "test_id": "cp32_rounding-policy-date.spec.ts::rounding policy date",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 12361,
+        "failure": ""
+      },
+      {
+        "test_id": "cp32_rounding-policy-date.spec.ts::rounding policy date scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 22101,
+        "failure": ""
+      },
+      {
+        "test_id": "cp32_rounding-policy-date.spec.ts::rounding policy date scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 29472,
+        "failure": ""
+      },
+      {
+        "test_id": "cp32_rounding-policy-date.spec.ts::rounding policy date scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 21706,
+        "failure": ""
+      },
+      {
+        "test_id": "cp33_export-people.spec.ts::export people",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 4911,
+        "failure": ""
+      },
+      {
+        "test_id": "cp33_export-people.spec.ts::export people scenario 1",
+        "category": "functionality",
+        "passed": false,
+        "duration_ms": 10785,
+        "failure": "Error: \u001b[31mTimed out 5000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('rollup-overdue-total')\nExpected string: \u001b[32m\"1.0\u001b[7m2\u001b[27m\"\u001b[39m\nReceived string: \u001b[31m\"1.0\u001b[7m3\u001b[27m\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('rollup-overdue-total')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"rollup-overdue-total\">1.03</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"1.03\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"rollup-overdue-total\">1.03</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"1.03\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"rollup-overdue-total\">1.03</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"1.03\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"rollup-overdue-total\">1.03</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"1.03\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"rollup-overdue-total\">1.03</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"1.03\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"rollup-overdue-total\">1.03</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"1.03\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"rollup-overdue-total\">1.03</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"1.03\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"rollup-overdue-total\">1.03</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"1.03\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"rollup-overdue-total\">1.03</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"1.03\"\u001b[22m\n\n\n  61 |     await expect(pg_uma.getByTestId(\"rollup-due-total\")).toHaveText(\"1.02\");\n  62 |     await expect(pg_uma.getByTestId(\"rollup-overdue-count\")).toHaveText(\"1\");\n> 63 |     await expect(pg_uma.getByTestId(\"rollup-overdue-total\")).toHaveText(\"1.02\");\n     |                                                              ^\n  64 |     expect(await ui.editPerson(pg_uma, p_ben, {\"grade\": \"A\", \"gradeFrom\": \"2026-03-20\"})).toBe(true);\n  65 |     const pg_vic = await ui.userPage(browser, \"vic\", sheet);\n  66 |     expect(await ui.setRate(pg_vic, {\"grade\": \"B\", \"pct\": \"7.50\", \"from\": \"2026-03-10\"})).toBe(true);\n\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp33_export-people.spec.ts:63:62 | Error: \u001b[31mTimed out 5000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('rollup-overdue-total')\nExpected string: \u001b[32m\"1.0\u001b[7m2\u001b[27m\"\u001b[39m\nReceived string: \u001b[31m\"1.0\u001b[7m3\u001b[27m\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('rollup-overdue-total')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"rollup-overdue-total\">1.03</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"1.03\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"rollup-overdue-total\">1.03</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"1.03\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"rollup-overdue-total\">1.03</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"1.03\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"rollup-overdue-total\">1.03</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"1.03\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"rollup-overdue-total\">1.03</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"1.03\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"rollup-overdue-total\">1.03</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"1.03\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"rollup-overdue-total\">1.03</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"1.03\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"rollup-overdue-total\">1.03</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"1.03\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"rollup-overdue-total\">1.03</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"1.03\"\u001b[22m\n"
+      },
+      {
+        "test_id": "cp33_export-people.spec.ts::export people scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 23851,
+        "failure": ""
+      },
+      {
+        "test_id": "cp33_export-people.spec.ts::export people scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 22594,
+        "failure": ""
+      },
+      {
+        "test_id": "cp34_bulk-open.spec.ts::bulk open",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 7607,
+        "failure": ""
+      },
+      {
+        "test_id": "cp34_bulk-open.spec.ts::bulk open scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 25725,
+        "failure": ""
+      },
+      {
+        "test_id": "cp34_bulk-open.spec.ts::bulk open scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 23385,
+        "failure": ""
+      },
+      {
+        "test_id": "cp34_bulk-open.spec.ts::bulk open scenario 3",
+        "category": "functionality",
+        "passed": false,
+        "duration_ms": 47183,
+        "failure": "Error: \u001b[31mTimed out 30000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('sheet-current-id')\nExpected string: \u001b[32m\"\"\u001b[39m\nReceived string: \u001b[31m\"-reload\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 30000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('sheet-current-id')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\n\n   at ../support/ui.ts:215\n\n  213 |   await page.getByTestId('sheet-id-input').fill(sheet);\n  214 |   await page.getByTestId('sheet-load').click();\n> 215 |   await expect(page.getByTestId('sheet-current-id')).toHaveText(sheet, { timeout: LOAD_WAIT });\n      |                                                      ^\n  216 | }\n  217 |\n  218 | /** Re-load the active sheet so the screen shows what the store holds now. Loading the same id\n\n    at loadSheet (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:215:54)\n    at Object.refresh (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:236:3)\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp34_bulk-open.spec.ts:526:5 | Error: \u001b[31mTimed out 30000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('sheet-current-id')\nExpected string: \u001b[32m\"\"\u001b[39m\nReceived string: \u001b[31m\"-reload\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 30000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('sheet-current-id')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved "
+      },
+      {
+        "test_id": "cp35_numbering-per-period.spec.ts::numbering per period",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 12329,
+        "failure": ""
+      },
+      {
+        "test_id": "cp35_numbering-per-period.spec.ts::numbering per period scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16382,
+        "failure": ""
+      },
+      {
+        "test_id": "cp35_numbering-per-period.spec.ts::numbering per period scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 18171,
+        "failure": ""
+      },
+      {
+        "test_id": "cp35_numbering-per-period.spec.ts::numbering per period scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13720,
+        "failure": ""
+      },
+      {
+        "test_id": "cp36_approvals.spec.ts::approvals",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 14796,
+        "failure": ""
+      },
+      {
+        "test_id": "cp36_approvals.spec.ts::approvals scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 24461,
+        "failure": ""
+      },
+      {
+        "test_id": "cp36_approvals.spec.ts::approvals scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 15227,
+        "failure": ""
+      },
+      {
+        "test_id": "cp36_approvals.spec.ts::approvals scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 11301,
+        "failure": ""
+      },
+      {
+        "test_id": "cp37_reassign-claim.spec.ts::reassign claim",
+        "category": "functionality",
+        "passed": false,
+        "duration_ms": 39984,
+        "failure": "Error: \u001b[31mTimed out 30000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('sheet-current-id')\nExpected string: \u001b[32m\"\"\u001b[39m\nReceived string: \u001b[31m\"-reload\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 30000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('sheet-current-id')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\n\n   at ../support/ui.ts:215\n\n  213 |   await page.getByTestId('sheet-id-input').fill(sheet);\n  214 |   await page.getByTestId('sheet-load').click();\n> 215 |   await expect(page.getByTestId('sheet-current-id')).toHaveText(sheet, { timeout: LOAD_WAIT });\n      |                                                      ^\n  216 | }\n  217 |\n  218 | /** Re-load the active sheet so the screen shows what the store holds now. Loading the same id\n\n    at loadSheet (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:215:54)\n    at Object.refresh (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:236:3)\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp37_reassign-claim.spec.ts:29:5 | Error: \u001b[31mTimed out 30000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('sheet-current-id')\nExpected string: \u001b[32m\"\"\u001b[39m\nReceived string: \u001b[31m\"-reload\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 30000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('sheet-current-id')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resol"
+      },
+      {
+        "test_id": "cp37_reassign-claim.spec.ts::reassign claim scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 14033,
+        "failure": ""
+      },
+      {
+        "test_id": "cp37_reassign-claim.spec.ts::reassign claim scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 20625,
+        "failure": ""
+      },
+      {
+        "test_id": "cp37_reassign-claim.spec.ts::reassign claim scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 12450,
+        "failure": ""
+      },
+      {
+        "test_id": "cp38_terms-per-grade.spec.ts::terms per grade",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 3806,
+        "failure": ""
+      },
+      {
+        "test_id": "cp38_terms-per-grade.spec.ts::terms per grade scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 14016,
+        "failure": ""
+      },
+      {
+        "test_id": "cp38_terms-per-grade.spec.ts::terms per grade scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 14499,
+        "failure": ""
+      },
+      {
+        "test_id": "cp38_terms-per-grade.spec.ts::terms per grade scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16564,
+        "failure": ""
+      },
+      {
+        "test_id": "cp39_claim-log.spec.ts::claim log",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 3779,
+        "failure": ""
+      },
+      {
+        "test_id": "cp39_claim-log.spec.ts::claim log scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 11833,
+        "failure": ""
+      },
+      {
+        "test_id": "cp39_claim-log.spec.ts::claim log scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 12174,
+        "failure": ""
+      },
+      {
+        "test_id": "cp39_claim-log.spec.ts::claim log scenario 3",
+        "category": "functionality",
+        "passed": false,
+        "duration_ms": 35849,
+        "failure": "Error: \u001b[31mTimed out 30000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('sheet-current-id')\nExpected string: \u001b[32m\"\"\u001b[39m\nReceived string: \u001b[31m\"-reload\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 30000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('sheet-current-id')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\n\n   at ../support/ui.ts:215\n\n  213 |   await page.getByTestId('sheet-id-input').fill(sheet);\n  214 |   await page.getByTestId('sheet-load').click();\n> 215 |   await expect(page.getByTestId('sheet-current-id')).toHaveText(sheet, { timeout: LOAD_WAIT });\n      |                                                      ^\n  216 | }\n  217 |\n  218 | /** Re-load the active sheet so the screen shows what the store holds now. Loading the same id\n\n    at loadSheet (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:215:54)\n    at Object.refresh (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:236:3)\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp39_claim-log.spec.ts:536:5 | Error: \u001b[31mTimed out 30000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('sheet-current-id')\nExpected string: \u001b[32m\"\"\u001b[39m\nReceived string: \u001b[31m\"-reload\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 30000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('sheet-current-id')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved "
+      },
+      {
+        "test_id": "cp40_hold-interval.spec.ts::hold interval",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 8033,
+        "failure": ""
+      },
+      {
+        "test_id": "cp40_hold-interval.spec.ts::hold interval scenario 1",
+        "category": "functionality",
+        "passed": false,
+        "duration_ms": 39677,
+        "failure": "Error: \u001b[31mTimed out 30000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('sheet-current-id')\nExpected string: \u001b[32m\"\"\u001b[39m\nReceived string: \u001b[31m\"-reload\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 30000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('sheet-current-id')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\n\n   at ../support/ui.ts:215\n\n  213 |   await page.getByTestId('sheet-id-input').fill(sheet);\n  214 |   await page.getByTestId('sheet-load').click();\n> 215 |   await expect(page.getByTestId('sheet-current-id')).toHaveText(sheet, { timeout: LOAD_WAIT });\n      |                                                      ^\n  216 | }\n  217 |\n  218 | /** Re-load the active sheet so the screen shows what the store holds now. Loading the same id\n\n    at loadSheet (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:215:54)\n    at Object.refresh (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:236:3)\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp40_hold-interval.spec.ts:182:5 | Error: \u001b[31mTimed out 30000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('sheet-current-id')\nExpected string: \u001b[32m\"\"\u001b[39m\nReceived string: \u001b[31m\"-reload\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 30000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('sheet-current-id')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"sheet-current-id\">-reload</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"-reload\"\u001b[22m\n\u001b[2m  -   locator resol"
+      },
+      {
+        "test_id": "cp40_hold-interval.spec.ts::hold interval scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 26314,
+        "failure": ""
+      },
+      {
+        "test_id": "cp40_hold-interval.spec.ts::hold interval scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13919,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

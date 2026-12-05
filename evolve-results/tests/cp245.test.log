@@ -1,0 +1,59 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp245-bogedqud
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 1)
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › cp245_rate-withdraw.spec.ts:6:7 › rate withdraw › rate withdraw (20.1s)
+  ✓  2 [chromium] › cp245_rate-withdraw.spec.ts:98:7 › rate withdraw › rate withdraw scenario 1 (49.7s)
+  ✓  3 [chromium] › cp245_rate-withdraw.spec.ts:541:7 › rate withdraw › rate withdraw scenario 2 (36.0s)
+  ✘  4 [chromium] › cp245_rate-withdraw.spec.ts:1174:7 › rate withdraw › rate withdraw scenario 3 (44.9s)
+
+
+  1) [chromium] › cp245_rate-withdraw.spec.ts:1174:7 › rate withdraw › rate withdraw scenario 3 ────
+
+    Error: [31mTimed out 5000ms waiting for [39m[2mexpect([22m[31mlocator[39m[2m).[22mtoHaveText[2m([22m[32mexpected[39m[2m)[22m
+
+    Locator: getByTestId('person-row-11').getByTestId('person-timeline-line')
+    [32m- Expected  - 1[39m
+    [31m+ Received  + 0[39m
+
+    [2m  Array [[22m
+    [2m    "2026-03-20 claim 1.00 OPEN",[22m
+    [32m-   "2026-04-05 grade B",[39m
+    [2m    "2026-04-05 claim 7.77 DRAFT",[22m
+    [2m  ][22m
+    Call log:
+      [2m- expect.toHaveText with timeout 5000ms[22m
+    [2m  - waiting for getByTestId('person-row-11').getByTestId('person-timeline-line')[22m
+    [2m  -   locator resolved to 2 elements[22m
+    [2m  -   locator resolved to 2 elements[22m
+    [2m  -   locator resolved to 2 elements[22m
+    [2m  -   locator resolved to 2 elements[22m
+    [2m  -   locator resolved to 2 elements[22m
+    [2m  -   locator resolved to 2 elements[22m
+    [2m  -   locator resolved to 2 elements[22m
+    [2m  -   locator resolved to 2 elements[22m
+    [2m  -   locator resolved to 2 elements[22m
+
+
+      1632 |     await expect(pg_vic.getByTestId("person-row-" + p_ben).getByTestId("person-score")).toHaveText("-5");
+      1633 |     await expect(pg_vic.getByTestId("person-row-" + p_ben).getByTestId("person-band")).toHaveText("");
+    > 1634 |     await expect(pg_vic.getByTestId("person-row-" + p_ben).getByTestId("person-timeline-line")).toHaveText(["2026-03-20 claim 1.00 OPEN", "2026-04-05 grade B", "2026-04-05 claim 7.77 DRAFT"]);
+           |                                                                                                 ^
+      1635 |     await expect(pg_vic.getByTestId("person-row-" + p_ben).getByTestId("person-period-P1-due-total")).toHaveText("0.00");
+      1636 |     await expect(pg_vic.getByTestId("person-row-" + p_ben).getByTestId("person-period-P1-carried")).toHaveText("0.00");
+      1637 |     await expect(pg_vic.getByTestId("claim-row-" + c_ben_1).getByTestId("claim-amount")).toHaveText("7.77");
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp245_rate-withdraw.spec.ts:1634:97
+
+  Slow test file: [chromium] › cp245_rate-withdraw.spec.ts (2.5m)
+  Consider splitting slow test files to speed up parallel execution
+  1 failed
+    [chromium] › cp245_rate-withdraw.spec.ts:1174:7 › rate withdraw › rate withdraw scenario 3 ─────
+  3 passed (2.6m)

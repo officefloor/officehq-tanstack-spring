@@ -1,0 +1,32 @@
+{
+  "checkpoint": 249,
+  "checkpoint_id": "cp249_policy-viewer",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 7,
+  "branch": "evolve/202611221-ts/just-solve/chain7",
+  "commit_sha": "fb6e2e98c3a695d793a465e5446435369a008c8b",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-06T00:21:30",
+  "seconds": 441,
+  "build_log_file": "cp249.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 0,
+    "results": {},
+    "detail": [],
+    "error": "serve failed: app did not become ready at http://localhost:3007/actuator/health on both attempts \u2014 the app under test is broken",
+    "gate_invalid": false,
+    "app_broken": true,
+    "gate_attempts": 2,
+    "seed_contract": null
+  }
+}
