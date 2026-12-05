@@ -180,7 +180,8 @@ public class SettingsService {
      * when {@code setPot} (null: none; not dated), then the parent sheet when {@code setParent} (null: none;
      * not dated — a parent refused is refused before anything is saved), then the fiscal year start
      * month when {@code setFiscalStartMonth} (1 to 12; not dated — refused before anything is saved), then the
-     * alert threshold when {@code setAlertThreshold} (null: off; not dated). Each
+     * alert threshold when {@code setAlertThreshold} (null: off; not dated), then the rounding mode when
+     * {@code setRounding} (half-up or half-even; blank: none; anything else refused before anything is saved). Each
      * dated setting (all but the policy date and the period numbering date) is recorded from its
      * from-date in {@code from}, by key, or from the sheet's today when none is given.
      */
@@ -193,8 +194,9 @@ public class SettingsService {
             boolean setEntryDate, LocalDate entryDate, Map<String, Integer> gradeGrace,
             Map<String, BigDecimal> gradeProofThreshold, boolean setPot, BigDecimal pot, boolean setParent,
             String parent, boolean setFiscalStartMonth, Integer fiscalStartMonth, boolean setAlertThreshold,
-            BigDecimal alertThreshold) {
+            BigDecimal alertThreshold, boolean setRounding, String rounding) {
         Sheet saved = sheets.load(sheetId, user);
+        String roundingValue = setRounding ? roundingValue(rounding) : null;
         if (setParent) {
             checkParent(sheetId, parent);
         }
@@ -280,7 +282,26 @@ public class SettingsService {
         if (setAlertThreshold) {
             saved = setAlertThreshold(sheetId, user, alertThreshold);
         }
+        if (setRounding) {
+            // every live figure of a claim dated on or after the from-date rounds by the mode
+            saved = record(sheetId, user, Sheet.ROUNDING, froms.get(Sheet.ROUNDING), roundingValue, true);
+        }
         return saved;
+    }
+
+    /**
+     * A rounding mode as it is recorded: half-up or half-even; null (none) for blank. Anything else is
+     * refused (400) before anything is saved.
+     */
+    private static String roundingValue(String rounding) {
+        if (rounding == null || rounding.isBlank()) {
+            return null;
+        }
+        String v = rounding.trim();
+        if (!v.equals(Sheet.HALF_UP) && !v.equals(Sheet.HALF_EVEN)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rounding mode is half-up or half-even.");
+        }
+        return v;
     }
 
     /** Refuse (400) a fiscal year start month that is not a month, 1 to 12. */
@@ -356,7 +377,8 @@ public class SettingsService {
     public static final List<String> DATED_KEYS = List.of(Sheet.CLERK_LIMIT, Sheet.FLOOR, Sheet.TERMS,
             Sheet.gradeTermsKey("A"), Sheet.gradeTermsKey("B"), Sheet.gradeTermsKey("C"), Sheet.LATE_PCT, Sheet.CAP,
             Sheet.PROOF_THRESHOLD, Sheet.NOTE_THRESHOLD, Sheet.graceKey("A"), Sheet.graceKey("B"), Sheet.graceKey("C"),
-            Sheet.gradeProofThresholdKey("A"), Sheet.gradeProofThresholdKey("B"), Sheet.gradeProofThresholdKey("C"));
+            Sheet.gradeProofThresholdKey("A"), Sheet.gradeProofThresholdKey("B"), Sheet.gradeProofThresholdKey("C"),
+            Sheet.ROUNDING);
 
     /** An amount as it is recorded: two decimals; null (none) stays null. */
     private static String amount(BigDecimal value) {

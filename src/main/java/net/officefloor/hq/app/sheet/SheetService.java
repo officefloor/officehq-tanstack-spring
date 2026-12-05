@@ -111,22 +111,26 @@ public class SheetService {
      * Change the sheet's today; {@code then} runs once the new today is set, before how the sheet's
      * figures moved is audited. When the today actually changes, one SNAPSHOT line per person (in
      * list order) first records their due-total as it stood on the day being left, and the same
-     * is stored as the person's snapshot line (written while the day being left is still today).
+     * is stored as the person's snapshot line. The lines are stored once the new today is in place,
+     * so the as-of view of the day being left (as it stood at its end) has not got them yet.
      */
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today, Runnable then) {
         Sheet sheet = load(id, user);
         RollupService.Snapshot before = rollup.snapshot(id);
+        java.util.List<PersonSnapshot> lines = new java.util.ArrayList<>();
         if (!today.equals(sheet.getToday())) {
             LocalDate leaving = sheet.getToday();
             before.people().forEach((personId, f) -> {
                 audit.change("SNAPSHOT", id, user, "name=" + f.name(), "due-total=" + f.dueTotal());
-                snapshots.save(new PersonSnapshot(id, personId, leaving, f.dueTotal()));
+                lines.add(new PersonSnapshot(id, personId, leaving, f.dueTotal()));
             });
-            snapshots.flush();
         }
         sheet.setToday(today);
         Sheet saved = sheets.saveAndFlush(sheet);
+        if (!lines.isEmpty()) {
+            snapshots.saveAllAndFlush(lines);
+        }
         then.run();
         rollup.audit(id, user, before);
         return saved;

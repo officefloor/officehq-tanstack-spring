@@ -60,13 +60,14 @@ public class SettingsController {
      *  by grade (A, B, C), the grace days in force for that grade, null for none. gradeProofThreshold is,
      *  by grade (A, B, C), the grade's own proof threshold in force (two decimals), null for none. pot carries
      *  two decimals, null for none; not dated. parent is the id of the parent sheet, null for none; not dated. fiscalStartMonth is the month (1 to 12) the
-     *  sheet's fiscal year starts in, 1 unless set; not dated. alertThreshold carries two decimals, null for off; not dated. */
+     *  sheet's fiscal year starts in, 1 unless set; not dated. alertThreshold carries two decimals, null for off; not dated.
+     *  rounding is the rounding mode in force (half-up or half-even), null for none. */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedView>> dated, String proofThreshold, Map<String, String> permissions,
             Integer graceDays, String noteThreshold, String entryDate, Map<String, Integer> gradeGrace,
             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
-            String alertThreshold) {
+            String alertThreshold, String rounding) {
     }
 
     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
@@ -101,6 +102,8 @@ public class SettingsController {
      * parent (a sheet id), or null for none — changed only when changeParent is true; not dated.
      * fiscalStartMonth (1 to 12; anything else refused) — changed only when changeFiscalStartMonth is true; not dated.
      * alertThreshold (0.00 or more, up to two decimals), or null for off — changed only when changeAlertThreshold is true; not dated.
+     * rounding (half-up or half-even; anything else refused), or null/blank for none — changed only when
+     * changeRounding is true; dated (key rounding).
      */
     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
             boolean keepClerkLimit,
@@ -125,7 +128,8 @@ public class SettingsController {
             @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]*") String parent, boolean changeParent,
             @Min(1) @Max(12) Integer fiscalStartMonth, boolean changeFiscalStartMonth,
             @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal alertThreshold,
-            boolean changeAlertThreshold) {
+            boolean changeAlertThreshold,
+            @Size(max = 40) String rounding, boolean changeRounding) {
     }
 
     private final SettingsService service;
@@ -206,7 +210,8 @@ public class SettingsController {
                 request.graceDays(), request.changeNoteThreshold(), request.noteThreshold(), request.changeEntryDate(),
                 request.entryDate(), gradeGrace, gradeProofThreshold, request.changePot(), request.pot(),
                 request.changeParent(), request.parent(), request.changeFiscalStartMonth(),
-                request.fiscalStartMonth(), request.changeAlertThreshold(), request.alertThreshold());
+                request.fiscalStartMonth(), request.changeAlertThreshold(), request.alertThreshold(),
+                request.changeRounding(), request.rounding());
         if (!permissions.isEmpty()) {
             saved = service.savePermissions(sheetId, u, permissions);
         }
@@ -244,7 +249,7 @@ public class SettingsController {
                 noteThreshold == null ? null : noteThreshold.toPlainString(),
                 entryDate == null ? null : entryDate.toString(), gradeGrace, gradeProofThreshold,
                 pot == null ? null : pot.toPlainString(), s.getParent(), s.getFiscalStartMonth(),
-                alertThreshold == null ? null : alertThreshold.toPlainString());
+                alertThreshold == null ? null : alertThreshold.toPlainString(), s.getRounding());
     }
 
     private static Map<String, String> permissions(Sheet s) {

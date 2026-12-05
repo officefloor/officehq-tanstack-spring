@@ -364,11 +364,39 @@ public class Sheet {
 
     /**
      * How a claim's live figures round, by the date they round by (a claim's own date; a
-     * correction's, the date of the claim it corrects): half up before the policy date, half to even
-     * on or after it. A blank policy date is the sheet's today.
+     * correction's, the date of the claim it corrects): by the rounding mode in force on that date
+     * when one is; else half up before the policy date, half to even on or after it. A blank policy
+     * date is the sheet's today.
      */
     public RoundingMode roundingFor(LocalDate roundDate) {
-        return rounding(roundDate, policyDate == null ? today : policyDate);
+        RoundingMode mode = roundingModeOn(roundDate);
+        return mode != null ? mode : rounding(roundDate, policyDate == null ? today : policyDate);
+    }
+
+    /** The rounding mode key: dated; blank (none) leaves rounding to the policy date. */
+    public static final String ROUNDING = "rounding";
+
+    /** The rounding mode values a sheet takes. */
+    public static final String HALF_UP = "half-up", HALF_EVEN = "half-even";
+
+    /** The rounding mode in force on the sheet's today (half-up or half-even); null for none. */
+    public String getRounding() {
+        return inForce(ROUNDING, today).map(DatedSetting::getValue).filter(v -> !v.isBlank()).orElse(null);
+    }
+
+    /** The rounding mode in force on a date; null when none is (rounding goes by the policy date). */
+    public RoundingMode roundingModeOn(LocalDate date) {
+        if (date == null) {
+            return null;
+        }
+        String mode = inForce(ROUNDING, date).map(DatedSetting::getValue).orElse(null);
+        if (HALF_UP.equals(mode)) {
+            return RoundingMode.HALF_UP;
+        }
+        if (HALF_EVEN.equals(mode)) {
+            return RoundingMode.HALF_EVEN;
+        }
+        return null;
     }
 
     /** Half up for a date before the policy date, half to even on or after it (or with no date). */

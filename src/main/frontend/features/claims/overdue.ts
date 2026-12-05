@@ -43,6 +43,8 @@ export function lateFrom(claim: Claim, late: Late): string {
  *  date of the claim it corrects). It also carries the sheet's cap (two decimals; null or absent for
  *  none), which holds each person's due-total. */
 export type Late = { today: string; terms: number; latePct: string; policyDate: string; dates: Map<string, string>; cap?: string | null; floors?: DatedValue[]; latePcts?: DatedValue[];
+  /** The rounding mode by date (half-up, half-even; null: none, rounding goes by the policy date). */
+  roundings?: DatedValue[];
   /** Each grade's grace days by date, and the sheet's people by id (whose grade on a claim's date picks them). */
   graces?: Record<string, DatedValue[]>; persons?: Map<number, Pick<Person, 'grade' | 'grades'>> };
 
@@ -86,9 +88,14 @@ export function roundDate(claim: Claim, late: Late): string {
   return late.dates.get(numberKey(claim.personId, claim.corrects)) ?? claim.date;
 }
 
-/** Whether a claim's live figures round half up (dated before the policy date) rather than half to even. */
+/** Whether a claim's live figures round half up rather than half to even: by the rounding mode in
+ *  force on the date they round by when one is, else half up when dated before the policy date. */
 export function halfUp(claim: Claim, late: Late): boolean {
-  return roundDate(claim, late) < late.policyDate;
+  const d = roundDate(claim, late);
+  const mode = late.roundings ? inForceOn(late.roundings, d)?.value : null;
+  if (mode === 'half-up') return true;
+  if (mode === 'half-even') return false;
+  return d < late.policyDate;
 }
 
 /** A non-negative n / 10000 rounded to a whole number, half up or half to even. */

@@ -5,7 +5,7 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { ALERT_THRESHOLD, CAP, DATED_KEYS, FISCAL_START_MONTH, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PARENT, POT, PROOF_THRESHOLD, ROLES, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import { ALERT_THRESHOLD, CAP, DATED_KEYS, FISCAL_START_MONTH, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PARENT, POT, PROOF_THRESHOLD, ROLES, ROUNDING, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
 import { poolsKey } from '../pools/poolsQuery';
 import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuery';
 
@@ -124,6 +124,10 @@ function SettingsPanel() {
         {settings.data && (settings.data.alertThreshold ?? null) === null && ' (off)'}
       </p>
       <p>
+        Rounding mode: <span data-testid="setting-rounding-current">{settings.data?.rounding ?? ''}</span>
+        {settings.data && (settings.data.rounding ?? null) === null && ' (none: by the policy date)'}
+      </p>
+      <p>
         Parent sheet: <span data-testid="setting-parent-current">{settings.data?.parent ?? ''}</span>
         {settings.data && (settings.data.parent ?? null) === null && ' (none)'}
       </p>
@@ -157,9 +161,9 @@ function SettingsPanel() {
 
 // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
 // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; noteThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean };
+type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; noteThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean };
 
-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, noteThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false };
+const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, noteThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false };
 
 function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
@@ -183,6 +187,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [parent, setParent] = useState('');
   const [fiscalStartMonth, setFiscalStartMonth] = useState('');
   const [alertThreshold, setAlertThreshold] = useState('');
+  const [rounding, setRounding] = useState('');
   const [touched, setTouched] = useState<Touched>(UNTOUCHED);
   // A permission entry touched since the last save is saved, blank meaning the standing rule.
   const [perms, setPerms] = useState<Partial<Record<PermAction, string>>>({});
@@ -212,6 +217,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setParent('');
       setFiscalStartMonth('');
       setAlertThreshold('');
+      setRounding('');
       setFrom({});
       setPerms({});
       setTouched(UNTOUCHED);
@@ -379,6 +385,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       }
       change.alertThreshold = at;
     }
+    const rm = rounding.trim();
+    if (touched.rounding) {
+      if (rm !== '' && !ROUNDING.test(rm)) {
+        setError('A rounding mode is half-up or half-even, or blank for none.');
+        return;
+      }
+      change.rounding = rm;
+    }
     for (const a of PERM_ACTIONS) {
       const v = perms[a];
       if (v === undefined) continue;
@@ -400,6 +414,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
     if (change.proofThreshold !== undefined) saved.add('proof-threshold');
     for (const g of GRADES) if (change.gradeProofThreshold?.[g] !== undefined) saved.add(`proof-threshold-${g}`);
     if (change.noteThreshold !== undefined) saved.add('note-threshold');
+    if (change.rounding !== undefined) saved.add('rounding');
     for (const key of DATED_KEYS) {
       const fd = (from[key] ?? '').trim();
       if (fd === '' || !saved.has(key)) continue;
@@ -683,6 +698,21 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
             setError('');
           }}
         />
+      </label>{' '}
+      <label>
+        Rounding mode{' '}
+        <input
+          data-testid="setting-rounding"
+          placeholder="none"
+          value={rounding}
+          onFocus={() => touch('rounding')}
+          onChange={(e) => {
+            setRounding(e.target.value);
+            touch('rounding');
+            setError('');
+          }}
+        />{' '}
+        {fromInput('rounding')}
       </label>{' '}
       <label>
         Fiscal year start month{' '}
