@@ -1,0 +1,167 @@
+diff --git a/src/main/frontend/features/claims/bulkVoid.slot.tsx b/src/main/frontend/features/claims/bulkVoid.slot.tsx
+new file mode 100644
+index 000000000..3db94d113
+--- /dev/null
++++ b/src/main/frontend/features/claims/bulkVoid.slot.tsx
+@@ -0,0 +1,94 @@
++import { useEffect, useState } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { useSingleMutation } from '../../query/useSingleMutation';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { useCurrentUser, useSheetId } from '../session/session';
++import { useSheet, sheetKey } from '../sheet/sheetQuery';
++import { useVoidReasons } from '../voidReasons/voidReasonsQuery';
++import { bulkVoid } from './claimsQuery';
++import { clearSelectedClaims, useSelectedClaims } from './claimSelection';
++
++// "Void selected": voids every ticked claim, in list order, by the rules of voiding one claim from its
++// row (with the reason chosen from the sheet's list, when it has one), and shows how many were voided
++// and how many were refused. The counts are cleared while a new press runs.
++function BulkVoid() {
++  const [user] = useCurrentUser();
++  const [sheetId] = useSheetId();
++  const sheet = useSheet(sheetId, user);
++  const voidReasons = useVoidReasons(sheetId, user);
++  const queryClient = useQueryClient();
++  const selected = useSelectedClaims();
++  const [reason, setReason] = useState('');
++  const [result, setResult] = useState<{ voided: number; refused: number } | null>(null);
++  const [error, setError] = useState('');
++  useEffect(() => {
++    setReason('');
++    setResult(null);
++    setError('');
++  }, [sheetId]);
++
++  const run = useSingleMutation({
++    mutationFn: ({ ids, why }: { ids: number[]; why: string }) => bulkVoid(sheetId, ids, why, user),
++    onSuccess: async (r) => {
++      // Voiding changes claims, people's dues and every total: re-read the sheet's data.
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
++      clearSelectedClaims();
++      setReason('');
++      setResult(r);
++    },
++    onError: () => setError('The selected claims could not be voided.'),
++  });
++
++  if (!user || !sheet.data) return null;
++  const reasons = voidReasons.data ?? [];
++
++  return (
++    <section data-testid="bulk-void-panel">
++      {reasons.length > 0 && (
++        <>
++          <select
++            data-testid="bulk-void-reason"
++            aria-label="Void selected with reason"
++            value={reason}
++            onChange={(e) => {
++              setReason(e.target.value);
++              setError('');
++            }}
++          >
++            <option value="">Void reason…</option>
++            {reasons.map((v) => (
++              <option key={v.id} value={v.reason}>
++                {v.reason}
++              </option>
++            ))}
++          </select>{' '}
++        </>
++      )}
++      <button
++        type="button"
++        data-testid="bulk-void"
++        disabled={run.isPending}
++        onClick={() => {
++          setResult(null);
++          setError('');
++          run.mutate({ ids: [...selected], why: reason });
++        }}
++      >
++        Void selected ({selected.size})
++      </button>{' '}
++      {result && (
++        <>
++          Voided <span data-testid="bulk-voided">{result.voided}</span>, refused{' '}
++          <span data-testid="bulk-void-refused">{result.refused}</span>
++        </>
++      )}
++      {error && (
++        <span data-testid="bulk-void-error" role="alert">
++          {error}
++        </span>
++      )}
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 17.7, Component: BulkVoid });
+diff --git a/src/main/frontend/features/claims/claimsQuery.ts b/src/main/frontend/features/claims/claimsQuery.ts
+index ee273006c..18bd806dc 100644
+--- a/src/main/frontend/features/claims/claimsQuery.ts
++++ b/src/main/frontend/features/claims/claimsQuery.ts
+@@ -326,6 +326,12 @@ export function bulkRedate(sheetId: string, ids: number[], date: string, user: s
+   return postJson<{ redated: number; refused: number }>(`${base(sheetId)}/claims/bulk-redate`, { ids, date }, user);
+ }
+ 
++/** Void the given claims together, in list order, each as a single void from its row would, with the
++ *  reason chosen from the sheet's list; those that cannot be voided are left as they are. */
++export function bulkVoid(sheetId: string, ids: number[], reason: string, user: string) {
++  return postJson<{ voided: number; refused: number }>(`${base(sheetId)}/claims/bulk-void`, { ids, reason: reason || null }, user);
++}
++
+ /** Paste lines of name,amount,date,note: a DRAFT claim per line, all or none; how many were added. */
+ export function pasteClaims(sheetId: string, text: string, user: string) {
+   return postJson<{ added: number }>(`${base(sheetId)}/claims/paste`, { text }, user);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 90f9620c7..1a332c4a7 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -291,6 +291,25 @@ public class ClaimController {
+         return new BulkRedateView(r.done(), r.refused());
+     }
+ 
++    /** A bulk void: the claims to void and the reason chosen from the sheet's list (none: null or blank). */
++    public record BulkVoidRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @Size(max = 1000) String reason) {
++    }
++
++    /** How a bulk void went: how many claims were voided and how many were refused. */
++    public record BulkVoidView(int voided, int refused) {
++    }
++
++    /** Void the selected claims together, in list order; a claim that cannot be voided is left as it is. */
++    @ViewerCounts
++    @PostMapping("/claims/bulk-void")
++    public BulkVoidView bulkVoid(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @RequestHeader(name = "X-User", defaultValue = "") String user,
++            @RequestBody @Valid BulkVoidRequest request) {
++        ClaimService.BulkResult r = service.bulkVoid(sheetId, userOf(user), request.ids(), request.reason());
++        return new BulkVoidView(r.done(), r.refused());
++    }
++
+     /** How a bulk settle went (all or nothing): how many claims settled (or went PENDING) and how many were refused. */
+     public record BulkSettleView(int settled, int refused) {
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 0096057e8..66164f60a 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -1339,6 +1339,15 @@ public class ClaimService {
+         return bulk(sheetId, user, ids, id -> redate(sheetId, user, id, date));
+     }
+ 
++    /**
++     * Void the selected claims together, in list order, each in its own change by exactly the rules of
++     * voiding one claim from its row (with its CLAIM_VOIDED and rollup lines), with the reason chosen
++     * from the sheet's list; one that cannot be voided is refused and left as it is, writing nothing.
++     */
++    public BulkResult bulkVoid(String sheetId, String user, List<Long> ids, String reason) {
++        return bulk(sheetId, user, ids, id -> moveTo(sheetId, user, id, ClaimStatus.VOID, reason));
++    }
++
+     /** Move the selected claims, in list order, each in its own change; a refused one is left as it is. */
+     private BulkResult bulkMove(String sheetId, String user, List<Long> ids, ClaimStatus next) {
+         return bulk(sheetId, user, ids, id -> moveTo(sheetId, user, id, next));
