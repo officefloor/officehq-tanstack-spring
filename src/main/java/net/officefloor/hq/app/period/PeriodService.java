@@ -186,8 +186,11 @@ public class PeriodService {
             fixed.put(e.getKey(), t);
             sum = sum.add(t);
         }
+        Map<Long, BigDecimal> carried = new LinkedHashMap<>();
+        rollup.carried(sheetId, period, periods.findBySheetIdOrderByFromAscIdAsc(sheetId))
+                .forEach((person, c) -> carried.put(person, new BigDecimal(c)));
         String total = sum.toPlainString();
-        if (!period.close(sum, fixed, softly)) {
+        if (!period.close(sum, fixed, carried, softly)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is already closed.");
         }
         Period saved = periods.saveAndFlush(period);

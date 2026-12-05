@@ -15,6 +15,9 @@ export type Period = {
   /** Each person's due-total for the period, fixed when it was closed (by person id); empty while
    *  open. A person added since has none (0.00). */
   closedPersonTotals: Record<string, string>;
+  /** Each person's carried figure for the period, fixed when it was closed (by person id); empty
+   *  while open. A person added since has none (0.00). */
+  closedPersonCarried: Record<string, string>;
   /** A soft-closed period is closed (its figures fixed), yet claims whose due-by is in it may still change. */
   soft: boolean;
   /** The most OPEN or PENDING claims each person may have in the period; null for no cap. */

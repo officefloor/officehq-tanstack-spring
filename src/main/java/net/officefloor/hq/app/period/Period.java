@@ -55,6 +55,13 @@ public class Period {
     @Column(name = "total", nullable = false)
     private Map<Long, BigDecimal> closedPersonTotals = new LinkedHashMap<>();
 
+    /** Each person's carried figure for the period, fixed when it was closed (by person id); empty while open. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_person_carried", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "person_id")
+    @Column(name = "carried", nullable = false)
+    private Map<Long, BigDecimal> closedPersonCarried = new LinkedHashMap<>();
+
     /** The most OPEN or PENDING claims each person may have in the period; null for no cap. */
     @Column(name = "claim_cap")
     private Integer cap;
@@ -124,11 +131,17 @@ public class Period {
         return closedPersonTotals;
     }
 
+    public Map<Long, BigDecimal> getClosedPersonCarried() {
+        return closedPersonCarried;
+    }
+
     /**
-     * Close the period (soft-close when {@code softly}), fixing its due-total and each person's afresh;
+     * Close the period (soft-close when {@code softly}), fixing its due-total and each person's
+     * due-total and carried figure afresh;
      * false when it is already closed outright, or already soft-closed and asked to soft-close again.
      */
-    public boolean close(BigDecimal total, Map<Long, BigDecimal> personTotals, boolean softly) {
+    public boolean close(BigDecimal total, Map<Long, BigDecimal> personTotals, Map<Long, BigDecimal> personCarried,
+            boolean softly) {
         if (closed && (!soft || softly)) {
             return false;
         }
@@ -137,6 +150,8 @@ public class Period {
         closedTotal = total;
         closedPersonTotals.clear();
         closedPersonTotals.putAll(personTotals);
+        closedPersonCarried.clear();
+        closedPersonCarried.putAll(personCarried);
         return true;
     }
 
@@ -149,6 +164,7 @@ public class Period {
         soft = false;
         closedTotal = null;
         closedPersonTotals.clear();
+        closedPersonCarried.clear();
         return true;
     }
 

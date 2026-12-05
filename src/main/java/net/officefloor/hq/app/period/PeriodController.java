@@ -30,13 +30,15 @@ public class PeriodController {
 
     /** A period as the screen shows it; dates are yyyy-MM-dd, both inclusive. */
     public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
-            Map<Long, String> closedPersonTotals, boolean soft, Integer cap) {
+            Map<Long, String> closedPersonTotals, boolean soft, Integer cap, Map<Long, String> closedPersonCarried) {
         static PeriodView of(Period p) {
             Map<Long, String> personTotals = new LinkedHashMap<>();
             p.getClosedPersonTotals().forEach((person, total) -> personTotals.put(person, total.toPlainString()));
+            Map<Long, String> personCarried = new LinkedHashMap<>();
+            p.getClosedPersonCarried().forEach((person, carried) -> personCarried.put(person, carried.toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom().toString(), p.getTo().toString(),
                     p.isClosed(), p.getClosedTotal() == null ? null : p.getClosedTotal().toPlainString(),
-                    personTotals, p.isSoft(), p.getCap());
+                    personTotals, p.isSoft(), p.getCap(), personCarried);
         }
     }
 

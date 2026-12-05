@@ -5,11 +5,11 @@ import type { Person } from '../people/peopleQuery';
 import { useRates } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useFloor, useLate } from '../settings/settingsQuery';
-import { closedPersonDueTotal, personPeriodCarried, personPeriodDueTotal } from './periodDueTotal';
+import { closedPersonCarried, closedPersonDueTotal, personPeriodCarried, personPeriodDueTotal } from './periodDueTotal';
 import { usePeriods } from './periodsQuery';
 
 // Two columns of the people table per period on the sheet: the person's due-total for that period,
-// and their carried figure (still-open due from earlier periods).
+// and their carried figure (still-open due from earlier periods); both fixed while it is closed.
 function PeriodHeads() {
   const [user] = useCurrentUser();
   const [sheetId] = useSheetId();
@@ -44,7 +44,9 @@ function PeriodCells({ person, sheetId, user }: { person: Person; sheetId: strin
                 : ''}
           </td>
           <td data-testid={`person-period-${p.name}-carried`}>
-            {periods.data && claims.data && rates.data && floor && late
+            {p.closed
+              ? closedPersonCarried(p, person)
+              : periods.data && claims.data && rates.data && floor && late
               ? personPeriodCarried(p, periods.data, person, claims.data, rates.data, floor, late)
               : ''}
           </td>

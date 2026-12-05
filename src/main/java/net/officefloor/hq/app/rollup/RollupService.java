@@ -190,6 +190,45 @@ public class RollupService {
     }
 
     /**
+     * Each person's carried figure for a period, by person id in the order added: the figures (as
+     * {@link #dueTotals} takes them) of their claims that belong to a period ending before this one
+     * starts (a claim's period is the one containing its due-by) and were still OPEN or PENDING at the
+     * end of this period's last day by their status log; 0.00 with nothing carried.
+     */
+    public Map<Long, String> carried(String sheetId, net.officefloor.hq.app.period.Period period,
+            List<net.officefloor.hq.app.period.Period> sheetPeriods) {
+        Sheet sheet = sheets.findById(sheetId).orElse(null);
+        List<Rate> sheetRates = rateChain.of(sheetId);
+        List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+        LocalDate today = sheet == null ? null : sheet.getToday();
+        Map<Long, ClaimStatus> asOf = statusesAsOf(sheetId, period.getTo());
+        List<net.officefloor.hq.app.period.Period> earlier = sheetPeriods.stream()
+                .filter(p -> p.getTo().isBefore(period.getFrom())).toList();
+        Map<Long, String> carried = new LinkedHashMap<>();
+        for (Person p : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
+            long due = 0;
+            for (Claim c : sheetClaims) {
+                if (!c.getPersonId().equals(p.getId()) || earlier.stream().noneMatch(e -> e.contains(c.getDueBy()))) {
+                    continue;
+                }
+                ClaimStatus status = asOf.get(c.getId());
+                if (status != ClaimStatus.OPEN && status != ClaimStatus.PENDING) {
+                    continue;
+                }
+                if (!p.countsAs(c, status, today)) {
+                    continue;
+                }
+                BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c, p.gradeOn(c.getDate()));
+                if (figure != null) {
+                    due += cents(figure);
+                }
+            }
+            carried.put(p.getId(), format(due));
+        }
+        return carried;
+    }
+
+    /**
      * Each claim's status at the end of a day, as its status log records it (by claim id): the
      * status of its last line made on or before the day; a claim added after the day has none.
      */

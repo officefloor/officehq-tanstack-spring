@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { getJson, getJsonCurrent } from '../../api/http';
-import { asString, useSearchParam } from '../../url/useSearchParam';
-import type { Claim } from '../claims/claimsQuery';
-import type { Person } from '../people/peopleQuery';
-import type { Rate } from '../rates/ratesQuery';
-import type { Settings } from '../settings/settingsQuery';
-import type { Sheet } from '../sheet/sheetQuery';
+import { getJson } from '../../api/http';
 import { AppHeader } from '../../slots/defs/appHeader';
 import { formatCents, useClaims } from '../claims/claimsQuery';
 import { sheetOverdue, useOverdueInputs } from '../claims/overdue.slot';
@@ -14,29 +8,17 @@ import { usePeople } from '../people/peopleQuery';
 import { sheetDueCents } from '../rates/due.slot';
 import { useRates } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
-import { lateOf, useFloor, useLate } from '../settings/settingsQuery';
+import { useFloor, useLate } from '../settings/settingsQuery';
 import { sheetKey, useSheet } from '../sheet/sheetQuery';
 
 /** A sheet's figures as its header shows them: its people, its due-total and overdue-total in cents. */
 type Figures = { people: number; due: number; overdue: number };
 
 /** The ids of a sheet's descendants (the sheets naming it as their parent, their children, ...). */
-function useDescendants(sheetId: string, user: string, enabled: boolean, current: boolean) {
+function useDescendants(sheetId: string, user: string, enabled: boolean) {
   return useQuery({
-    queryKey: current ? currentKey(sheetId, 'descendants') : [...sheetKey(sheetId), 'descendants'],
-    queryFn: () => (current ? getJsonCurrent : getJson)<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/descendants`, user),
-    enabled: enabled && sheetId !== '' && user !== '',
-  });
-}
-
-/** The key of a read of the sheet as the store holds it now, apart from the screen's as-of reads. */
-const currentKey = (sheetId: string, what: string) => ['current', ...sheetKey(sheetId), what] as const;
-
-/** A read of the sheet as the store holds it now, whatever as-of date the screen shows. */
-function useCurrent<T>(sheetId: string, user: string, what: string, path: string, enabled = true) {
-  return useQuery({
-    queryKey: currentKey(sheetId, what),
-    queryFn: () => getJsonCurrent<T>(`/api/sheets/${encodeURIComponent(sheetId)}${path}`, user),
+    queryKey: [...sheetKey(sheetId), 'descendants'],
+    queryFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/descendants`, user),
     enabled: enabled && sheetId !== '' && user !== '',
   });
 }
@@ -52,34 +34,9 @@ function useReport(sheetId: string, figures: Figures | undefined, report: (id: s
   useEffect(() => () => report(sheetId, undefined), [sheetId, report]);
 }
 
-/**
- * One sheet's figures as the store holds them now, while the screen shows an as-of date: the
- * consolidated figures are the sheets' current ones, not as of the date.
- */
-function CurrentSheetFigures({ sheetId, user, report }: { sheetId: string; user: string; report: (id: string, f: Figures | undefined) => void }) {
-  const sheet = useCurrent<Sheet>(sheetId, user, 'sheet', '');
-  const ok = sheet.isSuccess;
-  const people = useCurrent<Person[]>(sheetId, user, 'people', '/people', ok);
-  const claims = useCurrent<Claim[]>(sheetId, user, 'claims', '/claims', ok);
-  const rates = useCurrent<Rate[]>(sheetId, user, 'rates', '/rates', ok);
-  const settings = useCurrent<Settings>(sheetId, user, 'settings', '/settings', ok);
-  const today = sheet.data?.today ?? '';
-  const floor = settings.data?.floor;
-  const late = lateOf(settings.data, today, claims.data, people.data);
-
-  let figures: Figures | undefined;
-  if (people.data && claims.data && rates.data && today && floor && late) {
-    figures = {
-      people: people.data.length,
-      due: sheetDueCents(people.data, claims.data, rates.data, today, floor, late),
-      overdue: sheetOverdue(people.data, claims.data, rates.data, floor, late).cents,
-    };
-  }
-  useReport(sheetId, figures, report);
-  return null;
-}
-
-/** One sheet's figures, worked out by the same functions as its header counters; reported once known. */
+/** One sheet's figures, worked out by the same functions as its header counters; reported once known.
+ *  While the screen shows an as-of date, every read carries it (api/http.ts), so these are the
+ *  sheet's figures as it stood at the end of that date, with that date as its today. */
 function SheetFigures({ sheetId, user, report }: { sheetId: string; user: string; report: (id: string, f: Figures | undefined) => void }) {
   const sheet = useSheet(sheetId, user);
   const people = usePeople(sheetId, user, sheet.isSuccess);
@@ -104,15 +61,13 @@ function SheetFigures({ sheetId, user, report }: { sheetId: string; user: string
 
 // Consolidated figures over the sheet and all its descendants: the number of people, and each
 // sheet's due-total and overdue-total as that sheet shows it, added up. A sheet with no children
-// shows its own figures. They are the figures as the store holds them now, even while the screen
-// shows the sheet as of a date.
+// shows its own figures. While the screen shows an as-of date, they are every sheet of the tree as
+// it stood at the end of that date.
 function ConsolidatedFigures() {
   const [user] = useCurrentUser();
   const [sheetId] = useSheetId();
   const sheet = useSheet(sheetId, user);
-  const [asOf] = useSearchParam('asof', asString);
-  const current = !!asOf;
-  const descendants = useDescendants(sheetId, user, sheet.isSuccess, current);
+  const descendants = useDescendants(sheetId, user, sheet.isSuccess);
   const [byId, setById] = useState<Record<string, Figures | undefined>>({});
   const report = useCallback((id: string, f: Figures | undefined) => {
     setById((prev) => (prev[id] === f || (prev[id] && f && prev[id]!.people === f.people && prev[id]!.due === f.due && prev[id]!.overdue === f.overdue)
@@ -128,13 +83,9 @@ function ConsolidatedFigures() {
 
   return (
     <section data-testid="consolidated-figures">
-      {ids.map((id) =>
-        current ? (
-          <CurrentSheetFigures key={`current-${id}`} sheetId={id} user={user} report={report} />
-        ) : (
-          <SheetFigures key={id} sheetId={id} user={user} report={report} />
-        ),
-      )}
+      {ids.map((id) => (
+        <SheetFigures key={id} sheetId={id} user={user} report={report} />
+      ))}
       Consolidated — people: <strong data-testid="consolidated-people-count">{ready ? String(sum((f) => f.people)) : ''}</strong>{' '}
       due total: <strong data-testid="consolidated-due-total">{ready ? formatCents(sum((f) => f.due)) : ''}</strong>{' '}
       overdue total: <strong data-testid="consolidated-overdue-total">{ready ? formatCents(sum((f) => f.overdue)) : ''}</strong>
