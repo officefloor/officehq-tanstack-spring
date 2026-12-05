@@ -32,6 +32,27 @@ function personLiveCents(period: Period, person: Person, claims: Claim[], rates:
   return cents;
 }
 
+/** A person's carried figure for a period: the due (as each claim shows it now) of their claims
+ *  that belong to a period ending before this one starts (a claim's period is the one containing its
+ *  due-by) and were still OPEN or PENDING at the end of this period's last day by their status log,
+ *  counted as the period figures count them (skipping n/a, deferred claims and open claims dated
+ *  within one of their holds); 0.00 with nothing carried. */
+export function personPeriodCarried(period: Period, periods: Period[], person: Person, claims: Claim[], rates: Rate[], floor: string, late: Late): string {
+  const earlier = periods.filter((p) => p.to < period.from);
+  const held = holdsOf([person]);
+  let cents = 0;
+  for (const c of claims) {
+    if (c.personId !== person.id) continue;
+    if (!earlier.some((p) => c.dueBy >= p.from && c.dueBy <= p.to)) continue;
+    const status = statusAsOf(c, period.to);
+    if (status !== 'OPEN' && status !== 'PENDING') continue;
+    if (!countsLive({ ...c, status }, held, late.today)) continue;
+    const d = claimDue(c, claimRate(rates, gradeOn(person, c.date), c), floor, late);
+    if (d !== NA) cents += toCents(d);
+  }
+  return formatCents(cents);
+}
+
 /** A person's due-total for a period: live while it is open; once closed, the figure fixed for
  *  them when it was closed (0.00 for a person added since). */
 export function personPeriodDueTotal(period: Period, person: Person, claims: Claim[], rates: Rate[], floor: string, late: Late): string {
