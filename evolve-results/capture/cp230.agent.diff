@@ -1,0 +1,425 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 66b9b7d93..3ead7f5de 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -11,8 +11,9 @@ import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, t
+ import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
+ import { HttpError } from '../../api/http';
+ import { periodOf, usePeriods } from '../periods/periodsQuery';
+-import { useFloor, useLate, useReviewSla, useRoles } from '../settings/settingsQuery';
++import { useFloor, useLate, usePendingSla, useReviewSla, useRoles } from '../settings/settingsQuery';
+ import { isReviewLate } from './reviewLate';
++import { isPendingLate } from './pendingLate';
+ import { dueBy, isOverdue } from './overdue';
+ import { useSheet, useSheetToday } from '../sheet/sheetQuery';
+ import { selectClaim, useSelectedClaims } from './claimSelection';
+@@ -41,6 +42,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
+   const today = useSheetToday(sheetId, user);
+   const late = useLate(sheetId, user);
+   const reviewSla = useReviewSla(sheetId, user);
++  const pendingSla = usePendingSla(sheetId, user);
+   const [editingId, setEditingId] = useSearchParam('editClaim', asNumber);
+   const roles = useRoles(sheetId, user);
+   const sheet = useSheet(sheetId, user);
+@@ -220,6 +222,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
+             <span data-testid="claim-shares">{sharesShown(c, people.data ?? [])}</span>{' '}
+             <span data-testid="claim-review-assigned">{c.reviewAssignee ?? ''}</span>{' '}
+             <span data-testid="claim-review-late">{today && reviewSla !== undefined ? (isReviewLate(c, today, reviewSla) ? 'yes' : 'no') : ''}</span>{' '}
++            <span data-testid="claim-pending-late">{today && pendingSla !== undefined ? (isPendingLate(c, today, pendingSla) ? 'yes' : 'no') : ''}</span>{' '}
+             <ClaimStatusActions
+               sheetId={sheetId}
+               user={user}
+diff --git a/src/main/frontend/features/claims/claimsQuery.ts b/src/main/frontend/features/claims/claimsQuery.ts
+index b7fa57b86..c3e88fe89 100644
+--- a/src/main/frontend/features/claims/claimsQuery.ts
++++ b/src/main/frontend/features/claims/claimsQuery.ts
+@@ -74,6 +74,8 @@ export type Claim = {
+   lateEntry?: boolean;
+   /** The sheet's today when it last went to REVIEW (yyyy-MM-dd); null when it never has. */
+   reviewDay?: string | null;
++  /** The sheet's today when it last went to PENDING (yyyy-MM-dd); null when it never has. */
++  pendingDay?: string | null;
+   /** The claim's external reference, trimmed ('' when it has none); unique on the sheet without regard to case. */
+   ref?: string;
+   /** The claim's tags as stored: lower-cased, without repeats, sorted and comma separated ('' when it has none). */
+diff --git a/src/main/frontend/features/claims/pendingLate.ts b/src/main/frontend/features/claims/pendingLate.ts
+new file mode 100644
+index 000000000..42ba09585
+--- /dev/null
++++ b/src/main/frontend/features/claims/pendingLate.ts
+@@ -0,0 +1,15 @@
++import type { Claim } from './claimsQuery';
++import { addDays } from './overdue';
++
++/** Whether a PENDING claim is late: the sheet has a pending SLA (days; null or undefined for none),
++ *  and its pending day (the sheet's today when it last went to PENDING) plus the SLA is before the
++ *  sheet's today. */
++export function isPendingLate(claim: Claim, today: string, sla: number | null | undefined): boolean {
++  if (claim.status !== 'PENDING' || sla === null || sla === undefined || !claim.pendingDay || !today) return false;
++  return addDays(claim.pendingDay, sla) < today;
++}
++
++/** How many of the claims are pending late. */
++export function pendingLateCount(claims: Claim[], today: string, sla: number | null | undefined): number {
++  return claims.filter((c) => isPendingLate(c, today, sla)).length;
++}
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 56d072c0a..45b779661 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -128,6 +128,11 @@ function SettingsPanel() {
+         <span data-testid="setting-review-sla-current">{settings.data?.reviewSla ?? ''}</span>
+         {settings.data && (settings.data.reviewSla ?? null) === null && ' (none)'}
+       </p>
++      <p>
++        Pending SLA (days):{' '}
++        <span data-testid="setting-pending-sla-current">{settings.data?.pendingSla ?? ''}</span>
++        {settings.data && (settings.data.pendingSla ?? null) === null && ' (none)'}
++      </p>
+       <p>
+         Max open claims per person:{' '}
+         <span data-testid="setting-max-open-current">{settings.data?.maxOpen ?? ''}</span>
+@@ -211,9 +216,9 @@ function SettingsPanel() {
+ 
+ // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
+ // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
+-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; reviewSla: boolean; maxOpen: boolean; scoreMid: boolean; scoreHigh: boolean; scoreLog: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean; proofKinds: boolean; defaultGrade: boolean };
++type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; reviewSla: boolean; pendingSla: boolean; maxOpen: boolean; scoreMid: boolean; scoreHigh: boolean; scoreLog: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean; proofKinds: boolean; defaultGrade: boolean };
+ 
+-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, reviewSla: false, maxOpen: false, scoreMid: false, scoreHigh: false, scoreLog: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false, proofKinds: false, defaultGrade: false };
++const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, reviewSla: false, pendingSla: false, maxOpen: false, scoreMid: false, scoreHigh: false, scoreLog: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false, proofKinds: false, defaultGrade: false };
+ 
+ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+   const queryClient = useQueryClient();
+@@ -234,6 +239,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+   const [graceDays, setGraceDays] = useState('');
+   const [escalateAfter, setEscalateAfter] = useState('');
+   const [reviewSla, setReviewSla] = useState('');
++  const [pendingSla, setPendingSla] = useState('');
+   const [maxOpen, setMaxOpen] = useState('');
+   const [scoreMid, setScoreMid] = useState('');
+   const [scoreHigh, setScoreHigh] = useState('');
+@@ -274,6 +280,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+       setGraceDays('');
+       setEscalateAfter('');
+       setReviewSla('');
++      setPendingSla('');
+       setMaxOpen('');
+       setScoreMid('');
+       setScoreHigh('');
+@@ -433,6 +440,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+       }
+       change.reviewSla = rs;
+     }
++    const ps = pendingSla.trim();
++    if (touched.pendingSla) {
++      if (ps !== '' && !GRACE_DAYS.test(ps)) {
++        setError('A pending SLA is a whole number of days, 0 or more, or blank for none.');
++        return;
++      }
++      change.pendingSla = ps;
++    }
+     const mo = maxOpen.trim();
+     if (touched.maxOpen) {
+       if (mo !== '' && !GRACE_DAYS.test(mo)) {
+@@ -873,6 +888,21 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+           }}
+         />
+       </label>{' '}
++      <label>
++        Pending SLA (days){' '}
++        <input
++          data-testid="setting-pending-sla"
++          inputMode="numeric"
++          placeholder="none"
++          value={pendingSla}
++          onFocus={() => touch('pendingSla')}
++          onChange={(e) => {
++            setPendingSla(e.target.value);
++            touch('pendingSla');
++            setError('');
++          }}
++        />
++      </label>{' '}
+       <label>
+         Max open claims{' '}
+         <input
+diff --git a/src/main/frontend/features/settings/settingsQuery.ts b/src/main/frontend/features/settings/settingsQuery.ts
+index 45cd25c36..3c0cd76f0 100644
+--- a/src/main/frontend/features/settings/settingsQuery.ts
++++ b/src/main/frontend/features/settings/settingsQuery.ts
+@@ -26,7 +26,7 @@ export type RoleRow = { user: string; role: string };
+  *  (yyyy-MM-dd) a new claim with no date takes in place of the sheet's today, null when blank (off). Each is the value in force on
+  *  the sheet's today; `dated` is every value recorded for a dated setting, by key, each from its
+  *  from-date, ordered by from-date. `gradeGrace` is, by grade, the grace days in force (null: none). `gradeProofThreshold` is, by grade, the grade's own proof threshold in force (two decimals; null: none — the sheet's applies). `permissions` is, by action, the roles that may take it ('' for the standing rule). `pot` (two decimals) is shared out among each balanced pool's members, null when blank (none); not dated. `parent` is the id of the sheet whose rates this one falls back to, null when none; not dated. `rounding` is the rounding mode in force (half-up or half-even), null when none (rounding goes by the policy date); dated. */
+-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; noteThreshold?: string | null; reviewThreshold?: string | null; entryDate?: string | null; gradeGrace?: Partial<Record<string, number | null>>; gradeProofThreshold?: Partial<Record<string, string | null>>; pot?: string | null; parent?: string | null; fiscalStartMonth?: number; alertThreshold?: string | null; rounding?: string | null; proofKinds?: string | null; defaultGrade?: string | null; gradeClerkLimit?: Partial<Record<string, string | null>>; scoreMid?: number | null; scoreHigh?: number | null; scoreLog?: string | null; maxOpen?: number | null };
++export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; pendingSla?: number | null; noteThreshold?: string | null; reviewThreshold?: string | null; entryDate?: string | null; gradeGrace?: Partial<Record<string, number | null>>; gradeProofThreshold?: Partial<Record<string, string | null>>; pot?: string | null; parent?: string | null; fiscalStartMonth?: number; alertThreshold?: string | null; rounding?: string | null; proofKinds?: string | null; defaultGrade?: string | null; gradeClerkLimit?: Partial<Record<string, string | null>>; scoreMid?: number | null; scoreHigh?: number | null; scoreLog?: string | null; maxOpen?: number | null };
+ 
+ /** The actions the permission matrix covers: each takes a comma separated list of roles that may do
+  *  it; a blank entry keeps the standing rule (open, settle, void and close by clerk and steward;
+@@ -91,7 +91,7 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
+ /** The settings the form changed: an absent key is left as it is; a blank clerk limit means no
+  *  limit; a blank policy date means the sheet's today. `from` gives, by key, the date a dated
+  *  setting saved is recorded from (absent: the sheet's today). */
+-export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; noteThreshold?: string; reviewThreshold?: string; entryDate?: string; gradeGrace?: Partial<Record<Grade, string>>; gradeProofThreshold?: Partial<Record<Grade, string>>; gradeClerkLimit?: Partial<Record<Grade, string>>; permissions?: Partial<Record<PermAction, string>>; pot?: string; parent?: string; fiscalStartMonth?: string; alertThreshold?: string; rounding?: string; proofKinds?: string; defaultGrade?: string; scoreMid?: string; scoreHigh?: string; scoreLog?: string; maxOpen?: string; from?: Partial<Record<DatedKey, string>> };
++export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; pendingSla?: string; noteThreshold?: string; reviewThreshold?: string; entryDate?: string; gradeGrace?: Partial<Record<Grade, string>>; gradeProofThreshold?: Partial<Record<Grade, string>>; gradeClerkLimit?: Partial<Record<Grade, string>>; permissions?: Partial<Record<PermAction, string>>; pot?: string; parent?: string; fiscalStartMonth?: string; alertThreshold?: string; rounding?: string; proofKinds?: string; defaultGrade?: string; scoreMid?: string; scoreHigh?: string; scoreLog?: string; maxOpen?: string; from?: Partial<Record<DatedKey, string>> };
+ 
+ /** Save the settings the form changed. */
+ export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
+@@ -118,6 +118,8 @@ export function saveSettings(sheetId: string, change: SettingsChange, user: stri
+       changeEscalateAfter: change.escalateAfter !== undefined,
+       reviewSla: change.reviewSla ? Number(change.reviewSla) : null,
+       changeReviewSla: change.reviewSla !== undefined,
++      pendingSla: change.pendingSla ? Number(change.pendingSla) : null,
++      changePendingSla: change.pendingSla !== undefined,
+       maxOpen: change.maxOpen ? Number(change.maxOpen) : null,
+       changeMaxOpen: change.maxOpen !== undefined,
+       scoreMid: change.scoreMid ? Number(change.scoreMid) : null,
+@@ -171,6 +173,12 @@ export function useReviewSla(sheetId: string, user: string, enabled = true): num
+   return data ? (data.reviewSla ?? null) : undefined;
+ }
+ 
++/** The sheet's pending SLA (days; null for none), once its settings are loaded. */
++export function usePendingSla(sheetId: string, user: string, enabled = true): number | null | undefined {
++  const data = useSettings(sheetId, user, enabled).data;
++  return data ? (data.pendingSla ?? null) : undefined;
++}
++
+ /** The sheet's score thresholds (null for blank), once its settings are loaded. */
+ export function useScoreThresholds(sheetId: string, user: string, enabled = true): { mid: number | null; high: number | null } | undefined {
+   const data = useSettings(sheetId, user, enabled).data;
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 4f263d037..bec48a8dc 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -11,8 +11,9 @@ import { usePeriods } from '../periods/periodsQuery';
+ import { dueTotal } from '../rates/dueTotal';
+ import { NA, useRates } from '../rates/ratesQuery';
+ import { useCurrentUser, useSheetId } from '../session/session';
+-import { useFloor, useLate, useReviewSla } from '../settings/settingsQuery';
++import { useFloor, useLate, usePendingSla, useReviewSla } from '../settings/settingsQuery';
+ import { reviewLateCount } from '../claims/reviewLate';
++import { pendingLateCount } from '../claims/pendingLate';
+ import { useSheet } from '../sheet/sheetQuery';
+ import { useVoidReasons } from '../voidReasons/voidReasonsQuery';
+ import { useSheetGrades } from '../grades/gradesQuery';
+@@ -57,6 +58,7 @@ function Summary() {
+   const floor = useFloor(sheetId, user, sheet.isSuccess);
+   const late = useLate(sheetId, user, sheet.isSuccess);
+   const reviewSla = useReviewSla(sheetId, user, sheet.isSuccess);
++  const pendingSla = usePendingSla(sheetId, user, sheet.isSuccess);
+   const voidReasons = useVoidReasons(sheetId, user, sheet.isSuccess);
+ 
+   if (!user || !sheet.data) return null;
+@@ -162,6 +164,12 @@ function Summary() {
+               {claims.data && today && reviewSla !== undefined ? String(reviewLateCount(claims.data, today, reviewSla)) : ''}
+             </td>
+           </tr>
++          <tr data-testid="summary-pending-late">
++            <td>Pending late</td>
++            <td data-testid="summary-pending-late-count">
++              {claims.data && today && pendingSla !== undefined ? String(pendingLateCount(claims.data, today, pendingSla)) : ''}
++            </td>
++          </tr>
+         </tbody>
+       </table>
+       <table>
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index c4d3bf4b9..721240b3f 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -116,6 +116,10 @@ public class Claim {
+     @Column(name = "review_day")
+     private LocalDate reviewDay;
+ 
++    /** The sheet's today when the claim last went to PENDING (its pending day); null when it never has. */
++    @Column(name = "pending_day")
++    private LocalDate pendingDay;
++
+     /** The user a steward assigned the claim to review (trimmed); null when no one has been. */
+     @Column(name = "review_assignee", length = 100)
+     private String reviewAssignee;
+@@ -330,6 +334,16 @@ public class Claim {
+         return reviewDay;
+     }
+ 
++    /** Record the sheet's today the claim went to PENDING. */
++    public void wentPendingOn(LocalDate day) {
++        this.pendingDay = day;
++    }
++
++    /** The sheet's today when the claim last went to PENDING; null when it never has. */
++    public LocalDate getPendingDay() {
++        return pendingDay;
++    }
++
+     /** Assign the claim to a user to review. */
+     public void assignReviewTo(String user) {
+         this.reviewAssignee = user;
+@@ -403,6 +417,7 @@ public class Claim {
+         c.remindedOn = remindedOn;
+         c.escalated = escalated;
+         c.reviewDay = reviewDay;
++        c.pendingDay = pendingDay;
+         c.proofs = proofs;
+         c.proofReceipts = proofReceipts;
+         c.proofPhotos = proofPhotos;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 557425e12..d4c6ab087 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -39,14 +39,15 @@ public class ClaimController {
+      *  latest statement bound it, and statedDue the figure it was bound to (null when n/a); log is
+      *  each status it has had, oldest first; lockedBy is who has its editor open (null: no one); seq is
+      *  where it stands in the order claims were added (a forward-only rate prices only later ones);
+-     *  reviewDay is the sheet's today when it last went to REVIEW (null: never). */
++     *  reviewDay is the sheet's today when it last went to REVIEW (null: never); pendingDay is the sheet's
++     *  today when it last went to PENDING (null: never). */
+     public record ClaimView(long id, long personId, String amount, LocalDate date, String note,
+             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
+             String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil,
+             int proofs, int proofReceipts, int proofPhotos, String splitFrom, String lockedBy, boolean lateEntry,
+             LocalDate remindedOn, String ref, String tags, String voidReason, List<CommentLine> comments,
+             Integer batch, List<LineView> lines, Long seq, LocalDate reviewDay, boolean waived, boolean held,
+-            List<ShareView> shares, String reviewAssignee) {
++            List<ShareView> shares, String reviewAssignee, LocalDate pendingDay) {
+         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines,
+                 List<ClaimShare> shares) {
+             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
+@@ -60,7 +61,7 @@ public class ClaimController {
+                     comments.stream().map(CommentLine::of).toList(), c.getSettleBatch(),
+                     lines.stream().map(LineView::of).toList(), c.getAddedSeq(),
+                     c.getReviewDay(), c.isWaived(), c.isHeld(), shares.stream().map(ShareView::of).toList(),
+-                    c.getReviewAssignee());
++                    c.getReviewAssignee(), c.getPendingDay());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 9a9c9b624..f43ce0454 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -504,6 +504,8 @@ public class ClaimService {
+         } else if (next == ClaimStatus.REVIEW) {
+             claim.openedBy(user);
+             claim.sentToReviewOn(sheets.today(sheetId, user));
++        } else if (next == ClaimStatus.PENDING) {
++            claim.wentPendingOn(sheets.today(sheetId, user));
+         } else if (next == ClaimStatus.SETTLED) {
+             claim.fixDue(settling);
+             numberAtSettlement(sheetId, user, claim);
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingsController.java b/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
+index ec304865b..dd932c36e 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
+@@ -69,7 +69,8 @@ public class SettingsController {
+      *  gradeClerkLimit is, by grade (A, B, C), the grade's own clerk limit in force (two decimals), null for none
+      *  (the sheet's applies). scoreMid and scoreHigh are the score thresholds (whole numbers), null when
+      *  blank; not dated. scoreLog is "on" while the score log is on, null when blank; not dated.
+-     *  maxOpen is the most OPEN or PENDING claims a person may have, null for none; not dated. */
++     *  maxOpen is the most OPEN or PENDING claims a person may have, null for none; not dated.
++     *  pendingSla is the pending SLA in days, null for none; not dated. */
+     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
+             String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
+             Map<String, List<DatedView>> dated, String proofThreshold, Map<String, String> permissions,
+@@ -77,7 +78,7 @@ public class SettingsController {
+             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
+             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter,
+             Integer reviewSla, String proofKinds, String defaultGrade, Map<String, String> gradeClerkLimit,
+-            Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen) {
++            Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla) {
+     }
+ 
+     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
+@@ -125,6 +126,7 @@ public class SettingsController {
+      * scoreMid and scoreHigh (whole numbers), or null for blank — each changed only when changeScoreMid /
+      * changeScoreHigh is true; not dated.
+      * maxOpen (a whole number, 0 or more), or null for none — changed only when changeMaxOpen is true; not dated.
++     * pendingSla (whole days, 0 or more), or null for none — changed only when changePendingSla is true; not dated.
+      */
+     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
+             boolean keepClerkLimit,
+@@ -161,7 +163,8 @@ public class SettingsController {
+             @Min(-1000000000) @Max(1000000000) Integer scoreMid, boolean changeScoreMid,
+             @Min(-1000000000) @Max(1000000000) Integer scoreHigh, boolean changeScoreHigh,
+             @Size(max = 10) String scoreLog, boolean changeScoreLog,
+-            @Min(0) @Max(1000000) Integer maxOpen, boolean changeMaxOpen) {
++            @Min(0) @Max(1000000) Integer maxOpen, boolean changeMaxOpen,
++            @Min(0) @Max(36500) Integer pendingSla, boolean changePendingSla) {
+     }
+ 
+     private final SettingsService service;
+@@ -259,6 +262,9 @@ public class SettingsController {
+         if (request.changeMaxOpen()) {
+             saved = service.setMaxOpen(sheetId, u, request.maxOpen());
+         }
++        if (request.changePendingSla()) {
++            saved = service.setPendingSla(sheetId, u, request.pendingSla());
++        }
+         if (!permissions.isEmpty()) {
+             saved = service.savePermissions(sheetId, u, permissions);
+         }
+@@ -306,7 +312,7 @@ public class SettingsController {
+                 reviewThreshold == null ? null : reviewThreshold.toPlainString(), s.getEscalateAfter(),
+                 s.getReviewSla(), s.getProofKinds().isEmpty() ? null : String.join(",", s.getProofKinds()),
+                 s.getDefaultGradeSet(), gradeClerkLimit, s.getScoreMid(), s.getScoreHigh(),
+-                s.isScoreLog() ? "on" : null, s.getMaxOpen());
++                s.isScoreLog() ? "on" : null, s.getMaxOpen(), s.getPendingSla());
+     }
+ 
+     private static Map<String, String> permissions(Sheet s) {
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+index 7b4cda5c3..7e80f1b2c 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+@@ -517,6 +517,14 @@ public class SettingsService {
+                 "SETTING_CHANGED", sheetId, user, "key=" + Sheet.GRACE_DAYS, "value=" + (value == null ? "" : value)));
+     }
+ 
++    /** Change the sheet's pending SLA in days (null: none). Not dated; no figure moves. */
++    @Transactional
++    public Sheet setPendingSla(String sheetId, String user, Integer pendingSla) {
++        String value = pendingSla == null ? null : String.valueOf(pendingSla);
++        return sheets.record(sheetId, user, Sheet.PENDING_SLA, null, value, false, () -> audit.change(
++                "SETTING_CHANGED", sheetId, user, "key=" + Sheet.PENDING_SLA, "value=" + (value == null ? "" : value)));
++    }
++
+     /** Change the sheet's review SLA in days (null: none). Not dated; no figure moves. */
+     @Transactional
+     public Sheet setReviewSla(String sheetId, String user, Integer reviewSla) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index a6d4d4533..8cc94e3fe 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -116,6 +116,17 @@ public class Sheet {
+         return inForce(REVIEW_SLA, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
+     }
+ 
++    /** The pending SLA key: not dated; blank (none) is no SLA. */
++    public static final String PENDING_SLA = "pending-sla";
++
++    /**
++     * The sheet's pending SLA in days: a PENDING claim whose pending day plus these days is before the
++     * sheet's today is late; null when none.
++     */
++    public Integer getPendingSla() {
++        return inForce(PENDING_SLA, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
++    }
++
+     /** The max open claims key: not dated; blank (none) is no maximum. */
+     public static final String MAX_OPEN = "max-open";
+ 
+diff --git a/src/main/resources/db/migration/V109__claim_pending_day.sql b/src/main/resources/db/migration/V109__claim_pending_day.sql
+new file mode 100644
+index 000000000..a483556e7
+--- /dev/null
++++ b/src/main/resources/db/migration/V109__claim_pending_day.sql
+@@ -0,0 +1,8 @@
++-- The sheet's today when the claim last went to PENDING (its pending day); null when it never has.
++ALTER TABLE claim ADD COLUMN pending_day DATE;
++
++-- The claim's journal trigger reads the table's columns when it is created: create it again so it
++-- knows the new column.
++DROP TRIGGER journal_claim;
++CREATE TRIGGER journal_claim AFTER INSERT, UPDATE, DELETE ON claim FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.ChangeJournalTrigger';
