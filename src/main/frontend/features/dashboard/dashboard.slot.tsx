@@ -20,7 +20,7 @@ function useDashboard(sheetId: string, user: string, enabled: boolean) {
 
 const shown = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(n));
 
-// The steward's dashboard: the sheet's PENDING, REVIEW and overdue counts. Empty cells for anyone
+// The steward's dashboard: PENDING, REVIEW and overdue counts over the sheet and all its descendants. Empty cells for anyone
 // who is not a steward (under an as-of date: who was not one then).
 function StewardDashboard() {
   const [user] = useCurrentUser();

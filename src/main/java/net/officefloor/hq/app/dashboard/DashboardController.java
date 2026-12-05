@@ -23,7 +23,7 @@ public class DashboardController {
     }
 
     /**
-     * The sheet's PENDING, REVIEW and overdue counts for a steward; all null for anyone else. Under an
+     * The PENDING, REVIEW and overdue counts over the sheet and all its descendants, for a steward; all null for anyone else. Under an
      * as-of date (see AsOfFilter) the counts and the role are those of that date.
      */
     @GetMapping("/{id}/dashboard")
