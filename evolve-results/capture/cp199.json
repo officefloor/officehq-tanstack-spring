@@ -1,0 +1,64 @@
+{
+  "checkpoint": 199,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp199_approvers",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A person may have an approver: a user name on the row (an entry and a button; APPROVER_SET\nname=<name> user=<user>). That user may approve or reject the person's PENDING claims as a steward\nmay (the opener and the last editor still may not approve their own).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person may have an approver: a user name on the row (an entry and a button; APPROVER_SET\nname=<name> user=<user>). That user may approve or reject the person's PENDING claims as a steward\nmay (the opener and the last editor still may not approve their own).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "6bce8ed0ac0d9baea4fe188ddc0474cd73d35d6a",
+  "reset_sha": "",
+  "preagent_sha": "84816a51661fe78530a96b1979c42fb7fe981f95",
+  "prev_sha": "84816a51661fe78530a96b1979c42fb7fe981f95",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.828346,
+    "input_tokens": 46,
+    "output_tokens": 9152,
+    "cache_read_tokens": 1002250,
+    "cache_creation_tokens": 55584,
+    "num_turns": 24,
+    "duration_ms": 370219,
+    "duration_api_ms": 91802,
+    "model": "claude-opus-5-5",
+    "session_id": "ad8778f4-fb17-4d0c-a315-4bf3b88ba054",
+    "stop_reason": "success",
+    "result_text": "People can now have an approver, and that user can approve or reject the person's pending claims the way a steward can. All 4 tests in `bin/e2e` pass.\n\n**Stored data and server**\n- **New column:** `V98__person_approver.sql` adds a nullable `person.approver` column. Following the pattern from the earlier flag migration (V92), it drops and recreates the `journal_person` trigger so the change journal picks up the new column.\n- **Saving it:** a new endpoint, `POST /api/sheets/{sheetId}/people/{id}/approver`, stores the name trimmed and writes `APPROVER_SET name=<name> user=<user>` to the audit file. The approver is also included in what the server sends back for each person.\n- **Approving and rejecting:** before either is refused as \"not a steward\", `ClaimService.pending` now checks whether the user is that person's approver. The rule that the user who opened or last edited a claim can't approve it still applies to approvers.\n\n**Front end**\n- A new \"Approver\" column (`features/approvers/approver.slot.tsx`) shows `person-approver` with an entry (`person-approver-input`) and a button (`person-approver-save`). Errors appear in the row's existing `person-error`.\n- I updated the refusal messages for approve and reject so they mention the approver.\n\n**Choices the request didn't settle (easy to change):**\n- **Who can set an approver:** anyone who can edit a person, including clerks. The test needs this, because `uma` has no role (which makes them a clerk) and still sets the approver. Viewers stay blocked as before.\n- **Blank approver:** saving an empty entry removes the approver and writes `user=` to the audit file.\n- **Matching:** the approver must match the signed-in name exactly, including upper/lower case.\n- **Cloning and transfers:** cloning a sheet keeps each person's approver; transferring a person to another sheet doesn't, since the approver is a user of the original sheet.\n\nThere are two crash logs in the repo root (`hs_err_pid3851802.log` and `replay_pid3851802.log`). They were already there and I left them alone.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.828346,
+        "num_turns": 24,
+        "duration_ms": 370219,
+        "duration_api_ms": 91802,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp199.agent.jsonl",
+  "agent_diff_file": "cp199.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
