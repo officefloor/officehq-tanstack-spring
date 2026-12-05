@@ -1,0 +1,64 @@
+{
+  "checkpoint": 238,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp238_merge-undo",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can undo the last merge into a person on the same sheet-today it was made (a button on\nthe row; PERSON_MERGE_UNDONE name=<the person restored> from=<the person merged into>): the merged\nperson is back at the end of the list with the claims that came from them (their numbers and\nstatus as they are now) and their own aliases, which leave the other's; patron and pool changes\nstay. Any later day, anyone else, or a person with no merge to undo is refused with an error.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can undo the last merge into a person on the same sheet-today it was made (a button on\nthe row; PERSON_MERGE_UNDONE name=<the person restored> from=<the person merged into>): the merged\nperson is back at the end of the list with the claims that came from them (their numbers and\nstatus as they are now) and their own aliases, which leave the other's; patron and pool changes\nstay. Any later day, anyone else, or a person with no merge to undo is refused with an error.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "4e8d06fed1a953a5179144893174079c223dddc4",
+  "reset_sha": "",
+  "preagent_sha": "32eda1e9ecf2829fc65d77ada02b915314a3165d",
+  "prev_sha": "32eda1e9ecf2829fc65d77ada02b915314a3165d",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.4067359999999998,
+    "input_tokens": 66,
+    "output_tokens": 21108,
+    "cache_read_tokens": 1926120,
+    "cache_creation_tokens": 74886,
+    "num_turns": 34,
+    "duration_ms": 559272,
+    "duration_api_ms": 208819,
+    "model": "claude-opus-5-5",
+    "session_id": "b066ea8d-97e0-4b16-9378-c26a86a0f3d8",
+    "stop_reason": "success",
+    "result_text": "Merge undo is in, and `bin/e2e` passes all 4 tests: the merge-undo test and the three existing scenarios. The first run broke when `npm ci` crashed during the build, which looks like a problem with the environment rather than the code. A plain rerun passed.\n\n**How it works**\n- **Each merge is now recorded:** who was merged into whom, by whom, on which sheet-today, and whether it has been undone. The record also keeps a copy of the merged person as they were (grades, terms, aliases, tags, flag and so on), their claim ids with their old places in the list, and the names the other person picked up.\n- **Undo button:** each row's Merge column has a new **Undo merge** button (`person-merge-undo`). It acts on the most recent merge into that person, and it is refused with the row's `person-error` when:\n  - the user isn't a steward, or isn't the steward who made that merge;\n  - there's no merge to undo, or the last one was already undone (undoing only goes back one merge);\n  - the sheet-today has moved on since the merge;\n  - a name the merged person went by now belongs to someone else.\n- **What comes back:**\n  - The person returns under their **original id** at the end of the list.\n  - The claims that came from them move back as they are now (numbers and status unchanged) and return to their old places in the list.\n  - Their own aliases come back, and the person they were merged into loses those names.\n  - Patron, pool, crew, statement and period changes from the merge stay as they are.\n  - It writes `PERSON_MERGE_UNDONE name=<restored> from=<other>`, then the usual ROLLUP and TOTALS lines.\n\n**Choices the request didn't settle**\n- **Same id:** the merge deletes the person, so getting their id back means the undo inserts the row directly with SQL. The app's sheet-history restore already re-inserts rows by id the same way.\n- **Contact:** the person gets their contact back only if no one else on the sheet has taken it.\n- **Holds:** holds, which a merge drops, come back too.\n- **Claims:** a claim that has since been deleted or moved off the other person is left where it is.\n- **Sheet history:** the new merge-record table isn't tracked by the sheet's change history, so viewing or restoring the sheet as of a past date ignores these records.\n\n**Files changed**\n- `V111__person_merge.sql`: new table for the merge records.\n- New in the person package: `PersonMerge.java`, `PersonMergeRepository.java`, `MergedPerson.java`.\n- `MergeService.java`: saves the record on merge and adds the undo.\n- `Person.java`: copying and restoring a person, and removing aliases.\n- `PersonController.java`: new `POST /{id}/merge-undo` endpoint.\n- Front end: the button in `merge.slot.tsx` and `undoMerge` in `peopleQuery.ts`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.4067359999999998,
+        "num_turns": 34,
+        "duration_ms": 559272,
+        "duration_api_ms": 208819,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp238.agent.jsonl",
+  "agent_diff_file": "cp238.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
