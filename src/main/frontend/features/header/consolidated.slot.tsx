@@ -4,15 +4,22 @@ import { getJson } from '../../api/http';
 import { AppHeader } from '../../slots/defs/appHeader';
 import { formatCents, useClaims } from '../claims/claimsQuery';
 import { sheetOverdue, useOverdueInputs } from '../claims/overdue.slot';
-import { usePeople } from '../people/peopleQuery';
+import { GRADES, usePeople } from '../people/peopleQuery';
+import { gradeDueCents, STATUSES, statusCount } from '../summary/summary.slot';
 import { sheetDueCents } from '../rates/due.slot';
 import { useRates } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useFloor, useLate } from '../settings/settingsQuery';
 import { sheetKey, useSheet } from '../sheet/sheetQuery';
 
-/** A sheet's figures as its header shows them: its people, its due-total and overdue-total in cents. */
-type Figures = { people: number; due: number; overdue: number };
+/** A sheet's figures as its header shows them: its people, its due-total and overdue-total in cents;
+ *  per grade, the due-totals in cents of its people on that grade (retired left out); per status, its claims in it. */
+type Figures = { people: number; due: number; overdue: number; grades: Record<string, number>; statuses: Record<string, number> };
+
+/** A key that is equal exactly when two figures are. */
+function figuresKey(f: Figures): string {
+  return [f.people, f.due, f.overdue, ...GRADES.map((g) => f.grades[g] ?? 0), ...STATUSES.map((s) => f.statuses[s] ?? 0)].join(':');
+}
 
 /** The ids of a sheet's descendants (the sheets naming it as their parent, their children, ...). */
 function useDescendants(sheetId: string, user: string, enabled: boolean) {
@@ -25,7 +32,7 @@ function useDescendants(sheetId: string, user: string, enabled: boolean) {
 
 /** Report a sheet's figures once known, and withdraw them when the sheet leaves the screen. */
 function useReport(sheetId: string, figures: Figures | undefined, report: (id: string, f: Figures | undefined) => void) {
-  const key = figures ? `${figures.people}:${figures.due}:${figures.overdue}` : '';
+  const key = figures ? figuresKey(figures) : '';
   useEffect(() => {
     report(sheetId, figures);
     // figures is captured by its key
@@ -53,6 +60,8 @@ function SheetFigures({ sheetId, user, report }: { sheetId: string; user: string
       people: people.data.length,
       due: sheetDueCents(people.data, claims.data, rates.data, today, floor, late),
       overdue: sheetOverdue(people.data, overdueInputs.claims, overdueInputs.rates, overdueInputs.floor, overdueInputs.late).cents,
+      grades: Object.fromEntries(GRADES.map((g) => [g, gradeDueCents(people.data!, claims.data!, rates.data!, today, floor, late, g)])),
+      statuses: Object.fromEntries(STATUSES.map((s) => [s, statusCount(claims.data!, s)])),
     };
   }
   useReport(sheetId, figures, report);
@@ -60,7 +69,8 @@ function SheetFigures({ sheetId, user, report }: { sheetId: string; user: string
 }
 
 // Consolidated figures over the sheet and all its descendants: the number of people, and each
-// sheet's due-total and overdue-total as that sheet shows it, added up. A sheet with no children
+// sheet's due-total and overdue-total as that sheet shows it, added up; per grade, the due-totals of
+// the people on it (retired left out) and per status, the claims in it, added up over the tree. A sheet with no children
 // shows its own figures. While the screen shows an as-of date, they are every sheet of the tree as
 // it stood at the end of that date.
 function ConsolidatedFigures() {
@@ -70,7 +80,7 @@ function ConsolidatedFigures() {
   const descendants = useDescendants(sheetId, user, sheet.isSuccess);
   const [byId, setById] = useState<Record<string, Figures | undefined>>({});
   const report = useCallback((id: string, f: Figures | undefined) => {
-    setById((prev) => (prev[id] === f || (prev[id] && f && prev[id]!.people === f.people && prev[id]!.due === f.due && prev[id]!.overdue === f.overdue)
+    setById((prev) => (prev[id] === f || (prev[id] && f && figuresKey(prev[id]!) === figuresKey(f))
       ? prev : { ...prev, [id]: f }));
   }, []);
 
@@ -89,6 +99,32 @@ function ConsolidatedFigures() {
       Consolidated — people: <strong data-testid="consolidated-people-count">{ready ? String(sum((f) => f.people)) : ''}</strong>{' '}
       due total: <strong data-testid="consolidated-due-total">{ready ? formatCents(sum((f) => f.due)) : ''}</strong>{' '}
       overdue total: <strong data-testid="consolidated-overdue-total">{ready ? formatCents(sum((f) => f.overdue)) : ''}</strong>
+      <table>
+        <thead>
+          <tr><th>Grade</th><th>Due total</th></tr>
+        </thead>
+        <tbody>
+          {GRADES.map((g) => (
+            <tr key={g} data-testid={`consolidated-grade-${g}`}>
+              <td>{g}</td>
+              <td data-testid={`consolidated-grade-${g}-due-total`}>{ready ? formatCents(sum((f) => f.grades[g] ?? 0)) : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table>
+        <thead>
+          <tr><th>Status</th><th>Claims</th></tr>
+        </thead>
+        <tbody>
+          {STATUSES.map((s) => (
+            <tr key={s} data-testid={`consolidated-status-${s}`}>
+              <td>{s}</td>
+              <td data-testid={`consolidated-status-${s}-count`}>{ready ? String(sum((f) => f.statuses[s] ?? 0)) : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }

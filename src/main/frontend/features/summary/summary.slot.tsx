@@ -3,6 +3,9 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { formatCents, toCents, useClaims } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
 import { GRADES, gradeOn, usePeople } from '../people/peopleQuery';
+import type { Person } from '../people/peopleQuery';
+import type { Rate } from '../rates/ratesQuery';
+import type { Late } from '../claims/overdue';
 import { classicPeriodDueTotal, periodDueTotal } from '../periods/periodDueTotal';
 import { usePeriods } from '../periods/periodsQuery';
 import { dueTotal } from '../rates/dueTotal';
@@ -24,6 +27,17 @@ export function statusCount(claims: Claim[], status: string): number {
 /** How many VOID claims were voided with a reason. */
 export function voidReasonCount(claims: Claim[], reason: string): number {
   return claims.filter((c) => c.status === 'VOID' && c.voidReason === reason).length;
+}
+
+/** The due-totals, in cents, of the people on a grade today (retired people left out), added up skipping n/a. */
+export function gradeDueCents(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late, g: string): number {
+  let cents = 0;
+  for (const p of people) {
+    if (p.retired || gradeOn(p, today) !== g) continue;
+    const d = dueTotal(p, claims, rates, today, floor, late);
+    if (d !== NA) cents += toCents(d);
+  }
+  return cents;
 }
 
 // The summary panel: per grade, the people on it today (retired people left out) and their
@@ -50,15 +64,13 @@ function Summary() {
   const grade = (g: string) => {
     if (!ready) return { count: '', due: '', active: '' };
     let count = 0;
-    let cents = 0;
     let active = 0;
     for (const p of people.data!) {
       if (p.retired || gradeOn(p, today) !== g) continue;
       count += 1;
       if (isActive(p, claims.data!, today)) active += 1;
-      const d = dueTotal(p, claims.data!, rates.data!, today, floor!, late!);
-      if (d !== NA) cents += toCents(d);
     }
+    const cents = gradeDueCents(people.data!, claims.data!, rates.data!, today, floor!, late!, g);
     return { count: String(count), due: formatCents(cents), active: String(active) };
   };
 

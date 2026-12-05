@@ -92,14 +92,16 @@ public class PoolHistoryService {
         if (ended.isEmpty()) {
             return out;
         }
+        // Latest date first: putting the sheet back to a date removes the people added after it, and
+        // with them (by cascade) rows not journalled, such as their crews; an earlier date needs none of those.
         Map<LocalDate, Map<String, String>> byDate = new HashMap<>();
+        List<LocalDate> dates = ended.stream().map(Period::getTo).distinct()
+                .sorted(java.util.Comparator.reverseOrder()).toList();
+        for (LocalDate date : dates) {
+            byDate.put(date, cutsAsOf(sheetId, date));
+        }
         for (Period p : ended) {
-            Map<String, String> cuts = byDate.get(p.getTo());
-            if (cuts == null) {
-                cuts = cutsAsOf(sheetId, p.getTo());
-                byDate.put(p.getTo(), cuts);
-            }
-            out.put(p.getName(), cuts);
+            out.put(p.getName(), byDate.get(p.getTo()));
         }
         if (putBack) {
             entityManager.flush();
