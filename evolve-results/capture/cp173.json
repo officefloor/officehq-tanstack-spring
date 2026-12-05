@@ -1,0 +1,64 @@
+{
+  "checkpoint": 173,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp173_opening-balances",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Opening balances can be pasted as lines of name,period,amount (a person on the sheet by name or\nalias, a period on the sheet, an amount of two decimals, 0.00 or more). All lines are checked\nfirst; any error refuses the whole paste. Each line adds its amount to the person's carried figure\nfor that period (OPENING_SET name=<name> period=<period> amount=<amount>). Show how many lines went\nthrough.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nOpening balances can be pasted as lines of name,period,amount (a person on the sheet by name or\nalias, a period on the sheet, an amount of two decimals, 0.00 or more). All lines are checked\nfirst; any error refuses the whole paste. Each line adds its amount to the person's carried figure\nfor that period (OPENING_SET name=<name> period=<period> amount=<amount>). Show how many lines went\nthrough.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b756e53a8a64f276beeb452c4bdb1a0b57b52e07",
+  "reset_sha": "",
+  "preagent_sha": "5bf74985f73448dab3f328be751eab53f56284e3",
+  "prev_sha": "5bf74985f73448dab3f328be751eab53f56284e3",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9316778000000001,
+    "input_tokens": 42,
+    "output_tokens": 11371,
+    "cache_read_tokens": 1045769,
+    "cache_creation_tokens": 61867,
+    "num_turns": 21,
+    "duration_ms": 418687,
+    "duration_api_ms": 101741,
+    "model": "claude-opus-5-5",
+    "session_id": "54dccb60-40c0-4389-9689-5b4b18af75c3",
+    "stop_reason": "success",
+    "result_text": "You can now paste opening balances, and the acceptance test passes: all 4 tests in `e2e/specs/acceptance.spec.ts` pass under `bin/e2e`.\n\n**How it behaves**\n- There's a new \"Paste openings\" box on the main screen. Each line is `name,period,amount`.\n- The person is matched by name or alias, ignoring case, so `benny` finds Ben. The period is matched by name, also ignoring case. The amount must have exactly two decimals and be 0.00 or more.\n- All lines are checked before anything is saved. One bad line refuses the whole paste, shows the error, and writes nothing.\n- When a paste works, each line adds its amount to what the person already has for that period. Each line writes `OPENING_SET sheet=\u2026 by=\u2026 name=<the person's name> period=<period> amount=<amount>` to the audit file, and the screen shows how many lines went through. The audit uses the person's real name even if the line used an alias.\n- **Closed periods:** you can paste an opening for a closed period and it is saved, but the figure shown stays at what it was when the period closed. It takes effect when the period is reopened. The test expects this: Ada's P2 stays 5.50 after 9.00 is pasted into it once closed.\n\n**What changed**\n- **Stored data:** a new table holds each person's opening amount per period (migration `V88__period_person_opening.sql`). It is journalled like the other period tables, and I added it to `SheetHistory` so \"as of a date\" views include it.\n- **Server:** `PeriodService.importOpenings` does the checking and saving, at a new endpoint `POST /api/sheets/{id}/periods/openings`. Periods now include each person's opening amount, and the carried figure the server works out (which is what gets fixed when a period closes) adds it in.\n- **Front end:** the new box is in `features/periods/importOpenings.slot.tsx`, and the carried figure shown for open periods adds the opening amount.\n\nRunning `tsc --noEmit` on the front end reports type errors in `summary.slot.tsx` and `periods.slot.tsx`. Neither file is part of this change and the build still succeeds; nothing I added has a type error.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9316778000000001,
+        "num_turns": 21,
+        "duration_ms": 418687,
+        "duration_api_ms": 101741,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp173.agent.jsonl",
+  "agent_diff_file": "cp173.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
