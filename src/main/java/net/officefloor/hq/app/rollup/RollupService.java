@@ -122,7 +122,7 @@ public class RollupService {
 
     /**
      * Each person's score (by person id, in list order) as the screen shows it, by the sheet's today:
-     * the due of their counting SETTLED claims (in cents) / 100 points, minus 5 per counting overdue
+     * the due of their counting SETTLED claims that correct nothing (in cents) / 100 points, minus 5 per counting overdue
      * claim, rounded half to even to a whole number.
      */
     public Map<Long, Score> scores(String sheetId) {
@@ -144,7 +144,7 @@ public class RollupService {
                 if (isOverdue(c, today, sheet.lateFrom(c.getDueBy(), p.gradeOn(c.getDate()), c.getDate()))) {
                     overdue++;
                 }
-                if (c.getStatus() == ClaimStatus.SETTLED) {
+                if (c.getStatus() == ClaimStatus.SETTLED && !c.isCorrection()) {
                     BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c,
                             p.gradeOn(c.getDate()));
                     if (figure != null) {

@@ -1,4 +1,4 @@
-import { countsLive, holdsOf, formatCents, isBound, isOpen, tagList, toCents } from '../claims/claimsQuery';
+import { countsLive, holdsOf, formatCents, isBound, isCorrection, isOpen, tagList, toCents } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
 import type { Late } from '../claims/overdue';
 import { gradeOn, personTagList } from '../people/peopleQuery';
@@ -57,13 +57,14 @@ function sumOfFigures(person: Person, claims: Claim[], rates: Rate[], today: str
 /** A person's settled-total and open-total: the figures (as their due-total takes them, before the
  *  cap, skipping n/a) of their counting SETTLED claims, and of their counting OPEN and PENDING
  *  claims. The two add up to the untrimmed, uncapped sum of their figures; 0.00 with none. */
-export function splitDue(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late):
-  { settled: number; open: number } {
+export function splitDue(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late,
+  skipCorrections = false): { settled: number; open: number } {
   const held = holdsOf([person]);
   let settled = 0;
   let open = 0;
   for (const c of claims) {
     if (c.personId !== person.id || !countsLive(c, held, today)) continue;
+    if (skipCorrections && isCorrection(c)) continue;
     const d = claimDue(c, claimRate(rates, gradeOn(person, c.date), c), floor, late);
     if (d === NA) continue;
     if (c.status === 'SETTLED') settled += toCents(d);

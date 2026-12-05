@@ -22,10 +22,10 @@ function divHalfEven(n: number, d: number): number {
   return q;
 }
 
-/** A person's score: their settled figures (cents) / 100, minus 5 per counting overdue claim,
+/** A person's score: their settled figures (cents, corrections left out) / 100, minus 5 per counting overdue claim,
  *  rounded half to even to a whole number. */
 export function scoreOf(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): number {
-  const settled = splitDue(person, claims, rates, today, floor, late).settled;
+  const settled = splitDue(person, claims, rates, today, floor, late, true).settled;
   const overdue = overdueOf(person, claims, rates, floor, late).count;
   // in hundredths of a point: settled cents / 100 -> points = settled / 10000
   const v = divHalfEven(settled - 50000 * overdue, 10000);
