@@ -54,9 +54,11 @@ public class SheetController {
     private final PeriodService periods;
     private final SettingsService settings;
     private final ClaimService claims;
+    private final CompareService comparer;
 
     public SheetController(SheetService service, PeriodService periods, SettingsService settings,
-            ClaimService claims, CloneService cloner) {
+            ClaimService claims, CloneService cloner, CompareService comparer) {
+        this.comparer = comparer;
         this.cloner = cloner;
         this.claims = claims;
         this.service = service;
@@ -70,6 +72,15 @@ public class SheetController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String id,
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
         return SheetView.of(service.load(id, userOf(user)));
+    }
+
+    /** Compare the sheet with another, one line per grade: grade, this sheet's summary due-total, the other's
+     *  (0.00 for a grade the other has no one on); no lines when the other sheet does not exist. */
+    @GetMapping("/{id}/compare/{other}")
+    public List<String> compare(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String id,
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String other) {
+        return comparer.compare(id, other);
     }
 
     /** The ids of the sheet's descendants (its children, their children, ...); none for a sheet without children. */
