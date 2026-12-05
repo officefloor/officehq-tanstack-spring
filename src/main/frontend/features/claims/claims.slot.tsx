@@ -184,6 +184,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
         onDone={() => editClaim(undefined)}
         onFormChanged={() => setRefused(null)}
         onRefused={(id, message) => setRefused({ id, message })}
+        onCancel={cancel}
       />
       <ul>
         {mine.map((c) => (
@@ -1121,6 +1122,7 @@ function ClaimForm({
   onDone,
   onFormChanged,
   onRefused,
+  onCancel,
 }: {
   sheetId: string;
   user: string;
@@ -1129,6 +1131,8 @@ function ClaimForm({
   onDone: () => void;
   onFormChanged: () => void;
   onRefused: (claimId: number, message: string) => void;
+  /** Close the editor without saving (and release the claim's lock). */
+  onCancel: (claimId: number) => void;
 }) {
   const queryClient = useQueryClient();
   const [amount, setAmount] = useState(editing?.amount ?? '');
@@ -1217,7 +1221,11 @@ function ClaimForm({
       return;
     }
     if (editing && (editing.lines ?? []).length > 0 && toCents(a) !== toCents(editing.amount)) {
-      setError(`A claim with lines has the amount of its lines (${editing.amount}); it cannot be typed.`);
+      // A claim with lines takes its amount from them: no save of this editor could type one, so
+      // the editor closes (its lock released) and the refusal shows on the claim, leaving the
+      // form back to adding.
+      onCancel(editing.id);
+      onRefused(editing.id, `A claim with lines has the amount of its lines (${editing.amount}); it cannot be typed.`);
       return;
     }
     const k = corrects.trim();
