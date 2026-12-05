@@ -1330,13 +1330,14 @@ public class ClaimService {
     }
 
     /**
-     * A claim's due now: amount x its person's grade rate in force on the claim's date / 100, rounded
+     * A claim's due now: amount x its person's grade rate in force on the claim's date (of the rates
+     * that apply to it: a forward-only rate saved after it was added is left out) / 100, rounded
      * by the sheet's policy date (see {@link #roundDate}) — the rate figure, before any late charge or floor; null with no rate in force then.
      */
     private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
         RoundingMode rounding = sheets.rounding(sheetId, roundDate(sheetId, claim));
-        BigDecimal due = Rate.inForce(rates.of(sheetId),
-                        person.gradeOn(claim.getDate()), claim.getDate())
+        BigDecimal due = Rate.inForceFor(rates.of(sheetId),
+                        person.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq())
                 .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, rounding))
                 .orElse(null);
         return due;

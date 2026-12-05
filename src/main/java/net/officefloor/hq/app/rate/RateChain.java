@@ -1,8 +1,11 @@
 package net.officefloor.hq.app.rate;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
@@ -21,16 +24,21 @@ public class RateChain {
 
     private final RateRepository rates;
     private final SheetRepository sheets;
+    private final RateVersionRepository versions;
 
-    public RateChain(RateRepository rates, SheetRepository sheets) {
+    public RateChain(RateRepository rates, SheetRepository sheets, RateVersionRepository versions) {
+        this.versions = versions;
         this.rates = rates;
         this.sheets = sheets;
     }
 
-    /** The sheet's own rates (by grade then from-date), then each ancestor's, up to {@link #LEVELS} up. */
+    /**
+     * The sheet's own rates (by grade then from-date), then each ancestor's, up to {@link #LEVELS} up;
+     * each carries its older versions (a claim is priced by the newest version that applies to it).
+     */
     @Transactional(readOnly = true)
     public List<Rate> of(String sheetId) {
-        List<Rate> chain = new ArrayList<>(rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId));
+        List<Rate> chain = new ArrayList<>(withOlder(sheetId));
         Set<String> seen = new HashSet<>(Set.of(sheetId));
         String at = sheetId;
         for (int level = 1; level <= LEVELS; level++) {
@@ -38,11 +46,29 @@ public class RateChain {
             if (parent == null || !seen.add(parent)) {
                 break;
             }
-            for (Rate r : rates.findBySheetIdOrderByGradeAscFromAscIdAsc(parent)) {
+            for (Rate r : withOlder(parent)) {
                 chain.add(r.inherited(level));
             }
             at = parent;
         }
         return chain;
+    }
+
+    /** The sheet's own rates, each with its older versions attached (oldest first). */
+    private List<Rate> withOlder(String sheetId) {
+        List<Rate> own = rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId);
+        if (own.stream().allMatch(r -> r.getVersion() <= 1)) {
+            return own;
+        }
+        record Key(String grade, LocalDate from) {
+        }
+        Map<Key, List<RateVersion>> older = new HashMap<>();
+        for (RateVersion v : versions.findBySheetIdOrderByGradeAscFromAscVersionAsc(sheetId)) {
+            older.computeIfAbsent(new Key(v.getGrade(), v.getFrom()), k -> new ArrayList<>()).add(v);
+        }
+        for (Rate r : own) {
+            r.setOlder(older.getOrDefault(new Key(r.getGrade(), r.getFrom()), List.of()));
+        }
+        return own;
     }
 }

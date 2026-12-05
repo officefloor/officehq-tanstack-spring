@@ -79,6 +79,10 @@ public class Claim {
     @Column(name = "list_order")
     private Long listOrder;
 
+    /** The id the claim was first added under, kept when it is copied to another sheet; null: its own id. */
+    @Column(name = "added_seq")
+    private Long addedSeq;
+
     /** The date the claim is due by: fixed when it was created (its date plus its grade's terms then). */
     /** Who has this claim's editor open (it is locked for everyone else); null when no one does. */
     @Column(name = "locked_by", length = 100)
@@ -285,8 +289,17 @@ public class Claim {
     }
 
     /**
+     * Where the claim stands in the order claims were added to the store: the id it was first added
+     * under (kept when it is copied to another sheet). A forward-only rate applies only to claims
+     * added after it was saved (see {@code Rate#appliesTo}).
+     */
+    public Long getAddedSeq() {
+        return addedSeq != null ? addedSeq : id;
+    }
+
+    /**
      * A copy of the claim for a person on another sheet: its amount, date, note, status, due-by,
-     * frozen (settled) figure, deferral, proofs, tags and the rest are kept; it has no number yet
+     * frozen (settled) figure, deferral, proofs, tags, its place in the order claims were added and the rest are kept; it has no number yet
      * (the other sheet gives it one), no figure a statement bound, no reference, no settle batch and
      * no one holding its editor. {@code corrects} and {@code splitFrom} are the numbers it names, as
      * renumbered on the other sheet.
@@ -304,6 +317,7 @@ public class Claim {
         c.lastEditedBy = lastEditedBy;
         c.corrects = corrects;
         c.listOrder = order;
+        c.addedSeq = getAddedSeq();
         c.dueBy = dueBy;
         c.dueTerms = dueTerms;
         c.deferredUntil = deferredUntil;

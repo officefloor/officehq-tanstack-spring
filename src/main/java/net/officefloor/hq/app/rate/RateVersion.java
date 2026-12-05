@@ -39,10 +39,16 @@ public class RateVersion {
     @Column(name = "to_date")
     private LocalDate to;
 
+    /** For a forward-only version, the highest claim id when it was saved; null when it applies to every claim. */
+    @Column(name = "after_claim")
+    private Long afterClaim;
+
     protected RateVersion() {
     }
 
-    public RateVersion(String sheetId, String grade, LocalDate from, int version, BigDecimal pct, LocalDate to) {
+    public RateVersion(String sheetId, String grade, LocalDate from, int version, BigDecimal pct, LocalDate to,
+            Long afterClaim) {
+        this.afterClaim = afterClaim;
         this.sheetId = sheetId;
         this.grade = grade;
         this.from = from;
@@ -53,7 +59,7 @@ public class RateVersion {
 
     /** A copy of this version for another sheet; not stored. */
     public RateVersion copyFor(String targetSheetId) {
-        return new RateVersion(targetSheetId, grade, from, version, pct, to);
+        return new RateVersion(targetSheetId, grade, from, version, pct, to, afterClaim);
     }
 
     public Long getId() {
@@ -82,5 +88,10 @@ public class RateVersion {
 
     public LocalDate getTo() {
         return to;
+    }
+
+    /** For a forward-only version, the highest claim id when it was saved; null when it applies to every claim. */
+    public Long getAfterClaim() {
+        return afterClaim;
     }
 }

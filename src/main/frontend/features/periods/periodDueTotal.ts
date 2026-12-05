@@ -3,7 +3,7 @@ import type { Claim } from '../claims/claimsQuery';
 import type { Late } from '../claims/overdue';
 import { gradeOn } from '../people/peopleQuery';
 import type { Person } from '../people/peopleQuery';
-import { claimDue, NA, rateFor } from '../rates/ratesQuery';
+import { claimDue, NA, claimRate } from '../rates/ratesQuery';
 import type { Rate } from '../rates/ratesQuery';
 import type { Period } from './periodsQuery';
 
@@ -26,7 +26,7 @@ function personLiveCents(period: Period, person: Person, claims: Claim[], rates:
     if (c.personId !== person.id || c.dueBy < period.from || c.dueBy > period.to) continue;
     const status = statusAsOf(c, period.to);
     if (status === undefined || !countsLive({ ...c, status }, held, late.today)) continue;
-    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
+    const d = claimDue(c, claimRate(rates, gradeOn(person, c.date), c), floor, late);
     if (d !== NA) cents += toCents(d);
   }
   return cents;
@@ -67,7 +67,7 @@ export function classicPeriodDueTotal(period: Period, people: Person[], claims: 
     const person = byId.get(c.personId);
     if (!person || c.dueBy < period.from || c.dueBy > period.to) continue;
     if (!countsLive(c, held, late.today)) continue;
-    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
+    const d = claimDue(c, claimRate(rates, gradeOn(person, c.date), c), floor, late);
     if (d !== NA) cents += toCents(d);
   }
   return formatCents(cents);

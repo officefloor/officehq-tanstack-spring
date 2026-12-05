@@ -7,6 +7,7 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.regex.Pattern;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -24,9 +25,11 @@ public class RateService {
     private final RollupService rollup;
     private final RateChain chain;
     private final RateVersionRepository versions;
+    private final ClaimRepository claims;
 
     public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, RateChain chain,
-            RateVersionRepository versions) {
+            RateVersionRepository versions, ClaimRepository claims) {
+        this.claims = claims;
         this.versions = versions;
         this.chain = chain;
         this.rollup = rollup;
@@ -50,21 +53,26 @@ public class RateService {
      * has a rate from that date, the value it replaces is kept as an older version and the new value
      * becomes the newest version, the one in force. It applies through its to-date when one is given; a to-date
      * before the from-date is refused.
+     * <p>
+     * A rate saved with a from-date on or after the sheet's today is forward-only: it applies only to
+     * claims added after it is saved; claims already on the sheet keep the rates that applied to
+     * them. One with no from-date, or a from-date before the sheet's today, applies to every claim.
      */
     @Transactional
     public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
         if (from != null && to != null && to.isBefore(from)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rate's to-date is on or after its from-date.");
         }
-        sheets.load(sheetId, user);
+        LocalDate today = sheets.load(sheetId, user).getToday();
+        Long afterClaim = from != null && today != null && !from.isBefore(today) ? claims.maxId() : null;
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Rate rate = (from == null
                 ? rates.findBySheetIdAndGradeAndFromIsNull(sheetId, grade)
                 : rates.findBySheetIdAndGradeAndFrom(sheetId, grade, from)).orElse(null);
         if (rate == null) {
-            rate = new Rate(sheetId, grade, from, to, pct);
+            rate = new Rate(sheetId, grade, from, to, pct, afterClaim);
         } else {
-            versions.save(rate.replaceWith(pct, to));
+            versions.save(rate.replaceWith(pct, to, afterClaim));
         }
         Rate saved = rates.saveAndFlush(rate);
         List<String> fields = new ArrayList<>(

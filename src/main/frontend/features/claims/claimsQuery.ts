@@ -35,6 +35,9 @@ export function isBound(claim: Claim): boolean {
 /** A claim as the store holds it; `number` is its number (sheet-wide digits, or <period>-<n> / X-<n> under period numbering), null while DRAFT. `amount` always has two decimals; `date` is yyyy-MM-dd. `settledDue` is the due fixed when it was settled (two decimals), null when none was fixed. `openedBy` is who opened it, null until opened. `stated` is whether the person's latest statement bound it, to the figure `statedDue` (null when n/a). */
 export type Claim = {
   id: number;
+  /** Where it stands in the order claims were added (the id it was first added under); a
+   *  forward-only rate prices only claims added after it was saved. */
+  seq?: number | null;
   personId: number;
   amount: string;
   date: string;

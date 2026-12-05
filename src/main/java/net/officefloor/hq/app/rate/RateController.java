@@ -31,13 +31,25 @@ public class RateController {
      * (yyyy-MM-dd) is null for a rate that applies from the beginning of time, {@code to} null for one
      * with no end. {@code level} is 0 for the sheet's own rate, 1 for its parent's, 2 for the parent's
      * parent's, and so on. {@code version} is the number of the newest version (the one shown, in
-     * force): how many versions the rate has.
+     * force): how many versions the rate has. {@code after} is, for a forward-only rate, the highest
+     * claim id when it was saved: it prices only claims added after that ({@code seq} of a claim);
+     * null when it prices every claim. {@code older} are its older versions, oldest first, that a
+     * claim falls back to when the newest does not apply to it.
      */
-    public record RateView(String grade, String from, String pct, String to, int level, int version) {
+    public record RateView(String grade, String from, String pct, String to, int level, int version, Long after,
+            List<OlderView> older) {
         static RateView of(Rate r) {
             return new RateView(r.getGrade(), r.getFrom() == null ? null : r.getFrom().toString(),
                     r.getPct().toPlainString(), r.getTo() == null ? null : r.getTo().toString(), r.getLevel(),
-                    r.getVersion());
+                    r.getVersion(), r.getAfterClaim(), r.getOlder().stream().map(OlderView::of).toList());
+        }
+    }
+
+    /** An older version of a rate: its number, percent, to-date and (forward-only) claim id it follows. */
+    public record OlderView(int version, String pct, String to, Long after) {
+        static OlderView of(RateVersion v) {
+            return new OlderView(v.getVersion(), v.getPct().toPlainString(),
+                    v.getTo() == null ? null : v.getTo().toString(), v.getAfterClaim());
         }
     }
 

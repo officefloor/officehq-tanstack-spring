@@ -6,7 +6,7 @@ import { gradeOn, usePeople } from '../people/peopleQuery';
 import type { Person } from '../people/peopleQuery';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
 import type { Period } from '../periods/periodsQuery';
-import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
+import { claimDue, useRates, claimRate } from '../rates/ratesQuery';
 import type { Rate } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useFloor, useLate } from '../settings/settingsQuery';
@@ -28,7 +28,7 @@ export function claimsCsv(people: Person[], claims: Claim[], rates: Rate[], peri
         c.number == null ? '' : String(c.number),
         c.date,
         c.amount,
-        claimDue(c, rateFor(rates, gradeOn(p, c.date), c.date), floor, late),
+        claimDue(c, claimRate(rates, gradeOn(p, c.date), c), floor, late),
         c.status,
         periodOf(periods, c.dueBy)?.name ?? '',
       ]);

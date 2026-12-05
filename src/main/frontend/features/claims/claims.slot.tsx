@@ -6,7 +6,7 @@ import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personCol
 import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn, usePeople } from '../people/peopleQuery';
-import { claimDue, rateFor, useRates } from '../rates/ratesQuery';
+import { claimDue, useRates, claimRate } from '../rates/ratesQuery';
 import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, splitClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
@@ -188,7 +188,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-note">{c.note}</span>{' '}
             <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
             <span data-testid="claim-tags">{tagsShown(c)}</span>{' '}
-            <span data-testid="claim-due">{rates.data && floor && late ? claimDue(c, rateFor(rates.data, gradeOn(person, c.date), c.date), floor, late) : ''}</span>{' '}
+            <span data-testid="claim-due">{rates.data && floor && late ? claimDue(c, claimRate(rates.data, gradeOn(person, c.date), c), floor, late) : ''}</span>{' '}
             <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
             <span data-testid="claim-overdue">{today && late ? (isOverdue(c, today, late) ? 'yes' : 'no') : ''}</span>{' '}
             <span data-testid="claim-deferred">{today ? (deferralShown(c, today) ? 'yes' : 'no') : ''}</span>{' '}

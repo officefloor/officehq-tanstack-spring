@@ -10,14 +10,22 @@ import jakarta.persistence.Transient;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 
 /**
  * A sheet's rate for a grade: a percent with two decimals, in force from its from-date (or from the
  * beginning of time when it has none) until the grade's next rate, and never after its to-date
  * (inclusive) when it has one.
+ * <p>
+ * A rate saved with a from-date on or after the sheet's today is forward-only: it applies only to
+ * claims added after it was saved ({@link #appliesTo}); claims already on the sheet keep using the
+ * version of the rate (or the other rates) that applied to them. The rates panel, preview and
+ * calendar show the rate in force without regard to this ({@link #inForce}); a claim is priced by
+ * {@link #inForceFor}.
  */
 @Entity
 @Table(name = "rate")
@@ -46,6 +54,17 @@ public class Rate {
     @Column(name = "version", nullable = false)
     private int version = 1;
 
+    /**
+     * For a forward-only rate, the highest claim id in the store when it was saved: it applies only to
+     * claims added after that. Null when it applies to every claim.
+     */
+    @Column(name = "after_claim")
+    private Long afterClaim;
+
+    /** The older versions of this rate, oldest first, when loaded with them (see RateChain). Not stored. */
+    @Transient
+    private List<RateVersion> older = List.of();
+
     /** How many sheets up this rate comes from: 0 for the sheet's own, 1 its parent's, and so on. Not stored. */
     @Transient
     private int level;
@@ -58,6 +77,8 @@ public class Rate {
         Rate copy = new Rate(sheetId, grade, from, to, pct);
         copy.version = version;
         copy.level = level;
+        copy.afterClaim = afterClaim;
+        copy.older = older;
         return copy;
     }
 
@@ -67,6 +88,12 @@ public class Rate {
     }
 
     public Rate(String sheetId, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
+        this(sheetId, grade, from, to, pct, null);
+    }
+
+    /** A rate; {@code afterClaim} non-null makes it forward-only, for claims added after that id. */
+    public Rate(String sheetId, String grade, LocalDate from, LocalDate to, BigDecimal pct, Long afterClaim) {
+        this.afterClaim = afterClaim;
         this.sheetId = sheetId;
         this.grade = grade;
         this.from = from;
@@ -78,6 +105,7 @@ public class Rate {
     public Rate copyFor(String targetSheetId) {
         Rate copy = new Rate(targetSheetId, grade, from, to, pct);
         copy.version = version;
+        copy.afterClaim = afterClaim;
         return copy;
     }
 
@@ -88,14 +116,70 @@ public class Rate {
 
     /**
      * Make a new value the newest version, returning the version it replaces (to be kept as an
-     * older version).
+     * older version). {@code afterClaim} is the new version's (null: it applies to every claim).
      */
-    public RateVersion replaceWith(BigDecimal pct, LocalDate to) {
-        RateVersion older = new RateVersion(sheetId, grade, from, version, this.pct, this.to);
+    public RateVersion replaceWith(BigDecimal pct, LocalDate to, Long afterClaim) {
+        RateVersion older = new RateVersion(sheetId, grade, from, version, this.pct, this.to, this.afterClaim);
         setPct(pct);
         this.to = to;
+        this.afterClaim = afterClaim;
         version++;
         return older;
+    }
+
+    /** For a forward-only rate, the highest claim id when it was saved; null when it applies to every claim. */
+    public Long getAfterClaim() {
+        return afterClaim;
+    }
+
+    /** The older versions of this rate, oldest first, as loaded with it (empty when not loaded). */
+    public List<RateVersion> getOlder() {
+        return older;
+    }
+
+    /** Attach the rate's older versions (oldest first); not stored. */
+    public void setOlder(List<RateVersion> older) {
+        this.older = List.copyOf(older);
+    }
+
+    /** Whether a version saved after the claim with this id (null: for every claim) applies to a claim. */
+    private static boolean appliesTo(Long afterClaim, Long claimSeq) {
+        return afterClaim == null || claimSeq == null || claimSeq > afterClaim;
+    }
+
+    /**
+     * The rate as it applies to a claim (by where it stands in the order claims were added, see
+     * {@code Claim#getAddedSeq}): its newest version that applies to the claim, or empty when none
+     * does (every version was saved forward-only after the claim was added). Not stored.
+     */
+    public Optional<Rate> appliesTo(Long claimSeq) {
+        if (appliesTo(afterClaim, claimSeq)) {
+            return Optional.of(this);
+        }
+        for (int i = older.size() - 1; i >= 0; i--) {
+            RateVersion v = older.get(i);
+            if (appliesTo(v.getAfterClaim(), claimSeq)) {
+                Rate copy = new Rate(sheetId, grade, from, v.getTo(), v.getPct());
+                copy.version = v.getVersion();
+                copy.level = level;
+                copy.afterClaim = v.getAfterClaim();
+                return Optional.of(copy);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The rate that prices a claim of a grade on a date: as {@link #inForce}, but of the rates (and
+     * their versions) that apply to the claim — a forward-only rate saved after the claim was added
+     * is left out.
+     */
+    public static Optional<Rate> inForceFor(Collection<Rate> rates, String grade, LocalDate date, Long claimSeq) {
+        List<Rate> applying = new ArrayList<>();
+        for (Rate r : rates) {
+            r.appliesTo(claimSeq).ifPresent(applying::add);
+        }
+        return inForce(applying, grade, date);
     }
 
     public Long getId() {

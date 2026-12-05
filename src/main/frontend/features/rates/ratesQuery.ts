@@ -9,7 +9,15 @@ import type { Late } from '../claims/overdue';
 /** A grade's rate as the store holds it: `pct` is a percent with two decimals, in force from
  *  `from` (yyyy-MM-dd), or from the beginning of time when `from` is null, through `to` (inclusive),
  *  or with no end when `to` is null. */
-export type Rate = { grade: string; from: string | null; pct: string; to: string | null; level?: number; version?: number };
+export type Rate = {
+  grade: string; from: string | null; pct: string; to: string | null; level?: number; version?: number;
+  /** For a forward-only rate (saved with a from-date on or after the sheet's today), the highest
+   *  claim id when it was saved: it prices only claims added after that (a claim's `seq`). Null or
+   *  absent: it prices every claim. */
+  after?: number | null;
+  /** Its older versions, oldest first: a claim falls back to the newest that applies to it. */
+  older?: { version: number; pct: string; to: string | null; after: number | null }[];
+};
 
 /** Whether a rate is the sheet's own (not one it falls back to from a parent sheet). */
 export const isOwn = (r: Rate) => (r.level ?? 0) === 0;
@@ -60,6 +68,35 @@ export function rateFor(rates: Rate[] | undefined, grade: string, date: string):
     if (pct !== undefined) return pct;
   }
   return undefined;
+}
+
+/** Whether a version saved after the claim `after` (null: for every claim) applies to a claim. */
+const appliesTo = (after: number | null | undefined, seq: number | null | undefined) =>
+  after == null || seq == null || seq > after;
+
+/** The rates as they apply to a claim (by `seq`, where it stands in the order claims were added):
+ *  each rate's newest version that applies to it; a rate none of whose versions does is left out. */
+export function ratesFor(rates: Rate[] | undefined, seq: number | null | undefined): Rate[] {
+  const out: Rate[] = [];
+  for (const r of rates ?? []) {
+    if (appliesTo(r.after, seq)) {
+      out.push(r);
+      continue;
+    }
+    const v = [...(r.older ?? [])].reverse().find((o) => appliesTo(o.after, seq));
+    if (v) out.push({ ...r, pct: v.pct, to: v.to, version: v.version, after: v.after, older: [] });
+  }
+  return out;
+}
+
+/**
+ * The rate (percent, two decimals) that prices a claim of a grade: the rate in force on the claim's
+ * date (see {@link rateFor}) of the rates that apply to it — a forward-only rate saved after the
+ * claim was added is left out, the claim keeping the rates that applied to it. The rates panel,
+ * preview and calendar show the rate in force ({@link rateFor}) without regard to this.
+ */
+export function claimRate(rates: Rate[] | undefined, grade: string, claim: Claim): string | undefined {
+  return rateFor(ratesFor(rates, claim.seq), grade, claim.date);
 }
 
 function rateAt(rates: Rate[] | undefined, level: number, grade: string, date: string): string | undefined {

@@ -265,7 +265,7 @@ public class RollupService {
         }
         RoundingMode rounding = sheet == null ? RoundingMode.HALF_EVEN
                 : sheet.roundingFor(roundDate(sheetClaims, claim));
-        return Rate.inForce(sheetRates, person.gradeOn(claim.getDate()), claim.getDate())
+        return Rate.inForceFor(sheetRates, person.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq())
                 .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, rounding))
                 .orElse(null);
     }

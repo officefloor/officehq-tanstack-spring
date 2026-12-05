@@ -3,7 +3,7 @@ import type { Claim } from '../claims/claimsQuery';
 import type { Late } from '../claims/overdue';
 import { gradeOn, personTagList } from '../people/peopleQuery';
 import type { Person } from '../people/peopleQuery';
-import { claimDue, NA, rateFor } from './ratesQuery';
+import { claimDue, NA, rateFor, claimRate } from './ratesQuery';
 import type { Rate } from './ratesQuery';
 
 /**
@@ -40,7 +40,7 @@ function sumOfFigures(person: Person, claims: Claim[], rates: Rate[], today: str
   let keptSettled = false;
   for (const c of claims) {
     if (c.personId !== person.id || !countsLive(c, held, today)) continue;
-    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
+    const d = claimDue(c, claimRate(rates, gradeOn(person, c.date), c), floor, late);
     if (d === NA) continue;
     cents += toCents(d);
     // a settled or stated figure is kept; so is one priced at a grade other than today's
@@ -64,7 +64,7 @@ export function splitDue(person: Person, claims: Claim[], rates: Rate[], today: 
   let open = 0;
   for (const c of claims) {
     if (c.personId !== person.id || !countsLive(c, held, today)) continue;
-    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
+    const d = claimDue(c, claimRate(rates, gradeOn(person, c.date), c), floor, late);
     if (d === NA) continue;
     if (c.status === 'SETTLED') settled += toCents(d);
     else if (isOpen(c)) open += toCents(d);
@@ -89,7 +89,7 @@ export function agedDue(person: Person, claims: Claim[], rates: Rate[], today: s
   const buckets = [0, 0, 0];
   for (const c of claims) {
     if (c.personId !== person.id || !isOpen(c) || !countsLive(c, held, today)) continue;
-    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
+    const d = claimDue(c, claimRate(rates, gradeOn(person, c.date), c), floor, late);
     if (d === NA) continue;
     const age = ageInDays(c.date, today);
     buckets[age <= 30 ? 0 : age <= 60 ? 1 : 2] += toCents(d);
@@ -117,7 +117,7 @@ export function tagDue(people: Person[], claims: Claim[], rates: Rate[], today: 
     const person = byId.get(c.personId);
     const tags = [...new Set([...tagList(c), ...(person ? personTagList(person) : [])])];
     if (tags.length === 0 || !person || !countsLive(c, held, today)) continue;
-    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
+    const d = claimDue(c, claimRate(rates, gradeOn(person, c.date), c), floor, late);
     if (d === NA) continue;
     for (const t of tags) cents.set(t, (cents.get(t) ?? 0) + toCents(d));
   }
@@ -136,7 +136,7 @@ export function monthDue(people: Person[], claims: Claim[], rates: Rate[], today
   for (const c of claims) {
     const person = byId.get(c.personId);
     if (!c.date || !person || !countsLive(c, held, today)) continue;
-    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
+    const d = claimDue(c, claimRate(rates, gradeOn(person, c.date), c), floor, late);
     if (d === NA) continue;
     const m = c.date.slice(0, 7);
     cents.set(m, (cents.get(m) ?? 0) + toCents(d));

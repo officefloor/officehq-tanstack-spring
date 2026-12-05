@@ -10,6 +10,10 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface ClaimRepository extends JpaRepository<Claim, Long> {
 
+    /** The highest id any claim in the store (on any sheet) has; 0 when there is none. */
+    @Query("select coalesce(max(c.id), 0) from Claim c")
+    long maxId();
+
     /** The sheet's claims, newest first. */
     List<Claim> findBySheetIdOrderByIdDesc(String sheetId);
 

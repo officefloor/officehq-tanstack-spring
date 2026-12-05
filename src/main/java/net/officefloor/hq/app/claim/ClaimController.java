@@ -37,13 +37,14 @@ public class ClaimController {
     /** A claim as the screen shows it; the amount always carries two decimals; settledDue is the
      *  due fixed at settling (two decimals), null when none was fixed; stated is whether the person's
      *  latest statement bound it, and statedDue the figure it was bound to (null when n/a); log is
-     *  each status it has had, oldest first; lockedBy is who has its editor open (null: no one). */
+     *  each status it has had, oldest first; lockedBy is who has its editor open (null: no one); seq is
+     *  where it stands in the order claims were added (a forward-only rate prices only later ones). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note,
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil,
             int proofs, String splitFrom, String lockedBy, boolean lateEntry,
             LocalDate remindedOn, String ref, String tags, String voidReason, List<CommentLine> comments,
-            Integer batch, List<LineView> lines) {
+            Integer batch, List<LineView> lines, Long seq) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
@@ -54,7 +55,7 @@ public class ClaimController {
                     c.getRemindedOn(), c.getRef() == null ? "" : c.getRef(),
                     c.getTags() == null ? "" : c.getTags(), c.getVoidReason(),
                     comments.stream().map(CommentLine::of).toList(), c.getSettleBatch(),
-                    lines.stream().map(LineView::of).toList());
+                    lines.stream().map(LineView::of).toList(), c.getAddedSeq());
         }
     }
 
