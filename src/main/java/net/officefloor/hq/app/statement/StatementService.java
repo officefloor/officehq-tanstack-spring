@@ -171,15 +171,19 @@ public class StatementService {
         // As the person's due-total on the screen: each holder of a share of a claim takes their part
         // of what it shows, the claim's own person the rest.
         Map<Long, List<net.officefloor.hq.app.claim.ClaimShare>> sharesOf = claimService.shares(sheetId);
-        for (Long claimId : bound.keySet()) {
-            BigDecimal shown = bound.get(claimId);
+        Sheet sheet = sheets.load(sheetId, user);
+        List<Claim> sheetClaims = sharesOf.isEmpty() ? List.of() : claims.findBySheetIdOrderByIdDesc(sheetId);
+        List<Rate> sheetRates = sharesOf.isEmpty() ? List.of() : rates.of(sheetId);
+        for (Claim c : theirs) {
+            BigDecimal shown = bound.get(c.getId());
             if (shown == null) {
                 continue;
             }
             long whole = shown.movePointRight(2).longValueExact();
-            for (net.officefloor.hq.app.claim.ClaimShare s : sharesOf.getOrDefault(claimId, List.of())) {
-                if (people.findByIdAndSheetId(s.getPersonId(), sheetId).isPresent()) {
-                    cents -= s.partOf(whole);
+            for (net.officefloor.hq.app.claim.ClaimShare s : sharesOf.getOrDefault(c.getId(), List.of())) {
+                Person holder = people.findByIdAndSheetId(s.getPersonId(), sheetId).orElse(null);
+                if (holder != null) {
+                    cents -= RollupService.holderPart(sheet, sheetClaims, sheetRates, c, s, holder, whole);
                 }
             }
         }
@@ -198,15 +202,15 @@ public class StatementService {
                     }
                     BigDecimal shown = claimService.shown(sheetId, user, owner, c);
                     if (shown != null) {
-                        cents += s.partOf(shown.movePointRight(2).longValueExact());
-                        kept = true;
+                        cents += RollupService.holderPart(sheet, sheetClaims, sheetRates, c, s, person,
+                                shown.movePointRight(2).longValueExact());
+                        kept = kept || RollupService.pricedFor(sheetRates, c, person);
                     }
                 }
             }
         }
         boolean rateToday = Rate.inForce(rates.of(sheetId),
                 person.gradeOn(today), today).isPresent();
-        Sheet sheet = sheets.load(sheetId, user);
         // the cap covers the person's due-total plus their cut total
         long cut = sheet.getCap() == null ? 0 : pools.getObject().personCutCents(sheet).getOrDefault(person.getId(), 0L);
         cents = sheet.capped(cents, cut);

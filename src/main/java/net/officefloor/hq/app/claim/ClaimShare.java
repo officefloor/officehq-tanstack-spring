@@ -70,4 +70,16 @@ public class ClaimShare {
         return BigDecimal.valueOf(dueCents).multiply(share).divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_EVEN)
                 .longValueExact();
     }
+
+    /**
+     * The holder's part of a live claim (in cents): the claim's amount times the share divided by 100, times
+     * the rate of the holder's grade in force on its date divided by 100, rounded like the claim (0 with no rate).
+     */
+    public long partAt(BigDecimal amount, BigDecimal pct, RoundingMode rounding) {
+        if (pct == null) {
+            return 0;
+        }
+        return amount.multiply(share).multiply(pct).movePointLeft(4).setScale(2, rounding).movePointRight(2)
+                .longValueExact();
+    }
 }

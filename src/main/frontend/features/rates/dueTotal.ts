@@ -4,6 +4,7 @@ import type { Late } from '../claims/overdue';
 import { gradeOn, personTagList } from '../people/peopleQuery';
 import type { Person } from '../people/peopleQuery';
 import { claimDue, NA, rateFor, claimRate } from './ratesQuery';
+import { halfUp } from '../claims/overdue';
 import type { Rate } from './ratesQuery';
 
 /**
@@ -13,7 +14,9 @@ import type { Rate } from './ratesQuery';
  * sheet's today it is n/a, unless a settled or stated claim, one priced at another grade, or one dated by today (priced at a rate since ended) keeps a figure: then it is the sum of
  * the figures there are. The floor in force on a claim's date is applied to its figure first, and an OPEN, overdue claim's late charge is worked out on that floored figure and added. Their open (OPEN or PENDING) claims dated within one of their holds count for nothing, unless a statement binds them.
  * Given the sheet's people, a claim shared with others counts its due less the holders' parts for its
- * own person, and each holder's part (the due times their share / 100, rounded half to even) for them.
+ * own person, and each holder's part for them: the amount times their share / 100 times their own grade's
+ * rate on the claim's date / 100, rounded like the claim (0.00 with no rate); a settled claim keeps its
+ * parts frozen (its settled due times the share / 100, rounded half to even).
  * It is at most the sheet's cap less the person's cut total, not below 0.00 (when there is a cap); n/a is not capped.
  */
 export function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late,
@@ -51,9 +54,34 @@ export function shareOf(dueCents: number, share: string): number {
   return divHalfEven(dueCents * toCents(share), 10000);
 }
 
+/**
+ * A holder's part of a live (unsettled) claim (cents): the claim's amount times their share / 100,
+ * times the rate of the holder's own grade in force on the claim's date / 100, rounded like the
+ * claim; 0 when their grade has no rate.
+ */
+export function holderPart(claim: Claim, holder: Person, share: string, rates: Rate[], late: Late): number {
+  const pct = claimRate(rates, gradeOn(holder, claim.date), claim);
+  if (pct === undefined) return 0;
+  const signed = BigInt(toCents(claim.amount)) * BigInt(toCents(share)) * BigInt(toCents(pct));
+  const abs = signed < 0n ? -signed : signed;
+  const d = 100000000n;
+  const q = abs / d;
+  const r = abs % d;
+  const up = halfUp(claim, late);
+  const rounded = Number(2n * r > d || (2n * r === d && (up || q % 2n === 1n)) ? q + 1n : q);
+  return signed < 0n ? -rounded : rounded;
+}
+
+/** A holder's part of a claim (cents): of a settled claim, frozen as its settled due times their
+ *  share / 100; else worked out at their own grade's rate (see {@link holderPart}). */
+function partOf(claim: Claim, wholeCents: number, holder: Person, share: string, rates: Rate[], late: Late): number {
+  if (claim.status === 'SETTLED' && claim.settledDue !== null) return shareOf(wholeCents, share);
+  return holderPart(claim, holder, share, rates, late);
+}
+
 /** A figure a person takes: of one of their own claims, its due less the parts of those holding a
  *  share of it; of a claim shared with them, their part. */
-type Taken = { claim: Claim; cents: number; own: boolean };
+type Taken = { claim: Claim; cents: number; own: boolean; priced?: boolean };
 
 /**
  * The counting figures (cents, skipping n/a) a person takes: their own claims' (less the parts of
@@ -76,10 +104,16 @@ function takenFigures(person: Person, claims: Claim[], rates: Rate[], today: str
     const whole = toCents(d);
     if (own) {
       let rest = whole;
-      if (people) for (const s of c.shares ?? []) if (byId.has(s.personId)) rest -= shareOf(whole, s.share);
+      if (people) for (const s of c.shares ?? []) {
+        const holder = byId.get(s.personId);
+        if (holder) rest -= partOf(c, whole, holder, s.share, rates, late);
+      }
       out.push({ claim: c, cents: rest, own: true });
     } else if (mine) {
-      out.push({ claim: c, cents: shareOf(whole, mine.share), own: false });
+      // a part priced at no rate (their grade has none on the claim's date) is no figure they keep
+      const priced = (c.status === 'SETTLED' && c.settledDue !== null)
+        || claimRate(rates, gradeOn(person, c.date), c) !== undefined;
+      out.push({ claim: c, cents: partOf(c, whole, person, mine.share, rates, late), own: false, priced });
     }
   }
   return out;
@@ -90,12 +124,12 @@ function sumOfFigures(person: Person, claims: Claim[], rates: Rate[], today: str
   people?: Person[]): string {
   let cents = 0;
   let keptSettled = false;
-  for (const { claim: c, cents: f, own } of takenFigures(person, claims, rates, today, floor, late, people)) {
+  for (const { claim: c, cents: f, own, priced } of takenFigures(person, claims, rates, today, floor, late, people)) {
     cents += f;
-    // a part of a claim shared with them is kept; so is a settled or stated figure, one priced at a grade other than today's
-    if (!own || (c.status === 'SETTLED' && c.settledDue !== null) || isBound(c) || gradeOn(person, c.date) !== gradeOn(person, today)
+    // a part of a claim shared with them is kept when priced at a rate; so is a settled or stated figure, one priced at a grade other than today's
+    if (!own ? priced : ((c.status === 'SETTLED' && c.settledDue !== null) || isBound(c) || gradeOn(person, c.date) !== gradeOn(person, today)
       // so is one priced at a rate in force on its date, though none is today (it has ended)
-      || c.date <= today) {
+      || c.date <= today)) {
       keptSettled = true;
     }
   }

@@ -89,8 +89,10 @@ public class RollupService {
         }
         // Each person's claimed, due and overdue (cents) and whether a figure is kept, by person id.
         Map<Long, long[]> acc = new LinkedHashMap<>();
+        Map<Long, Person> byId = new java.util.HashMap<>();
         for (Person p : listed) {
             acc.put(p.getId(), new long[4]);
+            byId.put(p.getId(), p);
         }
         for (Person p : listed) {
             long[] mine = acc.get(p.getId());
@@ -117,10 +119,12 @@ public class RollupService {
                     if (theirs == null) {
                         continue;
                     }
-                    long part = s.partOf(whole);
+                    long part = holderPart(sheet, sheetClaims, sheetRates, c, s, byId.get(s.getPersonId()), whole);
                     rest -= part;
                     theirs[1] += part;
-                    theirs[3] = 1;
+                    if (pricedFor(sheetRates, c, byId.get(s.getPersonId()))) {
+                        theirs[3] = 1; // a part at no rate (0.00) is no figure the holder keeps
+                    }
                 }
                 mine[1] += rest;
                 if (isOverdue(c, today, sheet == null ? c.getDueBy() : sheet.lateFrom(c.getDueBy(), p.gradeOn(c.getDate()), c.getDate()))) {
@@ -429,6 +433,30 @@ public class RollupService {
         return Rate.inForceFor(sheetRates, person.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq())
                 .map(r -> claim.getAmount().multiply(r.getPct()).movePointLeft(2).setScale(2, rounding))
                 .orElse(null);
+    }
+
+    /**
+     * A holder's part of a claim (cents): of a settled claim, frozen as its settled due times the share / 100;
+     * else the amount times the share / 100 times the rate of the holder's own grade in force on the claim's
+     * date / 100, rounded like the claim (0 when their grade has no rate).
+     */
+    public static long holderPart(Sheet sheet, List<Claim> sheetClaims, List<Rate> sheetRates, Claim claim,
+            ClaimShare share, Person holder, long wholeCents) {
+        if (claim.getStatus() == ClaimStatus.SETTLED && claim.getSettledDue() != null) {
+            return share.partOf(wholeCents);
+        }
+        RoundingMode rounding = sheet == null ? RoundingMode.HALF_EVEN
+                : sheet.roundingFor(roundDate(sheetClaims, claim));
+        BigDecimal pct = Rate.inForceFor(sheetRates, holder.gradeOn(claim.getDate()), claim.getDate(),
+                claim.getAddedSeq()).map(Rate::getPct).orElse(null);
+        return share.partAt(claim.getAmount(), pct, rounding);
+    }
+
+    /** Whether a holder's part of a claim is priced: frozen (settled), or their grade has a rate on its date. */
+    public static boolean pricedFor(List<Rate> sheetRates, Claim claim, Person holder) {
+        return (claim.getStatus() == ClaimStatus.SETTLED && claim.getSettledDue() != null)
+                || Rate.inForceFor(sheetRates, holder.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq())
+                        .isPresent();
     }
 
     /** The date a claim's live figures round by: its own, or for a correction that of the claim it corrects. */
