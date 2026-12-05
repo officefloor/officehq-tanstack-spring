@@ -1,0 +1,107 @@
+diff --git a/src/main/frontend/features/claims/claimsQuery.ts b/src/main/frontend/features/claims/claimsQuery.ts
+index efe6170a5..1fa10ca75 100644
+--- a/src/main/frontend/features/claims/claimsQuery.ts
++++ b/src/main/frontend/features/claims/claimsQuery.ts
+@@ -248,12 +248,23 @@ export function holdsOf(people: { id: number; holds?: HoldSpan[]; retiredFrom?:
+  *  today, and is not an open (OPEN or PENDING) claim that is held itself or dated within a hold of its person, nor one of
+  *  a person whose retirement date today has reached, unless a statement binds it. */
+ export function countsLive(claim: Claim, holds: Holds, today: string): boolean {
++  return countsWith(claim, holds, today, true);
++}
++
++/** Whether a claim counts toward claimed and the claimed-total: as {@link countsLive}, but a hold (its
++ *  person's or its own) does not take it out; only the due figures leave the totals while held. */
++export function countsClaimed(claim: Claim, holds: Holds, today: string): boolean {
++  return countsWith(claim, holds, today, false);
++}
++
++function countsWith(claim: Claim, holds: Holds, today: string, holdsApply: boolean): boolean {
+   if (!counts(claim) || isDeferred(claim, today)) return false;
+   if (!isOpen(claim) || isBound(claim)) return true;
+-  if (claim.held) return false;
+   const info = holds.get(claim.personId);
++  if (info && info.retiredFrom !== null && today !== '' && today >= info.retiredFrom) return false;
++  if (!holdsApply) return true;
++  if (claim.held) return false;
+   if (!info) return true;
+-  if (info.retiredFrom !== null && today !== '' && today >= info.retiredFrom) return false;
+   return !info.spans.some(
+     (h) => (h.from === null || claim.date >= h.from) && (h.to === null || claim.date <= h.to),
+   );
+@@ -279,11 +290,11 @@ export function formatCents(cents: number): string {
+   return `${cents < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+ }
+ 
+-/** The sum of the counting (OPEN, PENDING and SETTLED) claims' amounts, with two decimals, leaving out the
+- *  open claims dated within a hold of their person, the claims deferred as of the sheet's today, and
++/** The sum of the counting (OPEN, PENDING and SETTLED) claims' amounts, with two decimals (a held claim
++ *  still counts), leaving out the open claims of a retired person, the claims deferred as of the sheet's today, and
+  *  the claims that correct another (corrections). */
+ export function claimed(claims: Claim[], held: Holds, today: string): string {
+-  return formatCents(claims.filter((c) => countsLive(c, held, today) && !isCorrection(c)).reduce((sum, c) => sum + toCents(c.amount), 0));
++  return formatCents(claims.filter((c) => countsClaimed(c, held, today) && !isCorrection(c)).reduce((sum, c) => sum + toCents(c.amount), 0));
+ }
+ 
+ /** Open the given claims together, in list order; those that cannot be opened are left as they are. */
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index ab8e00b0c..464477919 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -399,6 +399,18 @@ public class Person {
+      *  the period's end: as {@link #counts(Claim, LocalDate)}, but by that status (null: it was added
+      *  after, and does not count). */
+     public boolean countsAs(Claim claim, net.officefloor.hq.app.claim.ClaimStatus status, LocalDate today) {
++        return countsAs(claim, status, today, true);
++    }
++
++    /** Whether a claim of this person counts toward claimed (and the claimed-total) as of the sheet's
++     *  today: as {@link #counts(Claim, LocalDate)}, but a hold (the person's or the claim's own) does
++     *  not take it out; only the due figures leave the totals while held. */
++    public boolean countsClaimed(Claim claim, LocalDate today) {
++        return countsAs(claim, claim.getStatus(), today, false) && !claim.isDeferredOn(today);
++    }
++
++    private boolean countsAs(Claim claim, net.officefloor.hq.app.claim.ClaimStatus status, LocalDate today,
++            boolean holdsApply) {
+         if (status == null || !status.counts()) {
+             return false;
+         }
+@@ -409,7 +421,13 @@ public class Person {
+         if (!status.isOpen() || (claim.isStated() && status.isBound())) {
+             return true;
+         }
+-        if (claim.isHeld() || isRetiredOn(today)) {
++        if (isRetiredOn(today)) {
++            return false;
++        }
++        if (!holdsApply) {
++            return true;
++        }
++        if (claim.isHeld()) {
+             return false;
+         }
+         return holds.stream().noneMatch(h -> h.covers(claim.getDate()));
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 262b3acaf..4e3855a84 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -79,13 +79,16 @@ public class RollupService {
+             long overdue = 0;
+             boolean kept = false;
+             for (Claim c : sheetClaims) {
+-                if (!c.getPersonId().equals(p.getId()) || !p.counts(c, today)) {
++                if (!c.getPersonId().equals(p.getId())) {
+                     continue;
+                 }
+-                if (!c.isCorrection()) {
+-                    // claimed leaves out the claims that correct another
++                if (!c.isCorrection() && p.countsClaimed(c, today)) {
++                    // claimed leaves out the claims that correct another; a hold does not take a claim out
+                     claimed += cents(c.getAmount());
+                 }
++                if (!p.counts(c, today)) {
++                    continue;
++                }
+                 BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c, p.gradeOn(c.getDate()));
+                 if (figure == null) {
+                     continue;
