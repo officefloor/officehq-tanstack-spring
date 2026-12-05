@@ -45,7 +45,7 @@ public class ClaimController {
             String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil,
             int proofs, int proofReceipts, int proofPhotos, String splitFrom, String lockedBy, boolean lateEntry,
             LocalDate remindedOn, String ref, String tags, String voidReason, List<CommentLine> comments,
-            Integer batch, List<LineView> lines, Long seq, LocalDate reviewDay, boolean waived) {
+            Integer batch, List<LineView> lines, Long seq, LocalDate reviewDay, boolean waived, boolean held) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
@@ -57,7 +57,7 @@ public class ClaimController {
                     c.getTags() == null ? "" : c.getTags(), c.getVoidReason(),
                     comments.stream().map(CommentLine::of).toList(), c.getSettleBatch(),
                     lines.stream().map(LineView::of).toList(), c.getAddedSeq(),
-                    c.getReviewDay(), c.isWaived());
+                    c.getReviewDay(), c.isWaived(), c.isHeld());
         }
     }
 
@@ -439,6 +439,15 @@ public class ClaimController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid RedateRequest request) {
         return view(service.redate(sheetId, userOf(user), id, request.date()));
+    }
+
+    /** Hold an OPEN or PENDING claim, or release it when held. */
+    @PostMapping("/claims/{id}/hold")
+    public ClaimView hold(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return view(service.toggleHold(sheetId, userOf(user), id));
     }
 
     /** Waive the late charge of an OPEN or PENDING claim (a steward). */

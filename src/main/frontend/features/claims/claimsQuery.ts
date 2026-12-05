@@ -51,6 +51,8 @@ export type Claim = {
   stated: boolean;
   /** Whether a steward waived its late charge: it bears none from then on. */
   waived?: boolean;
+  /** Whether the claim is held: while open it counts in no live total, unless a statement binds it. */
+  held?: boolean;
   statedDue: string | null;
   /** The number of the SETTLED claim (same person) this one corrects; null unless it is a correction. */
   corrects: string | null;
@@ -178,6 +180,11 @@ export function splitClaim(sheetId: string, id: number, amount: string, user: st
 }
 
 /** Remind an OPEN or PENDING claim; the server refuses (409) any other status, or a second reminder on the same sheet-today. */
+/** Hold an OPEN or PENDING claim, or release it when held; refused (409) for any other status. */
+export function holdClaim(sheetId: string, id: number, user: string) {
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/hold`, {}, user);
+}
+
 /** Waive an OPEN or PENDING claim's late charge (a steward); refused (403) for anyone else, (409) for any other status or a claim already waived. */
 export function waiveClaim(sheetId: string, id: number, user: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/waive`, {}, user);
@@ -238,11 +245,12 @@ export function holdsOf(people: { id: number; holds?: HoldSpan[]; retiredFrom?: 
 }
 
 /** Whether a claim counts toward the live totals: it counts, is not deferred as of the sheet's
- *  today, and is not an open (OPEN or PENDING) claim dated within a hold of its person, nor one of
+ *  today, and is not an open (OPEN or PENDING) claim that is held itself or dated within a hold of its person, nor one of
  *  a person whose retirement date today has reached, unless a statement binds it. */
 export function countsLive(claim: Claim, holds: Holds, today: string): boolean {
   if (!counts(claim) || isDeferred(claim, today)) return false;
   if (!isOpen(claim) || isBound(claim)) return true;
+  if (claim.held) return false;
   const info = holds.get(claim.personId);
   if (!info) return true;
   if (info.retiredFrom !== null && today !== '' && today >= info.retiredFrom) return false;

@@ -71,6 +71,11 @@ public class Claim {
     @Column(name = "waived", nullable = false)
     private boolean waived;
 
+    /** Whether the claim is held: while open (OPEN or PENDING) it counts in no live total, as a held
+     *  person's claims do, unless a statement binds it. */
+    @Column(name = "held", nullable = false)
+    private boolean held;
+
     /** The figure the latest statement bound this claim to; null when unbound, or when it was n/a. */
     @Column(name = "stated_due", precision = 15, scale = 2)
     private BigDecimal statedDue;
@@ -392,6 +397,7 @@ public class Claim {
         c.tags = tags;
         c.voidReason = voidReason;
         c.waived = waived;
+        c.held = held;
         return c;
     }
 
@@ -442,6 +448,15 @@ public class Claim {
 
     public boolean isWaived() {
         return waived;
+    }
+
+    /** Hold (true) or release (false) the claim. */
+    public void hold(boolean held) {
+        this.held = held;
+    }
+
+    public boolean isHeld() {
+        return held;
     }
 
     /** Re-date the claim: only its date changes (its due-by, number and any bound figure stay). */

@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, useRates, claimRate } from '../rates/ratesQuery';
-import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, type ProofKind, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, waiveClaim, splitClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
+import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, type ProofKind, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, waiveClaim, holdClaim, splitClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
@@ -198,6 +198,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
             <span data-testid="claim-period">{periodOf(periods.data, c.dueBy)?.name ?? ''}</span>{' '}
             <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
+            <span data-testid="claim-held">{c.held ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
             <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
@@ -478,6 +479,19 @@ function ClaimStatusActions({
       ),
   });
 
+  const hold = useSingleMutation({
+    mutationFn: () => holdClaim(sheetId, claim.id, user),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'Your role may not hold or release a claim.'
+          : claim.status !== 'OPEN' && claim.status !== 'PENDING'
+            ? `A ${claim.status} claim cannot be held or released; only an OPEN or PENDING one can.`
+            : 'This claim could not be held or released.',
+      ),
+  });
+
   const defer = useSingleMutation({
     mutationFn: (until: string) => deferClaim(sheetId, claim.id, until, user),
     onSuccess: () => {
@@ -670,6 +684,18 @@ function ClaimStatusActions({
         }}
       >
         Waive late charge
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="claim-hold"
+        disabled={hold.isPending}
+        onClick={() => {
+          setError('');
+          onAct();
+          hold.mutate();
+        }}
+      >
+        {claim.held ? 'Release' : 'Hold'}
       </button>{' '}
       <input
         type="date"

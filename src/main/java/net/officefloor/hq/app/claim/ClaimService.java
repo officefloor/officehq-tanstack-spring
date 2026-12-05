@@ -1179,6 +1179,31 @@ public class ClaimService {
     }
 
     /**
+     * Hold an OPEN or PENDING claim, or release it when it is held (CLAIM_HELD / CLAIM_RELEASED). A held
+     * open claim counts in no live total, as a held person's claims do, unless a statement binds it.
+     * Refused (409) for a claim in any other status.
+     */
+    @Transactional
+    public Claim toggleHold(String sheetId, String user, long id) {
+        sheets.load(sheetId, user);
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (!claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only an OPEN or PENDING claim can be held or released; this one is " + claim.getStatus());
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        boolean hold = !claim.isHeld();
+        claim.hold(hold);
+        Claim saved = claims.saveAndFlush(claim);
+        record(hold ? "CLAIM_HELD" : "CLAIM_RELEASED", user, person, saved, saved.getNumber());
+        rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
+    /**
      * Refuse (409) opening a claim whose due-by falls in a period with a cap when its person already has
      * that many OPEN or PENDING claims in that period.
      */

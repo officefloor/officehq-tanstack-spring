@@ -389,7 +389,7 @@ public class Person {
 
     /** Whether a claim of this person counts toward the live totals as of the sheet's today: a
      *  counting status, not deferred then, and not an open (OPEN or PENDING) claim dated within one of
-     *  their holds, nor one of theirs once today has reached their retirement date, unless a
+     *  their holds, nor one held itself, nor one of theirs once today has reached their retirement date, unless a
      *  statement binds it. */
     public boolean counts(Claim claim, LocalDate today) {
         return countsAs(claim, claim.getStatus(), today) && !claim.isDeferredOn(today);
@@ -409,7 +409,7 @@ public class Person {
         if (!status.isOpen() || (claim.isStated() && status.isBound())) {
             return true;
         }
-        if (isRetiredOn(today)) {
+        if (claim.isHeld() || isRetiredOn(today)) {
             return false;
         }
         return holds.stream().noneMatch(h -> h.covers(claim.getDate()));
