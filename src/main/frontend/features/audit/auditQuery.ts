@@ -13,3 +13,8 @@ export function fetchAuditLines(sheetId: string, name: string, user: string) {
 export function fetchClaimTimeline(sheetId: string, claimId: number, user: string) {
   return getJson<string[]>(`${base(sheetId)}/claims/${claimId}/timeline`, user);
 }
+
+/** The sheet's activity: one "<user> <EVENT> <count>" line per user and event, sorted by user then event. */
+export function fetchActivity(sheetId: string, user: string) {
+  return getJson<string[]>(`${base(sheetId)}/activity`, user);
+}

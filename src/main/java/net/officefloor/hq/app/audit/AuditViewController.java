@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.TreeMap;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
@@ -113,6 +114,33 @@ public class AuditViewController {
                     .map(Person::getOriginSheetId)
                     .ifPresent(origin -> out.addAll(linesFromOrigin(origin, sheetId, wanted)));
         }
+        return out;
+    }
+
+    /**
+     * The sheet's activity: for every user (by=) and every event in the sheet's audit lines, one line
+     * "&lt;user&gt; &lt;EVENT&gt; &lt;count&gt;", sorted by user then event.
+     */
+    @GetMapping("/activity")
+    public List<String> activity(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId) {
+        TreeMap<String, TreeMap<String, Integer>> counts = new TreeMap<>();
+        for (String line : audit.linesOf(sheetId)) {
+            String[] words = line.split(" ");
+            String user = null;
+            for (int i = 2; i < words.length; i++) {
+                if (words[i].startsWith("by=")) {
+                    user = words[i].substring(3);
+                    break;
+                }
+            }
+            if (user == null || words[0].isEmpty()) {
+                continue;
+            }
+            counts.computeIfAbsent(user, u -> new TreeMap<>()).merge(words[0], 1, Integer::sum);
+        }
+        List<String> out = new ArrayList<>();
+        counts.forEach((user, events) -> events.forEach((event, n) -> out.add(user + " " + event + " " + n)));
         return out;
     }
 
