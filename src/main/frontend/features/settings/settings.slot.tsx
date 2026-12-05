@@ -5,6 +5,7 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
+import { peopleShownKey } from '../crews/crewsQuery';
 import { ALERT_THRESHOLD, CAP, DATED_KEYS, DEFAULT_GRADE, FISCAL_START_MONTH, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PARENT, POT, PROOF_KINDS, PROOF_THRESHOLD, ROLES, ROUNDING, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
 import { poolsKey } from '../pools/poolsQuery';
 import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuery';
@@ -970,6 +971,7 @@ function RoleForm({ sheetId, user }: { sheetId: string; user: string }) {
     mutationFn: (v: { name: string; role: string }) => setRole(sheetId, v.name, v.role, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: rolesKey(sheetId) });
+      await queryClient.invalidateQueries({ queryKey: peopleShownKey(sheetId) });
       setName('');
       setRoleValue('');
     },

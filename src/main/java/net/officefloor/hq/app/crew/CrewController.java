@@ -36,9 +36,20 @@ public class CrewController {
     }
 
     private final CrewService service;
+    private final PeopleShownService shown;
 
-    public CrewController(CrewService service) {
+    public CrewController(CrewService service, PeopleShownService shown) {
         this.service = service;
+        this.shown = shown;
+    }
+
+    /** The rows of the people list the signed-in user sees: all of them, unless they are restricted
+     *  (then only their own person and the people of the crews it leads or belongs to). */
+    @GetMapping("/shown")
+    public PeopleShownService.PeopleShown shown(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return shown.shown(sheetId, userOf(user));
     }
 
     @GetMapping

@@ -20,6 +20,7 @@ import type { Rate } from '../rates/ratesQuery';
 import { dueTotal } from '../rates/dueTotal';
 import { useSheetToday } from '../sheet/sheetQuery';
 import { useFloor, useLate } from '../settings/settingsQuery';
+import { usePeopleShown } from '../crews/crewsQuery';
 import type { Late } from '../claims/overdue';
 
 /** The keys the people list can be sorted by on the screen; `added` is list order. */
@@ -66,6 +67,8 @@ function People() {
   const [sheetId] = useSheetId();
   const sheet = useSheet(sheetId, user);
   const people = usePeople(sheetId, user, sheet.isSuccess);
+  // A restricted user sees only some of the rows; until that is known, no row is shown.
+  const shown = usePeopleShown(sheetId, user, sheet.isSuccess);
   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
   const [showRetired] = useShowRetired();
   // How this user's screen sorts the list (URL search param `sort`); list order by default.
@@ -135,7 +138,9 @@ function People() {
         </thead>
         <tbody>
           {sortPeople(
-            (people.data ?? []).filter((p) => showRetired || !p.retired),
+            (shown.data ? (people.data ?? []) : [])
+              .filter((p) => showRetired || !p.retired)
+              .filter((p) => !shown.data?.restricted || shown.data.ids.includes(p.id)),
             sortKey,
             { claims: claims.data, rates: rates.data, today, floor, late },
           ).map((p) => (

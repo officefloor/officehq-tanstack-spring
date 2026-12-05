@@ -52,8 +52,9 @@ export type DatedKey = (typeof DATED_KEYS)[number];
 export const GRADES = ['A', 'B', 'C'] as const;
 export type Grade = (typeof GRADES)[number];
 
-/** The roles a user name can be given: a viewer sees everything and can change nothing. */
-export const ROLES = ['clerk', 'steward', 'viewer'] as const;
+/** The roles a user name can be given: a viewer sees everything and can change nothing; a restricted
+ *  user sees on the people list only their own person and the people of the crews it leads or belongs to. */
+export const ROLES = ['clerk', 'steward', 'viewer', 'restricted'] as const;
 
 /** The roles a permission entry can name. */
 export const PERM_ROLE_NAMES = ['clerk', 'steward'] as const;

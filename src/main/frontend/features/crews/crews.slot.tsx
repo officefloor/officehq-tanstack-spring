@@ -50,6 +50,7 @@ function CrewRow({ crew, people, sheetId, user }: { crew: Crew; people: Person[]
     onSuccess: async () => {
       // a crew is also a pool: its pool follows the crew
       await queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) });
+      await queryClient.invalidateQueries({ queryKey: peopleShownKey(sheetId) });
       await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
     },
     onError: (e) =>
@@ -146,6 +147,7 @@ function Crews() {
     onSuccess: async () => {
       // a crew is also a pool: its pool follows the crew
       await queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) });
+      await queryClient.invalidateQueries({ queryKey: peopleShownKey(sheetId) });
       await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
       setName('');
     },

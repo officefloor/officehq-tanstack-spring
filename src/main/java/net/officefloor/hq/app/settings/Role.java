@@ -2,9 +2,13 @@ package net.officefloor.hq.app.settings;
 
 import java.util.Optional;
 
-/** The role a user name holds on a sheet. Any name without one is a clerk. A viewer sees everything and can change nothing. */
+/**
+ * The role a user name holds on a sheet. Any name without one is a clerk. A viewer sees everything and can change nothing.
+ * A restricted user acts as a clerk, but the people list shows them only the people of the crews they lead or belong to
+ * (by the person with the user's name) and that person themselves.
+ */
 public enum Role {
-    CLERK, STEWARD, VIEWER;
+    CLERK, STEWARD, VIEWER, RESTRICTED;
 
     /** The role as it is written (lower case). */
     public String value() {

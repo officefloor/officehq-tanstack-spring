@@ -110,7 +110,7 @@ public class SettingsService {
             return out;
         }
         for (String part : value.split(",", -1)) {
-            Role r = Role.parse(part.trim()).filter(x -> x != Role.VIEWER).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            Role r = Role.parse(part.trim()).filter(x -> x != Role.VIEWER && x != Role.RESTRICTED).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "A permission is a comma separated list of roles: clerk, steward"));
             if (!out.contains(r)) {
                 out.add(r);
@@ -125,7 +125,9 @@ public class SettingsService {
         Sheet sheet = sheets.load(sheetId, user);
         List<Role> roles = sheet.inForce(permissionKey(action), null).map(DatedSetting::getValue)
                 .map(SettingsService::parseRoles).filter(r -> !r.isEmpty()).orElse(PERMISSIONS.get(action));
-        return roles.contains(roleOf(sheetId, user));
+        Role role = roleOf(sheetId, user);
+        // a restricted user takes actions as a clerk does: only what they see is restricted
+        return roles.contains(role == Role.RESTRICTED ? Role.CLERK : role);
     }
 
     /** Refuse (403) an action the user name's role is not allowed on the sheet. */

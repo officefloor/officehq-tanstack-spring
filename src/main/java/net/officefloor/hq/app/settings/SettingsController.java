@@ -167,7 +167,7 @@ public class SettingsController {
         return service.roles(sheetId, userOf(user)).stream().map(RoleView::of).toList();
     }
 
-    /** Assign a role (clerk, steward or viewer) to a user name; any other role is refused (400). */
+    /** Assign a role (clerk, steward, viewer or restricted) to a user name; any other role is refused (400). */
     @PutMapping("/roles/{name}")
     public RoleView setRole(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
@@ -175,7 +175,7 @@ public class SettingsController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid @NotNull RoleRequest request) {
         Role role = Role.parse(request.role().trim())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "A role is clerk, steward or viewer"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "A role is clerk, steward, viewer or restricted"));
         return RoleView.of(service.setRole(sheetId, userOf(user), name.trim(), role));
     }
 
