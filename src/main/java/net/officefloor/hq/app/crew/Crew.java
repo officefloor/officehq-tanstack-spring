@@ -7,7 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** A named crew on a sheet, led by one of its people. */
+/** A named crew on a sheet, led by one of its people (no lead once that person leaves the sheet). */
 @Entity
 @Table(name = "crew")
 public class Crew {
@@ -22,7 +22,7 @@ public class Crew {
     @Column(name = "name", nullable = false, length = 200)
     private String name;
 
-    @Column(name = "lead_id", nullable = false)
+    @Column(name = "lead_id")
     private Long leadId;
 
     protected Crew() {

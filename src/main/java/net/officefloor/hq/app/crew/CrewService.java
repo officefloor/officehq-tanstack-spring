@@ -30,8 +30,9 @@ public class CrewService {
     public record MemberSummary(long personId, String name) {
     }
 
-    /** A crew with its lead and members (in the order added). */
-    public record CrewSummary(long id, String name, long leadId, String lead, List<MemberSummary> members) {
+    /** A crew with its lead and members (in the order added); a lead no longer on the sheet (moved
+     *  away) leaves leadId null and lead blank, the crew staying with its members. */
+    public record CrewSummary(long id, String name, Long leadId, String lead, List<MemberSummary> members) {
     }
 
     private final CrewRepository crews;
@@ -77,10 +78,8 @@ public class CrewService {
         List<CrewSummary> out = new ArrayList<>();
         for (Crew c : all) {
             Person lead = byId.get(c.getLeadId());
-            if (lead == null) {
-                continue;
-            }
-            out.add(new CrewSummary(c.getId(), c.getName(), lead.getId(), lead.getName(), byCrew.get(c.getId())));
+            out.add(new CrewSummary(c.getId(), c.getName(), lead == null ? null : lead.getId(),
+                    lead == null ? "" : lead.getName(), byCrew.get(c.getId())));
         }
         return out;
     }

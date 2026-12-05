@@ -5,8 +5,9 @@ import { sheetKey } from '../sheet/sheetQuery';
 /** A member of a crew (never its lead). */
 export type CrewMember = { personId: number; name: string };
 
-/** A crew on the sheet: its name, its lead (a person) and its members, in the order added. */
-export type Crew = { id: number; name: string; leadId: number; lead: string; members: CrewMember[] };
+/** A crew on the sheet: its name, its lead (a person; null and '' once the lead has left the
+ *  sheet) and its members, in the order added. */
+export type Crew = { id: number; name: string; leadId: number | null; lead: string; members: CrewMember[] };
 
 // Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
 export const crewsKey = (sheetId: string) => [...sheetKey(sheetId), 'crews'] as const;

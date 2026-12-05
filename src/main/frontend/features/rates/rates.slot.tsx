@@ -16,7 +16,8 @@ import { useFloor, useLate } from '../settings/settingsQuery';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // The sheet's rates: a form that sets a grade's rate from a date, the rate in force on the sheet's
-// today for each grade, and every rate each grade has, by from-date.
+// today for each grade, every rate each grade has, by from-date, and the rate calendar: the rate in
+// force on the first of each month of the sheet's today's calendar year (n/a when none).
 function Rates() {
   const [user] = useCurrentUser();
   const [sheetId] = useSheetId();
@@ -24,6 +25,9 @@ function Rates() {
   const rates = useRates(sheetId, user, sheet.isSuccess);
 
   if (!user || !sheet.data) return null;
+  // The rate calendar: the first of each month of the sheet's today's calendar year (yyyy-MM).
+  const year = sheet.data.today.slice(0, 4);
+  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
 
   return (
     <section data-testid="rates">
@@ -38,6 +42,9 @@ function Rates() {
             <th>Grade</th>
             <th>Rate in force today (%)</th>
             <th>Rates by from-date</th>
+            {months.map((m) => (
+              <th key={m}>{m}</th>
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -64,6 +71,14 @@ function Rates() {
                     ))}
                   </ul>
                 </td>
+                {months.map((m) => {
+                  const mp = rateFor(rates.data, g, `${m}-01`);
+                  return (
+                    <td key={m} data-testid={`rate-month-${g}-${m}`}>
+                      {rates.data ? (mp === undefined ? NA : mp) : ''}
+                    </td>
+                  );
+                })}
               </tr>
             );
           })}

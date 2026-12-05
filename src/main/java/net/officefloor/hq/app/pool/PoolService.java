@@ -184,10 +184,8 @@ public class PoolService {
         List<PoolSummary> out = new ArrayList<>();
         for (Crew c : all) {
             List<Person> people = byCrew.get(c.getId());
-            if (people.isEmpty() || !people.get(0).getId().equals(c.getLeadId())) {
-                continue; // a crew whose lead is gone is not listed, as on the crews list
-            }
-            List<BigDecimal> shares = equalShares(people.size());
+            // a crew whose lead is gone (moved away) shares among its members alone, as on the crews list
+            List<BigDecimal> shares = people.isEmpty() ? List.of() : equalShares(people.size());
             List<MemberSummary> list = new ArrayList<>();
             for (int i = 0; i < people.size(); i++) {
                 Person person = people.get(i);
