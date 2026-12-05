@@ -1,0 +1,53 @@
+diff --git a/src/main/frontend/features/rates/due.slot.tsx b/src/main/frontend/features/rates/due.slot.tsx
+index 7d733875c..038f8142d 100644
+--- a/src/main/frontend/features/rates/due.slot.tsx
++++ b/src/main/frontend/features/rates/due.slot.tsx
+@@ -12,6 +12,39 @@ import { NA, useRates } from './ratesQuery';
+ import type { Rate } from './ratesQuery';
+ import type { Claim } from '../claims/claimsQuery';
+ import type { Late } from '../claims/overdue';
++import { overdueOf } from '../claims/overdue.slot';
++
++/** Integer division rounded half to even. */
++function divHalfEven(n: number, d: number): number {
++  const q = Math.floor(n / d);
++  const r = n - q * d;
++  if (2 * r > d || (2 * r === d && q % 2 !== 0)) return q + 1;
++  return q;
++}
++
++/** A person's score: their settled figures (cents) / 100, minus 5 per counting overdue claim,
++ *  rounded half to even to a whole number. */
++export function scoreOf(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): number {
++  const settled = splitDue(person, claims, rates, today, floor, late).settled;
++  const overdue = overdueOf(person, claims, rates, floor, late).count;
++  // in hundredths of a point: settled cents / 100 -> points = settled / 10000
++  const v = divHalfEven(settled - 50000 * overdue, 10000);
++  return v === 0 ? 0 : v;
++}
++
++// The "Score" column of the people table.
++function ScoreCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
++  const claims = useClaims(sheetId, user);
++  const rates = useRates(sheetId, user);
++  const today = useSheetToday(sheetId, user);
++  const floor = useFloor(sheetId, user);
++  const late = useLate(sheetId, user);
++  return (
++    <td data-testid="person-score">
++      {claims.data && rates.data && today && floor && late ? String(scoreOf(person, claims.data, rates.data, today, floor, late)) : ''}
++    </td>
++  );
++}
+ 
+ // The "Due" column of the people table: each person's due-total.
+ function DueCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
+@@ -265,6 +298,8 @@ export const contributions = [
+   PersonColumnCells.fill({ order: 15.6, Component: AgedCells }),
+   PersonColumnHeads.fill({ order: 15.65, Component: () => (<><th>Settled</th><th>Open</th></>) }),
+   PersonColumnCells.fill({ order: 15.65, Component: SplitCells }),
++  PersonColumnHeads.fill({ order: 15.66, Component: () => <th>Score</th> }),
++  PersonColumnCells.fill({ order: 15.66, Component: ScoreCell }),
+   HomeMain.fill({ order: 21, Component: DueTotal }),
+   HomeMain.fill({ order: 21.1, Component: SplitTotals }),
+   HomeMain.fill({ order: 21.15, Component: AgedTotals }),
