@@ -399,6 +399,18 @@ public class Person {
      *  the period's end: as {@link #counts(Claim, LocalDate)}, but by that status (null: it was added
      *  after, and does not count). */
     public boolean countsAs(Claim claim, net.officefloor.hq.app.claim.ClaimStatus status, LocalDate today) {
+        return countsAs(claim, status, today, true);
+    }
+
+    /** Whether a claim of this person counts toward claimed (and the claimed-total) as of the sheet's
+     *  today: as {@link #counts(Claim, LocalDate)}, but a hold (the person's or the claim's own) does
+     *  not take it out; only the due figures leave the totals while held. */
+    public boolean countsClaimed(Claim claim, LocalDate today) {
+        return countsAs(claim, claim.getStatus(), today, false) && !claim.isDeferredOn(today);
+    }
+
+    private boolean countsAs(Claim claim, net.officefloor.hq.app.claim.ClaimStatus status, LocalDate today,
+            boolean holdsApply) {
         if (status == null || !status.counts()) {
             return false;
         }
@@ -409,7 +421,13 @@ public class Person {
         if (!status.isOpen() || (claim.isStated() && status.isBound())) {
             return true;
         }
-        if (claim.isHeld() || isRetiredOn(today)) {
+        if (isRetiredOn(today)) {
+            return false;
+        }
+        if (!holdsApply) {
+            return true;
+        }
+        if (claim.isHeld()) {
             return false;
         }
         return holds.stream().noneMatch(h -> h.covers(claim.getDate()));

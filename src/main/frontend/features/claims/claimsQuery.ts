@@ -248,12 +248,23 @@ export function holdsOf(people: { id: number; holds?: HoldSpan[]; retiredFrom?: 
  *  today, and is not an open (OPEN or PENDING) claim that is held itself or dated within a hold of its person, nor one of
  *  a person whose retirement date today has reached, unless a statement binds it. */
 export function countsLive(claim: Claim, holds: Holds, today: string): boolean {
+  return countsWith(claim, holds, today, true);
+}
+
+/** Whether a claim counts toward claimed and the claimed-total: as {@link countsLive}, but a hold (its
+ *  person's or its own) does not take it out; only the due figures leave the totals while held. */
+export function countsClaimed(claim: Claim, holds: Holds, today: string): boolean {
+  return countsWith(claim, holds, today, false);
+}
+
+function countsWith(claim: Claim, holds: Holds, today: string, holdsApply: boolean): boolean {
   if (!counts(claim) || isDeferred(claim, today)) return false;
   if (!isOpen(claim) || isBound(claim)) return true;
-  if (claim.held) return false;
   const info = holds.get(claim.personId);
+  if (info && info.retiredFrom !== null && today !== '' && today >= info.retiredFrom) return false;
+  if (!holdsApply) return true;
+  if (claim.held) return false;
   if (!info) return true;
-  if (info.retiredFrom !== null && today !== '' && today >= info.retiredFrom) return false;
   return !info.spans.some(
     (h) => (h.from === null || claim.date >= h.from) && (h.to === null || claim.date <= h.to),
   );
@@ -279,11 +290,11 @@ export function formatCents(cents: number): string {
   return `${cents < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }
 
-/** The sum of the counting (OPEN, PENDING and SETTLED) claims' amounts, with two decimals, leaving out the
- *  open claims dated within a hold of their person, the claims deferred as of the sheet's today, and
+/** The sum of the counting (OPEN, PENDING and SETTLED) claims' amounts, with two decimals (a held claim
+ *  still counts), leaving out the open claims of a retired person, the claims deferred as of the sheet's today, and
  *  the claims that correct another (corrections). */
 export function claimed(claims: Claim[], held: Holds, today: string): string {
-  return formatCents(claims.filter((c) => countsLive(c, held, today) && !isCorrection(c)).reduce((sum, c) => sum + toCents(c.amount), 0));
+  return formatCents(claims.filter((c) => countsClaimed(c, held, today) && !isCorrection(c)).reduce((sum, c) => sum + toCents(c.amount), 0));
 }
 
 /** Open the given claims together, in list order; those that cannot be opened are left as they are. */

@@ -79,12 +79,15 @@ public class RollupService {
             long overdue = 0;
             boolean kept = false;
             for (Claim c : sheetClaims) {
-                if (!c.getPersonId().equals(p.getId()) || !p.counts(c, today)) {
+                if (!c.getPersonId().equals(p.getId())) {
                     continue;
                 }
-                if (!c.isCorrection()) {
-                    // claimed leaves out the claims that correct another
+                if (!c.isCorrection() && p.countsClaimed(c, today)) {
+                    // claimed leaves out the claims that correct another; a hold does not take a claim out
                     claimed += cents(c.getAmount());
+                }
+                if (!p.counts(c, today)) {
+                    continue;
                 }
                 BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c, p.gradeOn(c.getDate()));
                 if (figure == null) {
