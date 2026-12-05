@@ -143,7 +143,8 @@ export function claimDue(claim: Claim, pct: string | undefined, floor: string, l
   const figure = claimFigure(claim, pct, floor, late);
   if (figure === NA) return NA;
   const cents = toCents(figure);
-  if (isCorrection(claim) || claim.settledDue !== null) return formatCents(cents);
+  // a settled claim's figure stays frozen; a stated claim's bound due is as shown when it was bound
+  if (isCorrection(claim) || claim.settledDue !== null || isBound(claim)) return formatCents(cents);
   return formatCents(Math.max(cents + lateCents(claim, cents, late), toCents(floorOn(late, claim.date, floor))));
 }
 

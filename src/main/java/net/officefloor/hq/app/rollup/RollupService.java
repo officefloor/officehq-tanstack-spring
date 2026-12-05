@@ -329,6 +329,9 @@ public class RollupService {
         if (claim.isCorrection() || claim.getSettledDue() != null) {
             return figure; // a correction has no floor and no charge; a settled figure stays frozen
         }
+        if (claim.isStated() && claim.getStatus().isBound()) {
+            return figure; // a statement bound the due as shown then, late charge and floor included
+        }
         if (sheet == null) {
             return figure == null || figure.compareTo(Sheet.DEFAULT_FLOOR) >= 0 ? figure : Sheet.DEFAULT_FLOOR;
         }

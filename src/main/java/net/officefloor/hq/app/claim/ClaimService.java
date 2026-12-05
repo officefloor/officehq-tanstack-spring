@@ -1364,6 +1364,9 @@ public class ClaimService {
         if (claim.getSettledDue() != null) {
             return figure; // a settled figure stays frozen
         }
+        if (claim.isStated() && status.isBound()) {
+            return figure; // a statement bound the due as shown then, late charge and floor included
+        }
         boolean open = status.isOpen() && !claim.isWaived() && !claim.isDeferredOn(sheets.today(sheetId, user));
         // The late charge is worked out on the figure alone; the floor in force on the claim's date is applied last.
         return sheets.floored(sheetId, sheets.withLateCharge(sheetId, user, figure, open,
@@ -1372,8 +1375,8 @@ public class ClaimService {
     }
 
     /**
-     * The figure under a claim's late charge: the due fixed when it was settled, else the figure its latest
-     * statement bound it to (a PENDING claim too), else its due now; null for n/a.
+     * The figure under a claim's late charge: the due fixed when it was settled, else the due its latest
+     * statement bound it to as shown then (late charge included; a PENDING claim too), else its due now; null for n/a.
      */
     public BigDecimal figure(String sheetId, Person person, Claim claim) {
         return figure(sheetId, person, claim, claim.getStatus());

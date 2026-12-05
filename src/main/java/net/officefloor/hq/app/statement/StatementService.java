@@ -150,10 +150,10 @@ public class StatementService {
             if (!person.counts(c, today)) {
                 continue;
             }
-            // The statement binds the rate figure (under the late charge and floor); its due-total is what each claim shows.
-            BigDecimal figure = claimService.figure(sheetId, person, c);
+            // The statement binds each claim's due as shown now, late charge and floor included (a claim
+            // already bound keeps the figure it shows); its due-total is what each claim shows.
             BigDecimal shown = claimService.shown(sheetId, user, person, c);
-            if (figure != null) {
+            if (shown != null) {
                 cents += shown.movePointRight(2).longValueExact();
                 if ((c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null) || (c.isStated() && c.getStatus().isBound())
                         || !Objects.equals(person.gradeOn(c.getDate()), person.gradeOn(today))
@@ -162,7 +162,7 @@ public class StatementService {
                     kept = true;
                 }
             }
-            bound.put(c.getId(), figure);
+            bound.put(c.getId(), shown);
         }
         boolean rateToday = Rate.inForce(rates.of(sheetId),
                 person.gradeOn(today), today).isPresent();
