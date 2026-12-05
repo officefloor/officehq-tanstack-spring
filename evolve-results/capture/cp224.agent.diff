@@ -1,0 +1,287 @@
+diff --git a/src/main/frontend/features/claims/overdue.ts b/src/main/frontend/features/claims/overdue.ts
+index 7af4fdefc..acebf34de 100644
+--- a/src/main/frontend/features/claims/overdue.ts
++++ b/src/main/frontend/features/claims/overdue.ts
+@@ -41,12 +41,15 @@ export function lateFrom(claim: Claim, late: Late): string {
+  *  terms (days), its late percent (two decimals), its policy date (yyyy-MM-dd; the sheet's today when
+  *  blank) and, by person and number, the date of each numbered claim (a correction rounds by the
+  *  date of the claim it corrects). It also carries the sheet's cap (two decimals; null or absent for
+- *  none), which holds each person's due-total. */
++ *  none), which holds each person's due-total, and each person's cut total in cents (by person id; absent:
++ *  0): the cap covers a person's due-total plus their cut total. */
+ export type Late = { today: string; terms: number; latePct: string; policyDate: string; dates: Map<string, string>; cap?: string | null; floors?: DatedValue[]; latePcts?: DatedValue[];
+   /** The rounding mode by date (half-up, half-even; null: none, rounding goes by the policy date). */
+   roundings?: DatedValue[];
+   /** Each grade's grace days by date, and the sheet's people by id (whose grade on a claim's date picks them). */
+-  graces?: Record<string, DatedValue[]>; persons?: Map<number, Pick<Person, 'grade' | 'grades'>> };
++  graces?: Record<string, DatedValue[]>; persons?: Map<number, Pick<Person, 'grade' | 'grades'>>;
++  /** Each person's cut total in cents, by person id (a person not listed has none). */
++  cuts?: Map<number, number> };
+ 
+ /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
+ export type DatedValue = { from: string | null; value: string | null };
+diff --git a/src/main/frontend/features/rates/dueTotal.ts b/src/main/frontend/features/rates/dueTotal.ts
+index 8e9f926a8..d82a4abf8 100644
+--- a/src/main/frontend/features/rates/dueTotal.ts
++++ b/src/main/frontend/features/rates/dueTotal.ts
+@@ -14,26 +14,27 @@ import type { Rate } from './ratesQuery';
+  * the figures there are. The floor in force on a claim's date is applied to its figure first, and an OPEN, overdue claim's late charge is worked out on that floored figure and added. Their open (OPEN or PENDING) claims dated within one of their holds count for nothing, unless a statement binds them.
+  * Given the sheet's people, a claim shared with others counts its due less the holders' parts for its
+  * own person, and each holder's part (the due times their share / 100, rounded half to even) for them.
+- * It is at most the sheet's cap (when there is one); n/a is not capped.
++ * It is at most the sheet's cap less the person's cut total, not below 0.00 (when there is a cap); n/a is not capped.
+  */
+ export function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late,
+   people?: Person[]): string {
+-  return capped(sumOfFigures(person, claims, rates, today, floor, late, people), late.cap).total;
++  return capped(sumOfFigures(person, claims, rates, today, floor, late, people), late.cap, late.cuts?.get(person.id) ?? 0).total;
+ }
+ 
+-/** A person's excess: by how much the sum of their figures is above the sheet's cap; 0.00 when it
++/** A person's excess: by how much the sum of their figures is above the sheet's cap less their cut
++ *  total (not below 0.00); 0.00 when it
+  *  is not (or there is no cap, or their due-total is n/a). */
+ export function excess(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late,
+   people?: Person[]): string {
+-  return capped(sumOfFigures(person, claims, rates, today, floor, late, people), late.cap).excess;
++  return capped(sumOfFigures(person, claims, rates, today, floor, late, people), late.cap, late.cuts?.get(person.id) ?? 0).excess;
+ }
+ 
+-/** A sum of figures held to the cap (null/absent: none): the capped total, and the excess above
+- *  it. n/a is not capped. */
+-function capped(sum: string, cap: string | null | undefined): { total: string; excess: string } {
++/** A sum of figures held to the cap (null/absent: none) less the person's cut total (cents), not
++ *  below 0: the capped total, and the excess above it. n/a is not capped. */
++function capped(sum: string, cap: string | null | undefined, cutCents: number): { total: string; excess: string } {
+   if (sum === NA || !cap) return { total: sum, excess: '0.00' };
+   const s = toCents(sum);
+-  const c = toCents(cap);
++  const c = Math.max(0, toCents(cap) - cutCents);
+   return s > c ? { total: formatCents(c), excess: formatCents(s - c) } : { total: sum, excess: '0.00' };
+ }
+ 
+diff --git a/src/main/frontend/features/settings/settingsQuery.ts b/src/main/frontend/features/settings/settingsQuery.ts
+index e4e9a86e9..45cd25c36 100644
+--- a/src/main/frontend/features/settings/settingsQuery.ts
++++ b/src/main/frontend/features/settings/settingsQuery.ts
+@@ -7,6 +7,9 @@ import { numberKey } from '../claims/overdue';
+ import { usePeople } from '../people/peopleQuery';
+ import type { Person } from '../people/peopleQuery';
+ import type { Claim } from '../claims/claimsQuery';
++import { toCents } from '../claims/claimsQuery';
++import { usePools } from '../pools/poolsQuery';
++import type { Pool } from '../pools/poolsQuery';
+ import type { DatedValue, Late } from '../claims/overdue';
+ 
+ /** A role a user name holds on the sheet; any name without one is a clerk. */
+@@ -187,7 +190,8 @@ export function useLate(sheetId: string, user: string, enabled = true): Late | u
+   const today = useSheetToday(sheetId, user);
+   const claims = useClaims(sheetId, user, enabled).data;
+   const people = usePeople(sheetId, user, enabled).data;
+-  return useMemo(() => lateOf(settings, today, claims, people), [settings, today, claims, people]);
++  const pools = usePools(sheetId, user, enabled).data;
++  return useMemo(() => lateOf(settings, today, claims, people, pools), [settings, today, claims, people, pools]);
+ }
+ 
+ /** What a claim's late charge depends on, worked out from the sheet's loaded data (see useLate). */
+@@ -196,13 +200,19 @@ export function lateOf(
+   today: string,
+   claims: Claim[] | undefined,
+   people: Person[] | undefined,
++  pools?: Pool[] | undefined,
+ ): Late | undefined {
+   if (!settings || !today || !claims || !people) return undefined;
++  if (settings.cap && !pools) return undefined; // the cap covers each person's cut total too
++  const cuts = new Map<number, number>();
++  for (const p of pools ?? []) for (const m of p.members) {
++    if (m.personId != null && m.cut != null) cuts.set(m.personId, (cuts.get(m.personId) ?? 0) + toCents(m.cut));
++  }
+   const persons = new Map(people.map((p) => [p.id, p]));
+   const dates = new Map<string, string>();
+   for (const c of claims) if (c.number !== null) dates.set(numberKey(c.personId, c.number), c.date);
+   const graces = Object.fromEntries(GRADES.map((g) => [g, settings.dated?.[`grace-${g}`] ?? []]));
+-  return { today, terms: settings.terms, latePct: settings.latePct, policyDate: settings.policyDate ?? today, dates, cap: settings.cap, floors: settings.dated?.floor, latePcts: settings.dated?.['late-pct'], roundings: settings.dated?.rounding, graces, persons };
++  return { today, terms: settings.terms, latePct: settings.latePct, policyDate: settings.policyDate ?? today, dates, cap: settings.cap, floors: settings.dated?.floor, latePcts: settings.dated?.['late-pct'], roundings: settings.dated?.rounding, graces, persons, cuts };
+ }
+ 
+ /** A rounding mode as the form takes it: half-up or half-even, or blank for none. */
+diff --git a/src/main/frontend/features/snapshots/snapshotCompare.slot.tsx b/src/main/frontend/features/snapshots/snapshotCompare.slot.tsx
+index 1d11890b3..e9e499bf2 100644
+--- a/src/main/frontend/features/snapshots/snapshotCompare.slot.tsx
++++ b/src/main/frontend/features/snapshots/snapshotCompare.slot.tsx
+@@ -27,7 +27,7 @@ function snapshotOn(snapshots: Snapshot[], personId: number, day: string): strin
+ // Compares two snapshot dates: per person in list order, `<name> <then> <now>`, where `then` is
+ // the due-total of the snapshot written when the sheet's today left the from-date (blank: the
+ // sheet's today) and `now` that of the to-date, or the person's due-total now when the to-date is
+-// blank. A missing figure is left out, and each line is trimmed.
++// blank. A missing figure is shown blank (its separating space kept), and each line is trimmed.
+ function SnapshotCompare() {
+   const queryClient = useQueryClient();
+   const [user] = useCurrentUser();
+@@ -75,7 +75,7 @@ function SnapshotCompare() {
+       people.data.map((p) => {
+         const then = snapshotOn(snapshots, p.id, f);
+         const now = t === '' ? dueTotal(p, claims.data!, rates.data!, today, floor!, late!, people.data!) : snapshotOn(snapshots, p.id, t);
+-        return [p.name, then, now].filter((x) => x !== '').join(' ');
++        return [p.name, then, now].join(' ').trim();
+       }),
+     );
+   };
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index be674c36e..a211a53a0 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -192,6 +192,22 @@ public class PoolService {
+         return out;
+     }
+ 
++    /**
++     * Each person's cut total in cents (by person id) as the sheet stands now: their cuts across
++     * every pool (and crew) they are a member of, added up; a person with no cut is left out.
++     */
++    public Map<Long, Long> personCutCents(Sheet sheet) {
++        Map<Long, Long> out = new HashMap<>();
++        for (PoolSummary pool : summaries(sheet)) {
++            for (MemberSummary m : pool.members()) {
++                if (m.personId() != null && m.cut() != null) {
++                    out.merge(m.personId(), new BigDecimal(m.cut()).movePointRight(2).longValueExact(), Long::sum);
++                }
++            }
++        }
++        return out;
++    }
++
+     /** A member's line: its pool (or crew) and the person or pool it is. */
+     public static String memberKey(PoolSummary pool, MemberSummary m) {
+         return (pool.crew() ? "crew-" : "pool-") + pool.id() + "/"
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index d9939436c..21ffbed46 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -21,6 +21,8 @@ import net.officefloor.hq.app.rate.Rate;
+ import net.officefloor.hq.app.rate.RateChain;
+ import net.officefloor.hq.app.sheet.Sheet;
+ import net.officefloor.hq.app.sheet.SheetRepository;
++import net.officefloor.hq.app.pool.PoolService;
++import org.springframework.beans.factory.ObjectProvider;
+ import org.springframework.stereotype.Service;
+ 
+ /**
+@@ -55,9 +57,12 @@ public class RollupService {
+     private final Audit audit;
+     private final ClaimLogRepository log;
+     private final ClaimShareRepository shares;
++    private final ObjectProvider<PoolService> pools;
+ 
+     public RollupService(PersonRepository people, ClaimRepository claims, RateChain rateChain,
+-            SheetRepository sheets, Audit audit, ClaimLogRepository log, ClaimShareRepository shares) {
++            SheetRepository sheets, Audit audit, ClaimLogRepository log, ClaimShareRepository shares,
++            ObjectProvider<PoolService> pools) {
++        this.pools = pools;
+         this.shares = shares;
+         this.log = log;
+         this.people = people;
+@@ -129,6 +134,8 @@ public class RollupService {
+                 }
+             }
+         }
++        // the cap covers a person's due-total plus their cut total
++        Map<Long, Long> cuts = sheet == null || sheet.getCap() == null ? Map.of() : pools.getObject().personCutCents(sheet);
+         for (Person p : listed) {
+             long[] mine = acc.get(p.getId());
+             long claimed = mine[0];
+@@ -137,7 +144,7 @@ public class RollupService {
+             boolean kept = mine[3] != 0;
+             boolean rateToday = today != null && Rate.inForce(sheetRates, p.gradeOn(today), today).isPresent();
+             if (sheet != null) {
+-                due = sheet.capped(due);
++                due = sheet.capped(due, cuts.getOrDefault(p.getId(), 0L));
+             }
+             String personDue = !rateToday && !kept ? NA : format(due);
+             claimedTotal += claimed;
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+index a038aa3cb..006ce9a42 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+@@ -468,11 +468,14 @@ public class SettingsService {
+                 "SETTING_CHANGED", sheetId, user, "key=" + Sheet.ALERT_THRESHOLD, "value=" + (value == null ? "" : value)));
+     }
+ 
+-    /** Change the sheet's pot (null: none). Not dated; no figure in the audit moves. */
++    /**
++     * Change the sheet's pot (null: none). Not dated; the cuts it moves can move due-totals (the cap
++     * covers a person's due-total plus their cut total), so the figures are audited.
++     */
+     @Transactional
+     public Sheet setPot(String sheetId, String user, BigDecimal pot) {
+         String value = amount(pot);
+-        return sheets.record(sheetId, user, Sheet.POT, null, value, false, () -> audit.change(
++        return sheets.record(sheetId, user, Sheet.POT, null, value, true, () -> audit.change(
+                 "SETTING_CHANGED", sheetId, user, "key=" + Sheet.POT, "value=" + (value == null ? "" : value)));
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 6e6add6bc..1d8239c71 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -419,8 +419,16 @@ public class Sheet {
+ 
+     /** A person's due-total in cents held to the cap (unchanged with no cap). */
+     public long capped(long cents) {
++        return capped(cents, 0);
++    }
++
++    /**
++     * A person's due-total in cents held to the cap less their cut total (in cents), not below 0
++     * (unchanged with no cap): the cap covers their due-total plus their cut total.
++     */
++    public long capped(long cents, long cutCents) {
+         BigDecimal cap = getCap();
+-        return cap == null ? cents : Math.min(cents, cap.movePointRight(2).longValueExact());
++        return cap == null ? cents : Math.min(cents, Math.max(0, cap.movePointRight(2).longValueExact() - cutCents));
+     }
+ 
+     /** The floor in force on the sheet's today. */
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 01e130892..ef351bab8 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -18,9 +18,12 @@ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+ import net.officefloor.hq.app.rate.Rate;
+ import net.officefloor.hq.app.rate.RateChain;
++import net.officefloor.hq.app.pool.PoolService;
++import net.officefloor.hq.app.sheet.Sheet;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import net.officefloor.hq.app.settings.Role;
+ import net.officefloor.hq.app.settings.SettingsService;
++import org.springframework.beans.factory.ObjectProvider;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Propagation;
+@@ -54,10 +57,12 @@ public class StatementService {
+     private final Audit audit;
+     private final RollupService rollup;
+     private final SettingsService settings;
++    private final ObjectProvider<PoolService> pools;
+ 
+     public StatementService(StatementRepository statements, ClaimRepository claims, ClaimService claimService,
+             PersonRepository people, RateChain rates, SheetService sheets, Audit audit, RollupService rollup,
+-            SettingsService settings) {
++            SettingsService settings, ObjectProvider<PoolService> pools) {
++        this.pools = pools;
+         this.rollup = rollup;
+         this.settings = settings;
+         this.statements = statements;
+@@ -165,7 +170,10 @@ public class StatementService {
+         }
+         boolean rateToday = Rate.inForce(rates.of(sheetId),
+                 person.gradeOn(today), today).isPresent();
+-        cents = sheets.load(sheetId, user).capped(cents);
++        Sheet sheet = sheets.load(sheetId, user);
++        // the cap covers the person's due-total plus their cut total
++        long cut = sheet.getCap() == null ? 0 : pools.getObject().personCutCents(sheet).getOrDefault(person.getId(), 0L);
++        cents = sheet.capped(cents, cut);
+         String dueTotal = !rateToday && !kept ? NA : BigDecimal.valueOf(cents, 2).toPlainString();
+         return new Figures(bound, bound.size(), dueTotal);
+     }
