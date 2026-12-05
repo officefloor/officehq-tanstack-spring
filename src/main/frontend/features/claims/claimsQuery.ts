@@ -179,6 +179,12 @@ export function splitClaim(sheetId: string, id: number, amount: string, user: st
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/split`, { amount }, user);
 }
 
+/** Part-settle an OPEN claim: split the amount off and settle the new claim at once (PENDING when above
+ *  a clerk's limit), returned; a split or settle that would be refused refuses the whole action. */
+export function settlePartClaim(sheetId: string, id: number, amount: string, user: string) {
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/settle-part`, { amount }, user);
+}
+
 /** Remind an OPEN or PENDING claim; the server refuses (409) any other status, or a second reminder on the same sheet-today. */
 /** Hold an OPEN or PENDING claim, or release it when held; refused (409) for any other status. */
 export function holdClaim(sheetId: string, id: number, user: string) {

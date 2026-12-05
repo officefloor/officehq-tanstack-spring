@@ -357,6 +357,43 @@ public class ClaimService {
      */
     @Transactional
     public Claim moveTo(String sheetId, String user, long id, ClaimStatus next, String voidReason) {
+        return moveTo(sheetId, user, id, next, voidReason, false);
+    }
+
+    /**
+     * Part-settle an OPEN claim: split the amount off it exactly as {@link #split} does, then settle the
+     * new claim at once by the user exactly as {@link #moveTo} does (PENDING when above a clerk's limit).
+     * The four-eyes rule and the proof rule are judged on the original claim, not the new one (whose
+     * opener is the user). If the split or the settle would be refused, the whole action is refused and
+     * nothing changes. The new claim is returned.
+     */
+    @Transactional
+    public Claim partSettle(String sheetId, String user, long id, BigDecimal amount) {
+        sheets.load(sheetId, user);
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        settings.requireAllowed(sheetId, user, "settle", "Your role may not settle a claim");
+        if (claim.getStatus() != ClaimStatus.OPEN) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only an OPEN claim can be part-settled; this one is " + claim.getStatus());
+        }
+        if (claim.isOpenerOrEditor(user)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "The user who opened or last edited a claim cannot settle it");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        requireProof(sheetId, user, person, claim, shown(sheetId, user, person, claim, ClaimStatus.OPEN), "settled");
+        Claim part = split(sheetId, user, id, amount);
+        return moveTo(sheetId, user, part.getId(), ClaimStatus.SETTLED, null, true);
+    }
+
+    /**
+     * Move a claim, as {@link #moveTo(String, String, long, ClaimStatus, String)}; when {@code judgedOnOriginal}
+     * (a part-settle's new claim) the four-eyes and proof rules were already judged on the original claim.
+     */
+    private Claim moveTo(String sheetId, String user, long id, ClaimStatus next, String voidReason,
+            boolean judgedOnOriginal) {
         if (next == ClaimStatus.PENDING) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A claim becomes PENDING only by being settled");
         }
@@ -379,7 +416,8 @@ public class ClaimService {
         }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         ClaimStatus was = claim.getStatus();
-        if (next == ClaimStatus.SETTLED && was == ClaimStatus.OPEN && claim.isOpenerOrEditor(user)) {
+        if (next == ClaimStatus.SETTLED && was == ClaimStatus.OPEN && !judgedOnOriginal
+                && claim.isOpenerOrEditor(user)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "The user who opened or last edited a claim cannot settle it");
         }
@@ -407,7 +445,9 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED) {
             // Settling freezes the late charge in with the figure under it.
             settling = shown(sheetId, user, person, claim, was);
-            requireProof(sheetId, user, person, claim, settling, "settled");
+            if (!judgedOnOriginal) {
+                requireProof(sheetId, user, person, claim, settling, "settled");
+            }
             if (!withinLimit(sheetId, user, settling)) {
                 next = ClaimStatus.PENDING;
             }

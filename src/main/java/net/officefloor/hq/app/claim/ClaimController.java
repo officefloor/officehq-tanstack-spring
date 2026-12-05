@@ -473,6 +473,16 @@ public class ClaimController {
         return view(service.split(sheetId, userOf(user), id, request.amount()));
     }
 
+    /** Part-settle an OPEN claim: split the amount off and settle the new claim at once; the new claim is returned. */
+    @PostMapping("/claims/{id}/settle-part")
+    public ClaimView settlePart(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid SplitRequest request) {
+        return view(service.partSettle(sheetId, userOf(user), id, request.amount()));
+    }
+
     /** Delete a DRAFT claim: it becomes DELETED and counts nowhere. */
     @PostMapping("/claims/{id}/delete")
     public ClaimView delete(

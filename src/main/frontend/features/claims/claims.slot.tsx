@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, useRates, claimRate } from '../rates/ratesQuery';
-import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, type ProofKind, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, waiveClaim, holdClaim, splitClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
+import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, type ProofKind, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, waiveClaim, holdClaim, splitClaim, settlePartClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
@@ -325,6 +325,7 @@ function ClaimStatusActions({
   const [reassignTo, setReassignTo] = useState('');
   const [deferTo, setDeferTo] = useState('');
   const [splitAmount, setSplitAmount] = useState('');
+  const [partAmount, setPartAmount] = useState('');
   const [redateTo, setRedateTo] = useState('');
   const [commentText, setCommentText] = useState('');
   const [lineLabel, setLineLabel] = useState('');
@@ -526,6 +527,26 @@ function ClaimStatusActions({
                 ? 'A deferred claim cannot be split.'
                 : 'This claim cannot be split (its date is inside a closed period).',
       ),
+  });
+
+  const settlePart = useSingleMutation({
+    mutationFn: (amount: string) => settlePartClaim(sheetId, claim.id, amount, user),
+    onSuccess: () => {
+      setPartAmount('');
+      return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+    onError: async (e) => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'You may not part-settle this claim (your role, or you opened or last edited it).'
+          : e instanceof HttpError && e.status === 422
+            ? "The amount must be more than 0.00 and less than the claim's amount, and a claim above the proof threshold needs its proofs."
+            : claim.status !== 'OPEN'
+              ? `A ${claim.status} claim cannot be part-settled; only an OPEN one can.`
+              : 'This claim cannot be part-settled now.',
+      );
+    },
   });
 
   const redate = useSingleMutation({
@@ -751,6 +772,34 @@ function ClaimStatusActions({
         }}
       >
         Split
+      </button>{' '}
+      <input
+        data-testid="claim-settle-part-amount"
+        aria-label="Part-settle amount"
+        placeholder="Part-settle amount"
+        inputMode="decimal"
+        value={partAmount}
+        onChange={(e) => {
+          setPartAmount(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-settle-part"
+        disabled={settlePart.isPending}
+        onClick={() => {
+          setError('');
+          onAct();
+          const a = partAmount.trim();
+          if (!AMOUNT.test(a) || toCents(a) <= 0 || toCents(a) >= toCents(claim.amount)) {
+            setError("The amount settled must be more than 0.00 and less than the claim's amount.");
+            return;
+          }
+          settlePart.mutate(a);
+        }}
+      >
+        Settle part
       </button>{' '}
       <input
         type="date"
