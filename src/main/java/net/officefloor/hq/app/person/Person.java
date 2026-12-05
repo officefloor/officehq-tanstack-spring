@@ -95,6 +95,14 @@ public class Person {
     @Column(name = "arrived_on")
     private LocalDate arrivedOn;
 
+    /** The reason a steward flagged the person; null when never flagged. */
+    @Column(name = "flag_reason", length = 200)
+    private String flagReason;
+
+    /** The last day (inclusive) the person's flag is in force; null when never flagged. */
+    @Column(name = "flag_until")
+    private LocalDate flagUntil;
+
     /** The person's place in the sheet's list: the list runs from the smallest. */
     @Column(name = "list_position", nullable = false)
     private long listPosition;
@@ -155,6 +163,8 @@ public class Person {
         p.contact = contact;
         p.tags = tags;
         p.originSheetId = originSheetId;
+        p.flagReason = flagReason;
+        p.flagUntil = flagUntil;
         return p;
     }
 
@@ -345,6 +355,22 @@ public class Person {
 
     public List<PastRetirement> getPastRetirements() {
         return List.copyOf(pastRetirements);
+    }
+
+    /** Flag the person with a reason until a date (inclusive), replacing any flag they had. */
+    public void flag(String reason, LocalDate until) {
+        this.flagReason = reason;
+        this.flagUntil = until;
+    }
+
+    /** Whether the person's flag is in force on a date: on or before its until-date. */
+    public boolean isFlaggedOn(LocalDate date) {
+        return flagReason != null && flagUntil != null && date != null && !date.isAfter(flagUntil);
+    }
+
+    /** The reason of the person's flag if it is in force on a date; '' otherwise. */
+    public String flagShownOn(LocalDate date) {
+        return isFlaggedOn(date) ? flagReason : "";
     }
 
     /** Whether the person has any hold. */

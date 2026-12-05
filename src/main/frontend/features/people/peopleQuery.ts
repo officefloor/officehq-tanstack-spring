@@ -38,6 +38,8 @@ export type Person = {
   pastRetirements: { from: string; to: string }[];
   /** The person's tags as stored: lower-cased, without repeats, sorted and comma separated ('' when they have none). */
   tags?: string;
+  /** The reason of the person's flag while it is in force (the sheet's today on or before its until-date); '' otherwise. */
+  flag?: string;
 };
 /** A hold on a person over dates, inclusive; a null end is open. */
 export type Hold = { from: string | null; to: string | null };
@@ -111,6 +113,12 @@ export function gradePerson(sheetId: string, id: number, version: number, grade:
  *  refused (400) when it ends before it starts. */
 export function holdPerson(sheetId: string, id: number, from: string, to: string, user: string) {
   return postJson<Person>(`${base(sheetId)}/${id}/hold`, { from: from === '' ? null : from, to: to === '' ? null : to }, user);
+}
+
+/** A steward flags the person with a reason until a date ('' for the sheet's today); refused for
+ *  anyone else or a blank reason. */
+export function flagPerson(sheetId: string, id: number, reason: string, until: string, user: string) {
+  return postJson<Person>(`${base(sheetId)}/${id}/flag`, { reason, until: until === '' ? null : until }, user);
 }
 
 /** Give the person an alias; refused when blank or already a name or alias on the sheet. */

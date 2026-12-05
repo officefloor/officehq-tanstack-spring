@@ -435,6 +435,30 @@ public class PersonService {
     }
 
     /**
+     * A steward flags the person with a reason until a date (inclusive; null: the sheet's today),
+     * auditing PERSON_FLAGGED. While the sheet's today is on or before that date only a steward may
+     * open a claim of theirs. Refused (403) for anyone but a steward, (422) for a blank reason.
+     */
+    @Transactional
+    public Person flag(String sheetId, String user, long id, String reason, LocalDate until) {
+        LocalDate today = sheets.today(sheetId, user);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        if (settings.roleOf(sheetId, user) != net.officefloor.hq.app.settings.Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can flag a person");
+        }
+        String r = reason == null ? "" : reason.trim();
+        if (r.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "A flag needs a reason");
+        }
+        LocalDate end = until == null ? today : until;
+        person.flag(r, end);
+        Person saved = save(person);
+        audit.change("PERSON_FLAGGED", sheetId, user, "name=" + saved.getName(), "reason=" + r, "until=" + end);
+        return saved;
+    }
+
+    /**
      * Give the person an alias, stored trimmed, auditing PERSON_ALIAS_ADDED. Refused (422) when blank,
      * and (409) when it equals, as names are compared, any name or alias on the sheet.
      */

@@ -412,6 +412,11 @@ public class ClaimService {
                 next = ClaimStatus.PENDING;
             }
         }
+        if (next == ClaimStatus.OPEN && person.isFlaggedOn(sheets.today(sheetId, user))
+                && settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    person.getName() + " is flagged: only a steward can open their claim");
+        }
         if (next == ClaimStatus.OPEN) {
             requireNote(sheetId, user, claim, shown(sheetId, user, person, claim, was));
             if (needsReview(sheetId, user, person, claim)) {

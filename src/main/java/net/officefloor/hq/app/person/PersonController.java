@@ -36,7 +36,8 @@ public class PersonController {
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
             boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds, Integer terms,
             String contact, List<String> aliases, boolean clashing, String origin,
-            List<RetirementView> pastRetirements, String tags, Integer baseTerms, List<TermsView> datedTerms) {
+            List<RetirementView> pastRetirements, String tags, Integer baseTerms, List<TermsView> datedTerms,
+            String flag) {
         /** The person as shown on the sheet's today: with the grade in force then. */
         static PersonView of(Person p, LocalDate today, boolean clashing) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today),
@@ -46,7 +47,8 @@ public class PersonController {
                     p.getAliases(), clashing, p.getOriginSheetId(),
                     p.getPastRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList(),
                     p.getTags() == null ? "" : p.getTags(), p.getTerms(),
-                    p.getDatedTerms().stream().map(t -> new TermsView(t.getFrom(), t.getTerms())).toList());
+                    p.getDatedTerms().stream().map(t -> new TermsView(t.getFrom(), t.getTerms())).toList(),
+                    p.flagShownOn(today));
         }
     }
 
@@ -101,6 +103,10 @@ public class PersonController {
 
     /** A hold: its from-date (blank for the sheet's today) and its to-date (blank: open-ended). */
     public record HoldRequest(LocalDate from, LocalDate to) {
+    }
+
+    /** A flag: its reason (required) and the date it is in force until (blank for the sheet's today). */
+    public record FlagRequest(@Size(max = 200) String reason, LocalDate until) {
     }
 
     /** An alias to add: another name the person goes by (required). */
@@ -312,6 +318,16 @@ public class PersonController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody HoldRequest request) {
         return view(sheetId, user, service.hold(sheetId, userOf(user), id, request.from(), request.to()));
+    }
+
+    /** A steward flags the person; refused (403) for anyone else, (422) for a blank reason. */
+    @PostMapping("/{id}/flag")
+    public PersonView flag(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid FlagRequest request) {
+        return view(sheetId, user, service.flag(sheetId, userOf(user), id, request.reason(), request.until()));
     }
 
     private PersonView view(String sheetId, String user, Person person) {
