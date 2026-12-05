@@ -1,0 +1,266 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 08a072e2a..66b9b7d93 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
+ import type { Person } from '../people/peopleQuery';
+ import { gradeOn, usePeople } from '../people/peopleQuery';
+ import { claimDue, useRates, claimRate } from '../rates/ratesQuery';
+-import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, type ProofKind, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, shareClaim, redateClaim, remindClaim, waiveClaim, holdClaim, splitClaim, settlePartClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
++import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, type ProofKind, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, assignReviewClaim, shareClaim, redateClaim, remindClaim, waiveClaim, holdClaim, splitClaim, settlePartClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
+ import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
+ import { HttpError } from '../../api/http';
+ import { periodOf, usePeriods } from '../periods/periodsQuery';
+@@ -218,6 +218,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
+             <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
+             <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
+             <span data-testid="claim-shares">{sharesShown(c, people.data ?? [])}</span>{' '}
++            <span data-testid="claim-review-assigned">{c.reviewAssignee ?? ''}</span>{' '}
+             <span data-testid="claim-review-late">{today && reviewSla !== undefined ? (isReviewLate(c, today, reviewSla) ? 'yes' : 'no') : ''}</span>{' '}
+             <ClaimStatusActions
+               sheetId={sheetId}
+@@ -334,6 +335,7 @@ function ClaimStatusActions({
+   const people = usePeople(sheetId, user, true);
+   const [reassignTo, setReassignTo] = useState('');
+   const [shareWith, setShareWith] = useState('');
++  const [reviewUser, setReviewUser] = useState('');
+   const [sharePct, setSharePct] = useState('');
+   const [deferTo, setDeferTo] = useState('');
+   const [splitAmount, setSplitAmount] = useState('');
+@@ -433,6 +435,22 @@ function ClaimStatusActions({
+       ),
+   });
+ 
++  const assignReview = useSingleMutation({
++    mutationFn: (assignee: string) => assignReviewClaim(sheetId, claim.id, assignee, user),
++    onSuccess: () => {
++      setReviewUser('');
++      return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
++    },
++    onError: (e) =>
++      setError(
++        e instanceof HttpError && e.status === 403
++          ? 'Only a steward can assign a claim for review.'
++          : e instanceof HttpError && e.status === 400
++            ? 'Name the user to review the claim.'
++            : `Only a REVIEW claim can be assigned for review; this one is ${claim.status}.`,
++      ),
++  });
++
+   const [proofKind, setProofKind] = useState<ProofKind | ''>('');
+   const proof = useSingleMutation({
+     mutationFn: (kind: ProofKind | '') => addProof(sheetId, claim.id, user, kind),
+@@ -704,6 +722,33 @@ function ClaimStatusActions({
+       >
+         Reassign
+       </button>{' '}
++      <input
++        data-testid="claim-review-user"
++        aria-label="Reviewer"
++        placeholder="Reviewer"
++        value={reviewUser}
++        onChange={(e) => {
++          setReviewUser(e.target.value);
++          setError('');
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="claim-review-assign"
++        disabled={assignReview.isPending}
++        onClick={() => {
++          setError('');
++          onAct();
++          const assignee = reviewUser.trim();
++          if (assignee === '') {
++            setError('Name the user to review the claim.');
++            return;
++          }
++          assignReview.mutate(assignee);
++        }}
++      >
++        Assign review
++      </button>{' '}
+       <select
+         data-testid="claim-share-select"
+         aria-label="Share with"
+diff --git a/src/main/frontend/features/claims/claimsQuery.ts b/src/main/frontend/features/claims/claimsQuery.ts
+index 8b2b02f45..b7fa57b86 100644
+--- a/src/main/frontend/features/claims/claimsQuery.ts
++++ b/src/main/frontend/features/claims/claimsQuery.ts
+@@ -90,6 +90,8 @@ export type Claim = {
+   /** The people it is shared with, in the order the shares were added: each holds a share (two
+    *  decimals) of its due. */
+   shares?: ClaimShare[];
++  /** The user a steward assigned it to review; null when no one has been. */
++  reviewAssignee?: string | null;
+ };
+ /** A share of a claim: the person holding it and their share (two decimals, more than 0.00). */
+ export type ClaimShare = { personId: number; share: string };
+@@ -238,6 +240,16 @@ export function shareClaim(sheetId: string, id: number, personId: number, share:
+   return postJson<Claim>(`${base(sheetId)}/claims/${id}/shares`, { personId, share }, user);
+ }
+ 
++/** Assign a REVIEW claim to a user to review; refused (403) for anyone but a steward, (400) for a blank user, (409) for a claim not REVIEW. */
++export function assignReviewClaim(sheetId: string, id: number, assignee: string, user: string) {
++  return postJson<Claim>(`${base(sheetId)}/claims/${id}/review-assignee`, { user: assignee }, user);
++}
++
++/** The REVIEW claims assigned to a user to review. */
++export function myReviewCount(claims: Claim[], user: string): number {
++  return claims.filter((c) => c.status === 'REVIEW' && (c.reviewAssignee ?? '') === user.trim()).length;
++}
++
+ export function reassignClaim(sheetId: string, id: number, personId: number, user: string) {
+   return postJson<Claim>(`${base(sheetId)}/claims/${id}/reassign`, { personId }, user);
+ }
+diff --git a/src/main/frontend/features/header/counters.slot.tsx b/src/main/frontend/features/header/counters.slot.tsx
+index e5fed1fc6..98ee735d6 100644
+--- a/src/main/frontend/features/header/counters.slot.tsx
++++ b/src/main/frontend/features/header/counters.slot.tsx
+@@ -1,5 +1,5 @@
+ import { AppHeader } from '../../slots/defs/appHeader';
+-import { formatCents, toCents, useClaims } from '../claims/claimsQuery';
++import { formatCents, myReviewCount, toCents, useClaims } from '../claims/claimsQuery';
+ import { crewDueTotal } from '../crews/crews.slot';
+ import { useCrews } from '../crews/crewsQuery';
+ import { overdueOf, sheetOverdue, useOverdueInputs } from '../claims/overdue.slot';
+@@ -81,7 +81,8 @@ function HeaderCounters() {
+       Overdue total: <strong data-testid="header-overdue-total">{overdue}</strong>{' '}
+       My due total: <strong data-testid="my-due-total">{myDue}</strong>{' '}
+       My overdue total: <strong data-testid="my-overdue-total">{myOverdue}</strong>{' '}
+-      My crew due total: <strong data-testid="my-crew-due-total">{myCrewDue}</strong>
++      My crew due total: <strong data-testid="my-crew-due-total">{myCrewDue}</strong>{' '}
++      My reviews: <strong data-testid="my-reviews-count">{claims.data ? String(myReviewCount(claims.data, user)) : ''}</strong>
+     </section>
+   );
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 8d27ec262..c4d3bf4b9 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -116,6 +116,10 @@ public class Claim {
+     @Column(name = "review_day")
+     private LocalDate reviewDay;
+ 
++    /** The user a steward assigned the claim to review (trimmed); null when no one has been. */
++    @Column(name = "review_assignee", length = 100)
++    private String reviewAssignee;
++
+     /** Whether a reminder has escalated the claim; a claim is escalated at most once. */
+     @Column(name = "escalated", nullable = false)
+     private boolean escalated;
+@@ -326,6 +330,16 @@ public class Claim {
+         return reviewDay;
+     }
+ 
++    /** Assign the claim to a user to review. */
++    public void assignReviewTo(String user) {
++        this.reviewAssignee = user;
++    }
++
++    /** The user the claim is assigned to review; null when no one has been. */
++    public String getReviewAssignee() {
++        return reviewAssignee;
++    }
++
+     /** Mark the claim escalated. */
+     public void escalate() {
+         this.escalated = true;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index e181d85e1..557425e12 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -46,7 +46,7 @@ public class ClaimController {
+             int proofs, int proofReceipts, int proofPhotos, String splitFrom, String lockedBy, boolean lateEntry,
+             LocalDate remindedOn, String ref, String tags, String voidReason, List<CommentLine> comments,
+             Integer batch, List<LineView> lines, Long seq, LocalDate reviewDay, boolean waived, boolean held,
+-            List<ShareView> shares) {
++            List<ShareView> shares, String reviewAssignee) {
+         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines,
+                 List<ClaimShare> shares) {
+             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
+@@ -59,7 +59,8 @@ public class ClaimController {
+                     c.getTags() == null ? "" : c.getTags(), c.getVoidReason(),
+                     comments.stream().map(CommentLine::of).toList(), c.getSettleBatch(),
+                     lines.stream().map(LineView::of).toList(), c.getAddedSeq(),
+-                    c.getReviewDay(), c.isWaived(), c.isHeld(), shares.stream().map(ShareView::of).toList());
++                    c.getReviewDay(), c.isWaived(), c.isHeld(), shares.stream().map(ShareView::of).toList(),
++                    c.getReviewAssignee());
+         }
+     }
+ 
+@@ -404,6 +405,20 @@ public class ClaimController {
+         return view(service.review(sheetId, userOf(user), id));
+     }
+ 
++    /** A review assignment as the claim's row submits it: the user to review it. */
++    public record AssignReviewRequest(@Size(max = 100) String user) {
++    }
++
++    /** Assign a REVIEW claim to a user to review (a steward). */
++    @PostMapping("/claims/{id}/review-assignee")
++    public ClaimView assignReview(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader(name = "X-User", defaultValue = "") String user,
++            @RequestBody @Valid AssignReviewRequest request) {
++        return view(service.assignReview(sheetId, userOf(user), id, request.user() == null ? "" : request.user().trim()));
++    }
++
+     /** Reject a PENDING claim with a reason (a steward): it is OPEN again. */
+     @PostMapping("/claims/{id}/reject")
+     public ClaimView reject(
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index d82a6f5e2..bb549a180 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -569,6 +569,33 @@ public class ClaimService {
+         return moved;
+     }
+ 
++    /**
++     * A steward assigns a REVIEW claim to a user to review (REVIEW_ASSIGNED, ending user=&lt;user&gt;).
++     * Anyone but a steward is refused (403); a blank user (400); a claim not REVIEW (409).
++     */
++    @Transactional
++    public Claim assignReview(String sheetId, String user, long id, String assignee) {
++        sheets.load(sheetId, user);
++        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
++        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can assign a review");
++        }
++        if (assignee == null || assignee.isBlank()) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name the user to review the claim");
++        }
++        if (claim.getStatus() != ClaimStatus.REVIEW) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "Only a REVIEW claim can be assigned for review; this one is " + claim.getStatus());
++        }
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        claim.assignReviewTo(assignee.trim());
++        Claim assigned = claims.saveAndFlush(claim);
++        record("REVIEW_ASSIGNED", user, person, assigned, assigned.getNumber(), "user=" + assigned.getReviewAssignee());
++        return assigned;
++    }
++
+     /**
+      * Delete a DRAFT claim: it becomes DELETED and counts nowhere. Refused (409) for any other
+      * status, a claim in a closed period, or one another user is editing (423).
+diff --git a/src/main/resources/db/migration/V105__claim_review_assignee.sql b/src/main/resources/db/migration/V105__claim_review_assignee.sql
+new file mode 100644
+index 000000000..6ed601f47
+--- /dev/null
++++ b/src/main/resources/db/migration/V105__claim_review_assignee.sql
+@@ -0,0 +1,9 @@
++-- The user a steward assigned a REVIEW claim to review (trimmed); null when no one has been assigned.
++-- It stays on the claim once reviewed: only a REVIEW claim counts toward its assignee's reviews.
++ALTER TABLE claim ADD COLUMN review_assignee VARCHAR(100);
++
++-- The claim's journal trigger reads the table's columns when it is created: create it again so it
++-- knows the new column.
++DROP TRIGGER journal_claim;
++CREATE TRIGGER journal_claim AFTER INSERT, UPDATE, DELETE ON claim FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.ChangeJournalTrigger';

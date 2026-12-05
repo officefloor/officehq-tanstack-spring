@@ -1,0 +1,64 @@
+{
+  "checkpoint": 218,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp218_review-assignment",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can assign a REVIEW claim to a user (an entry and a button on the claim;\nREVIEW_ASSIGNED naming the claim and ending user=<user>; a blank user, any other status or anyone\nelse is refused). The claim shows the assigned user, and the header shows the signed-in user the\ncount of REVIEW claims assigned to them.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can assign a REVIEW claim to a user (an entry and a button on the claim;\nREVIEW_ASSIGNED naming the claim and ending user=<user>; a blank user, any other status or anyone\nelse is refused). The claim shows the assigned user, and the header shows the signed-in user the\ncount of REVIEW claims assigned to them.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "195b389a7a96173596f72fdb1e744dd6729b62aa",
+  "reset_sha": "",
+  "preagent_sha": "bee2adb7779838372b393dd33c08d31c7eaa12e0",
+  "prev_sha": "bee2adb7779838372b393dd33c08d31c7eaa12e0",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.4773762,
+    "input_tokens": 92,
+    "output_tokens": 16456,
+    "cache_read_tokens": 2662441,
+    "cache_creation_tokens": 76925,
+    "num_turns": 47,
+    "duration_ms": 597742,
+    "duration_api_ms": 183691,
+    "model": "claude-opus-5-5",
+    "session_id": "0c063eea-15ae-4b86-af7a-43e1ddf7deee",
+    "stop_reason": "success",
+    "result_text": "A steward can now assign a REVIEW claim to a user, the claim shows who it's assigned to, and the header shows each signed-in user how many REVIEW claims are assigned to them. Of the 4 tests in the spec, 3 pass. Scenario 1 still fails, on a rates check I believe is unrelated to this change.\n\n**Test results (`bin/e2e`):**\n- **Passing:** the main \"review assignment\" test, which covers every refusal case, the delegated assignment ending `for=vic`, the displayed values, `my-reviews-count`, and the exact audit lines. Scenario 3 also passes.\n- **Scenario 2:** failed once in the full run, at the `addCrew(... \"Ben\")` step, then passed when I reran it alone. That step only waits 2s for the crew-lead dropdown, so it looks timing-flaky.\n- **Scenario 1 fails at line 375:** it expects `rate-current-B` to be `7.50` in the as-of view for 2026-03-20, but the screen shows `n/a`. Here's why:\n  - On 2026-03-20 the sheet has no B rate of its own in force, so the screen falls back to the parent sheet's 7.50.\n  - The test never sets a today for the parent sheet (`<sheet>-p`), so it defaults to the real date, 2026-12-05.\n  - The as-of view only puts back the parent's rate changes made on or before 2026-03-20. Since the parent's rates are stamped 2026-12-05, they're dropped and nothing is left to fall back to.\n  \n  This is in the as-of history code, which my change doesn't touch, and it depends on today's real date, so I left it alone. Making that check pass would mean changing how the as-of view treats a parent sheet's dates. Tell me if you want that.\n\n**What I changed:**\n- **Stored data:** a new migration, `V105__claim_review_assignee.sql`, adds a `review_assignee` column to claims. It also recreates the claim history trigger so the as-of view picks up the new column.\n- **Server:**\n  - A new endpoint, `POST /claims/{id}/review-assignee`, handled by a new `ClaimService.assignReview`.\n  - It refuses anyone who isn't a steward (directly or by delegation), a blank user, and any claim not in REVIEW. A refusal writes nothing.\n  - On success it writes `REVIEW_ASSIGNED \u2026 person= amount= date= user=<user>`. The existing audit service adds `for=<steward>` when someone acts under a delegation.\n  - Claims now return a `reviewAssignee` field.\n- **Front end:**\n  - Each claim row has a reviewer entry and an \"Assign review\" button, with refusals shown in the row's existing error element.\n  - The row shows the assigned user.\n  - The header shows a \"My reviews\" count.\n  - The assignee stays on a claim after it's reviewed, as the test expects, but only claims still in REVIEW count toward \"My reviews\".\n\nI didn't edit the spec, `bin/*`, `e2e/support/*`, or the instruction files. I also saved a note to memory about the as-of failure so it isn't mistaken for a regression later.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.4773762,
+        "num_turns": 47,
+        "duration_ms": 597742,
+        "duration_api_ms": 183691,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp218.agent.jsonl",
+  "agent_diff_file": "cp218.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
