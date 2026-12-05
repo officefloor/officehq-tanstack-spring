@@ -11,6 +11,7 @@ import { previewRate } from './ratePreview';
 import { useClaims } from '../claims/claimsQuery';
 import { usePeople } from '../people/peopleQuery';
 import { useFloor, useLate } from '../settings/settingsQuery';
+import { useSheetGrades } from '../grades/gradesQuery';
 
 /** A from-date as the form takes it: yyyy-MM-dd, or blank for the beginning of time. */
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -19,6 +20,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // today for each grade, every rate each grade has, by from-date, and the rate calendar: the rate in
 // force on the first of each month of the sheet's today's calendar year (n/a when none).
 function Rates() {
+  const grades = useSheetGrades();
   const [user] = useCurrentUser();
   const [sheetId] = useSheetId();
   const sheet = useSheet(sheetId, user);
@@ -48,7 +50,7 @@ function Rates() {
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => {
+          {grades.map((g) => {
             const pct = rateFor(rates.data, g, sheet.data.today);
             const mine = (rates.data ?? []).filter((r) => r.grade === g && isOwn(r));
             return (
@@ -89,6 +91,7 @@ function Rates() {
 }
 
 function RateForm({ sheetId, user }: { sheetId: string; user: string }) {
+  const grades = useSheetGrades();
   const queryClient = useQueryClient();
   const [grade, setGrade] = useState<string>('A');
   const [pct, setPct] = useState('');
@@ -145,7 +148,7 @@ function RateForm({ sheetId, user }: { sheetId: string; user: string }) {
             setError('');
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>
@@ -267,6 +270,7 @@ function ImportRates({ sheetId, user }: { sheetId: string; user: string }) {
 // A candidate rate's effect on a grade's open claims: how many would show a different due, and by
 // how much in all. Worked out on the screen from what is loaded; nothing is saved.
 function RatePreview({ sheetId, user }: { sheetId: string; user: string }) {
+  const grades = useSheetGrades();
   const people = usePeople(sheetId, user, true);
   const claims = useClaims(sheetId, user);
   const rates = useRates(sheetId, user);
@@ -306,7 +310,7 @@ function RatePreview({ sheetId, user }: { sheetId: string; user: string }) {
             setResult(null);
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

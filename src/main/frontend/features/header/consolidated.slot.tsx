@@ -4,7 +4,8 @@ import { getJson } from '../../api/http';
 import { AppHeader } from '../../slots/defs/appHeader';
 import { formatCents, useClaims } from '../claims/claimsQuery';
 import { sheetOverdueFigures, useOverdueInputs } from '../claims/overdue.slot';
-import { GRADES, usePeople } from '../people/peopleQuery';
+import { usePeople } from '../people/peopleQuery';
+import { orderGrades, useGrades } from '../grades/gradesQuery';
 import { gradeDueCents, STATUSES, statusCount } from '../summary/summary.slot';
 import { sheetDueFigures } from '../rates/due.slot';
 import { trimmedSum } from '../rates/dueTotal';
@@ -21,7 +22,7 @@ type Figures = { people: string[][]; due: number[]; overdue: number[]; grades: R
 /** A key that is equal exactly when two figures are. */
 function figuresKey(f: Figures): string {
   return [JSON.stringify(f.people), f.due.join(','), f.overdue.join(','),
-    ...GRADES.map((g) => f.grades[g] ?? 0), ...STATUSES.map((s) => f.statuses[s] ?? 0)].join(':');
+    ...orderGrades(Object.keys(f.grades)).map((g) => `${g}=${f.grades[g] ?? 0}`), ...STATUSES.map((s) => f.statuses[s] ?? 0)].join(':');
 }
 
 /** The form in which names are compared: without surrounding spaces, ignoring case. */
@@ -73,15 +74,16 @@ function SheetFigures({ sheetId, user, report }: { sheetId: string; user: string
   const floor = useFloor(sheetId, user, sheet.isSuccess);
   const late = useLate(sheetId, user, sheet.isSuccess);
   const overdueInputs = useOverdueInputs(sheetId, user, sheet.isSuccess);
+  const grades = useGrades(sheetId, user);
   const today = sheet.data?.today ?? '';
 
   let figures: Figures | undefined;
-  if (people.data && claims.data && rates.data && today && floor && late && overdueInputs) {
+  if (people.data && claims.data && rates.data && grades.data && today && floor && late && overdueInputs) {
     figures = {
       people: people.data.map((p) => [p.name, ...p.aliases].map(nameKey)),
       due: sheetDueFigures(people.data, claims.data, rates.data, today, floor, late),
       overdue: sheetOverdueFigures(people.data, overdueInputs.claims, overdueInputs.rates, overdueInputs.floor, overdueInputs.late),
-      grades: Object.fromEntries(GRADES.map((g) => [g, gradeDueCents(people.data!, claims.data!, rates.data!, today, floor, late, g)])),
+      grades: Object.fromEntries(grades.data.map(({ grade: g }) => [g, gradeDueCents(people.data!, claims.data!, rates.data!, today, floor, late, g)])),
       statuses: Object.fromEntries(STATUSES.map((s) => [s, statusCount(claims.data!, s)])),
     };
   }
@@ -127,7 +129,7 @@ function ConsolidatedFigures() {
           <tr><th>Grade</th><th>Due total</th></tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => (
+          {orderGrades(ready ? flat((f) => Object.keys(f.grades)) : []).map((g) => (
             <tr key={g} data-testid={`consolidated-grade-${g}`}>
               <td>{g}</td>
               <td data-testid={`consolidated-grade-${g}-due-total`}>{ready ? formatCents(sum((f) => f.grades[g] ?? 0)) : ''}</td>

@@ -7,11 +7,13 @@ import { sheetKey } from '../sheet/sheetQuery';
 import { GRADES, gradePerson } from './peopleQuery';
 import type { Person } from './peopleQuery';
 import { useRowError } from './rowError';
+import { useSheetGrades } from '../grades/gradesQuery';
 
 // The "Set grade" column of the people table: a grade select and a save that gives the person that
 // grade from the sheet's today, exactly as saving the person form would. Refused (the row's error)
 // for a viewer, or when someone saved the person since the row was loaded.
 function InlineGradeCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
+  const grades = useSheetGrades();
   const queryClient = useQueryClient();
   const [grade, setGrade] = useState(person.grade);
   const [error, setError] = useRowError(person.id);
@@ -43,7 +45,7 @@ function InlineGradeCell({ person, sheetId, user }: { person: Person; sheetId: s
           setError('');
         }}
       >
-        {GRADES.map((g) => (
+        {grades.map((g) => (
           <option key={g} value={g}>
             {g}
           </option>

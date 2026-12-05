@@ -22,6 +22,7 @@ import { useSheetToday } from '../sheet/sheetQuery';
 import { useFloor, useLate } from '../settings/settingsQuery';
 import { usePeopleShown } from '../crews/crewsQuery';
 import type { Late } from '../claims/overdue';
+import { useSheetGrades } from '../grades/gradesQuery';
 
 /** The keys the people list can be sorted by on the screen; `added` is list order. */
 const SORT_KEYS = ['added', 'name', 'grade', 'due-total'] as const;
@@ -182,6 +183,7 @@ function PersonForm({
   /** An edit refused for a value the form gave: the editor closes, showing the error on the form. */
   onRefusedEdit: (message: string) => void;
 }) {
+  const grades = useSheetGrades();
   const queryClient = useQueryClient();
   const [name, setName] = useState(editing?.name ?? '');
   const [grade, setGrade] = useState(editing?.grade ?? 'A');
@@ -304,7 +306,7 @@ function PersonForm({
             setError('');
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

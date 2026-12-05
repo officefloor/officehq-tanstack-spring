@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson, postJson, putJson } from '../../api/http';
 import { sheetKey } from '../sheet/sheetQuery';
+import { useCurrentUser, useSheetId } from '../session/session';
+import { GRADES } from '../people/peopleQuery';
 
 /** A grade of the sheet (A, B, C) and whether it is retired: a retired grade cannot be chosen for a
  *  new person or in an edit; the people on it keep it. */
@@ -33,4 +35,24 @@ export function mergeGrade(sheetId: string, from: string, into: string, user: st
     { from, into },
     user,
   );
+}
+
+/** Add a grade (one to three capital letters, not yet a grade); refused otherwise (400 or 409).
+ *  Resolves to the sheet's grades now. */
+export function addGrade(sheetId: string, grade: string, user: string) {
+  return postJson<GradeView[]>(base(sheetId), { grade }, user);
+}
+
+/** The codes of the current sheet's grades, in order: A, B and C, then the grades added to it. */
+export function useSheetGrades(): string[] {
+  const [user] = useCurrentUser();
+  const [sheetId] = useSheetId();
+  const grades = useGrades(sheetId, user);
+  return grades.data ? grades.data.map((g) => g.grade) : [...GRADES];
+}
+
+/** A list of grades in the order the sheet shows them: A, B and C first, then the rest in code order. */
+export function orderGrades(grades: Iterable<string>): string[] {
+  const rest = [...new Set(grades)].filter((g) => !(GRADES as readonly string[]).includes(g)).sort();
+  return [...GRADES, ...rest];
 }

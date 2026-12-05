@@ -580,12 +580,12 @@ public class SettingsService {
                 "SETTING_CHANGED", sheetId, user, "key=" + Sheet.ENTRY_DATE, "value=" + (value == null ? "" : value)));
     }
 
-    /** Each grade (A, B, C), in order, and whether it is retired on the sheet. */
+    /** Each of the sheet's grades (A, B, C, then those added), in order, and whether it is retired on the sheet. */
     @Transactional
     public Map<String, Boolean> gradesRetired(String sheetId, String user) {
         Sheet sheet = sheets.load(sheetId, user);
         Map<String, Boolean> out = new LinkedHashMap<>();
-        for (String grade : GRADES) {
+        for (String grade : sheet.getGrades()) {
             out.put(grade, sheet.isGradeRetired(grade));
         }
         return out;
@@ -593,18 +593,37 @@ public class SettingsService {
 
     /**
      * Retire a grade: it can no longer be chosen for a new person or in an edit; the people on it
-     * keep it. Refused (400) for a grade that is not A, B or C, and (409) for one already retired.
+     * keep it. Refused (400) for a grade that is not one of the sheet's, and (409) for one already retired.
      */
     @Transactional
     public Sheet retireGrade(String sheetId, String user, String grade) {
-        if (!GRADES.contains(grade)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A grade is A, B or C.");
+        if (!sheets.load(sheetId, user).hasGrade(grade)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such grade.");
         }
         if (sheets.load(sheetId, user).isGradeRetired(grade)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Grade " + grade + " is already retired.");
         }
         return sheets.record(sheetId, user, Sheet.gradeRetiredKey(grade), null, "yes", false,
                 () -> audit.change("GRADE_RETIRED", sheetId, user, "grade=" + grade));
+    }
+
+    /**
+     * Add a grade to the sheet: a code of one to three capital letters (surrounding spaces ignored)
+     * not yet one of its grades. Refused (400) for any other code and (409) for one it already has.
+     * It is then a grade like A, B and C: in every grade select, the summary, the rates and the rate
+     * calendar.
+     */
+    @Transactional
+    public Sheet addGrade(String sheetId, String user, String code) {
+        String grade = code == null ? "" : code.trim();
+        if (!grade.matches(Sheet.GRADE_CODE)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A grade is one to three capital letters.");
+        }
+        if (sheets.load(sheetId, user).hasGrade(grade)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Grade " + grade + " already exists.");
+        }
+        return sheets.record(sheetId, user, Sheet.gradeAddedKey(grade), null, "yes", false,
+                () -> audit.change("GRADE_ADDED", sheetId, user, "grade=" + grade));
     }
 
     /** The grades terms can be set for. */

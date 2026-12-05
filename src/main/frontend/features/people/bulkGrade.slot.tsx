@@ -9,6 +9,7 @@ import type { Person } from './peopleQuery';
 import { GRADES, bulkGrade } from './peopleQuery';
 import { clearRowError } from './rowError';
 import { clearSelectedPeople, selectPerson, useSelectedPeople } from './personSelection';
+import { useSheetGrades } from '../grades/gradesQuery';
 
 // The checkbox that ticks a person for a bulk grade.
 function SelectCell({ person }: { person: Person }) {
@@ -30,6 +31,7 @@ function SelectCell({ person }: { person: Person }) {
 // list order, exactly as the person form would, and shows how many were changed. The count is
 // cleared while a new press runs.
 function BulkGrade() {
+  const grades = useSheetGrades();
   const [user] = useCurrentUser();
   const [sheetId] = useSheetId();
   const sheet = useSheet(sheetId, user);
@@ -72,7 +74,7 @@ function BulkGrade() {
             setError('');
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

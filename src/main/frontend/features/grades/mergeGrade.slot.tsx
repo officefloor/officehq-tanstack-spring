@@ -6,12 +6,14 @@ import { useCurrentUser, useSheetId } from '../session/session';
 import { sheetKey } from '../sheet/sheetQuery';
 import { GRADES } from '../people/peopleQuery';
 import { mergeGrade } from './gradesQuery';
+import { useSheetGrades } from './gradesQuery';
 
 // "Merge grade" (a steward): everyone whose grade in force today is the merged grade is given the
 // other from the sheet's today, and the panel shows how many were. The same grade twice, or anyone
 // but a steward, is refused (the grade error) and changes nothing. The count is cleared while a new
 // press runs, and when the sheet changes.
 function MergeGrade() {
+  const grades = useSheetGrades();
   const [user] = useCurrentUser();
   const [sheetId] = useSheetId();
   const queryClient = useQueryClient();
@@ -46,7 +48,7 @@ function MergeGrade() {
         setError('');
       }}
     >
-      {GRADES.map((g) => (
+      {grades.map((g) => (
         <option key={g} value={g}>
           {g}
         </option>

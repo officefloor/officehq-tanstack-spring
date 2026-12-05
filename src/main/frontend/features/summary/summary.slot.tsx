@@ -15,6 +15,7 @@ import { useFloor, useLate, useReviewSla } from '../settings/settingsQuery';
 import { reviewLateCount } from '../claims/reviewLate';
 import { useSheet } from '../sheet/sheetQuery';
 import { useVoidReasons } from '../voidReasons/voidReasonsQuery';
+import { useSheetGrades } from '../grades/gradesQuery';
 
 /** Every status the summary counts, in the order shown. */
 export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
@@ -45,6 +46,7 @@ export function gradeDueCents(people: Person[], claims: Claim[], rates: Rate[], 
 // change from the period before it by start date (blank for the earliest); per status, the claims in it.
 // Each figure is worked out by the same functions as the list, so they always agree.
 function Summary() {
+  const grades = useSheetGrades();
   const [user] = useCurrentUser();
   const [sheetId] = useSheetId();
   const sheet = useSheet(sheetId, user);
@@ -114,7 +116,7 @@ function Summary() {
           <tr><th>Grade</th><th>People</th><th>Due total</th><th>Active</th></tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => {
+          {grades.map((g) => {
             const f = grade(g);
             return (
               <tr key={g} data-testid={`summary-grade-${g}`}>

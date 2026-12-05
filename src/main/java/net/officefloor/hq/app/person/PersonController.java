@@ -68,7 +68,7 @@ public class PersonController {
      *  (whole days, 0 or more; null for none) and a contact (blank or null for none). */
     public record PersonRequest(
             @NotBlank @Size(max = 200) String name,
-            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
             @Min(0) @Max(36500) Integer terms,
             @Size(max = 200) String contact,
             @Size(max = 1000) String tags,
@@ -80,7 +80,7 @@ public class PersonController {
      *  the person the editor loaded. */
     public record PersonEditRequest(
             @NotBlank @Size(max = 200) String name,
-            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
             LocalDate gradeFrom,
             @NotNull Long version,
             @Min(0) @Max(36500) Integer terms,
@@ -92,7 +92,7 @@ public class PersonController {
     /** A grade from the person's row: the grade (A, B or C), from the sheet's today, and the
      *  version of the person the row shows. */
     public record InlineGradeRequest(
-            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
             @NotNull Long version) {
     }
 
@@ -125,7 +125,7 @@ public class PersonController {
      *  (blank for the sheet's today). */
     public record BulkGradeRequest(
             @NotNull @Size(max = 10000) List<@NotNull Long> ids,
-            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
             LocalDate from) {
     }
 
@@ -135,8 +135,8 @@ public class PersonController {
 
     /** A grade merge: the grade merged and the grade its people are given. */
     public record GradeMergeRequest(
-            @NotNull @Pattern(regexp = "[ABC]") String from,
-            @NotNull @Pattern(regexp = "[ABC]") String into) {
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String from,
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String into) {
     }
 
     /** How a grade merge went: how many people were given the other grade. */

@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.settings;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -7,7 +8,9 @@ import java.util.List;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -36,7 +39,7 @@ public class GradeController {
                 .map(e -> new GradeView(e.getKey(), e.getValue())).toList();
     }
 
-    /** Retire a grade (A, B or C); one already retired is refused (409). */
+    /** Retire one of the sheet's grades; one already retired is refused (409). */
     @PutMapping("/{grade}/retired")
     public List<GradeView> retire(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
@@ -44,6 +47,20 @@ public class GradeController {
             @RequestHeader(name = "X-User", defaultValue = "") String user) {
         String u = userOf(user);
         service.retireGrade(sheetId, u, grade.trim());
+        return grades(sheetId, user);
+    }
+
+    /** A grade to add: its code. */
+    public record GradeRequest(@Size(max = 100) String grade) {
+    }
+
+    /** Add a grade (one to three capital letters, not yet a grade): anything else is refused (400 or 409). */
+    @PostMapping
+    public List<GradeView> add(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid GradeRequest request) {
+        service.addGrade(sheetId, userOf(user), request.grade());
         return grades(sheetId, user);
     }
 

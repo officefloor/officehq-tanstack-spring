@@ -75,6 +75,15 @@ public class SheetHistory {
     /** The setting key of the parent sheet, kept as it is now in every as-of view. */
     private static final String PARENT_KEY = net.officefloor.hq.app.sheet.Sheet.PARENT;
 
+    /** The setting keys of the grades added to the sheet (a LIKE pattern), kept as they are now in every as-of view. */
+    private static final String GRADE_ADDED_KEYS = net.officefloor.hq.app.sheet.Sheet.gradeAddedKey("") + "%";
+
+    /** Whether a setting key is one kept as it is now in every as-of view: the parent, or an added grade. */
+    private static boolean kept(Object key) {
+        return key != null && (PARENT_KEY.equals(key)
+                || key.toString().startsWith(net.officefloor.hq.app.sheet.Sheet.gradeAddedKey("")));
+    }
+
     private final JdbcTemplate jdbc;
     /** Reads that put a sheet back as of a date run one at a time per sheet: each rewrites the same rows before rolling back. */
     private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock> locks =
@@ -126,7 +135,9 @@ public class SheetHistory {
         jdbc.update("DELETE FROM person_terms WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
         jdbc.update("DELETE FROM person_grade WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
         // The parent sheet is not dated: the sheet keeps the parent it names now, whatever the date.
-        jdbc.update("DELETE FROM sheet_setting WHERE sheet_id = ? AND setting_key <> ?", sheetId, PARENT_KEY);
+        // Nor are the grades added to it: it has them all in every as-of view.
+        jdbc.update("DELETE FROM sheet_setting WHERE sheet_id = ? AND setting_key <> ? AND setting_key NOT LIKE ?",
+                sheetId, PARENT_KEY, GRADE_ADDED_KEYS);
         for (Table t : List.of(RATE, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, CLAIM_LINE, CLAIM_SHARE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER, SNAPSHOT, CREW_MEMBER)) {
             jdbc.update("DELETE FROM " + t.name() + " WHERE sheet_id = ?", sheetId);
         }
@@ -150,7 +161,7 @@ public class SheetHistory {
         }
         for (Table t : LEAVES) {
             for (Object[] row : rows.get(t.name())) {
-                if (t == SETTING && PARENT_KEY.equals(row[columns.get(t.name()).indexOf("SETTING_KEY")])) {
+                if (t == SETTING && kept(row[columns.get(t.name()).indexOf("SETTING_KEY")])) {
                     continue;
                 }
                 insert(t, columns.get(t.name()), row);

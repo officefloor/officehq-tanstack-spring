@@ -168,6 +168,32 @@ public class Sheet {
                 .orElse(null);
     }
 
+    /** The grades every sheet has. */
+    public static final List<String> BASE_GRADES = List.of("A", "B", "C");
+
+    /** A grade code a sheet may add: one to three capital letters. */
+    public static final String GRADE_CODE = "[A-Z]{1,3}";
+
+    /** The key marking a grade added to the sheet ("yes"; not dated). */
+    public static String gradeAddedKey(String grade) {
+        return "grade-added-" + grade;
+    }
+
+    /** The sheet's grades: A, B and C, then each grade added to it, in code order. */
+    public List<String> getGrades() {
+        List<String> out = new ArrayList<>(BASE_GRADES);
+        String prefix = gradeAddedKey("");
+        settings.stream().map(DatedSetting::getKey).filter(k -> k != null && k.startsWith(prefix))
+                .map(k -> k.substring(prefix.length())).filter(g -> !out.contains(g)).distinct().sorted()
+                .forEach(out::add);
+        return out;
+    }
+
+    /** Whether the grade is one of the sheet's grades. */
+    public boolean hasGrade(String grade) {
+        return grade != null && getGrades().contains(grade);
+    }
+
     /** The key marking a grade retired ("yes"; not dated). */
     public static String gradeRetiredKey(String grade) {
         return "grade-retired-" + grade;

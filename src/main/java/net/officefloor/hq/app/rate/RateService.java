@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -63,7 +64,11 @@ public class RateService {
         if (from != null && to != null && to.isBefore(from)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rate's to-date is on or after its from-date.");
         }
-        LocalDate today = sheets.load(sheetId, user).getToday();
+        Sheet sheet = sheets.load(sheetId, user);
+        if (!sheet.hasGrade(grade)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such grade: " + grade);
+        }
+        LocalDate today = sheet.getToday();
         Long afterClaim = from != null && today != null && !from.isBefore(today) ? claims.maxId() : null;
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Rate rate = (from == null
@@ -88,7 +93,7 @@ public class RateService {
         return saved;
     }
 
-    private static final Pattern GRADE = Pattern.compile("[ABC]");
+    private static final Pattern GRADE = Pattern.compile(Sheet.GRADE_CODE);
     private static final Pattern PCT = Pattern.compile("\\d{1,5}(\\.\\d{1,2})?");
     private static final Pattern DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
 
@@ -104,13 +109,18 @@ public class RateService {
     @Transactional
     public int importRates(String sheetId, String user, String text) {
         List<Line> lines = new ArrayList<>();
+        Sheet sheet = sheets.load(sheetId, user);
         int n = 0;
         for (String raw : text.split("\\r?\\n", -1)) {
             n++;
             if (raw.isBlank()) {
                 continue;
             }
-            lines.add(parse(raw, n));
+            Line line = parse(raw, n);
+            if (!sheet.hasGrade(line.grade())) {
+                throw bad(n, "the grade is not one of the sheet's grades");
+            }
+            lines.add(line);
         }
         if (lines.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Paste at least one line of grade,rate,from,to.");
@@ -129,7 +139,7 @@ public class RateService {
         }
         String grade = f[0].trim();
         if (!GRADE.matcher(grade).matches()) {
-            throw bad(n, "the grade is A, B or C");
+            throw bad(n, "the grade is one to three capital letters");
         }
         String pct = f[1].trim();
         if (!PCT.matcher(pct).matches()) {

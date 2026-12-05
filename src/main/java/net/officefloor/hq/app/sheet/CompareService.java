@@ -40,7 +40,7 @@ public class CompareService {
         }
         Map<String, Long> mine = gradeDue(id);
         Map<String, Long> theirs = gradeDue(other);
-        for (String grade : SettingsService.GRADES) {
+        for (String grade : sheets.findById(id).map(Sheet::getGrades).orElse(Sheet.BASE_GRADES)) {
             lines.add(grade + " " + format(mine.getOrDefault(grade, 0L)) + " " + format(theirs.getOrDefault(grade, 0L)));
         }
         return lines;

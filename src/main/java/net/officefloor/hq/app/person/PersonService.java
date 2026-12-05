@@ -61,6 +61,9 @@ public class PersonService {
     @Transactional
     public Person add(String sheetId, String user, String name, String grade, Integer terms, LocalDate termsFrom,
             String contact, String tags) {
+        if (!sheets.load(sheetId, user).hasGrade(grade)) {
+            throw noSuchGrade(grade);
+        }
         if (sheets.load(sheetId, user).isGradeRetired(grade)) {
             throw gradeRetired(grade);
         }
@@ -139,8 +142,8 @@ public class PersonService {
                 throw invalidLine(n, "the name must be given, at most 200 characters");
             }
             String grade = parts[1].isBlank() ? defaultGrade : parts[1].trim();
-            if (!grade.matches("[ABC]")) {
-                throw invalidLine(n, "the grade must be A, B or C");
+            if (!sheet.hasGrade(grade)) {
+                throw invalidLine(n, "the grade must be one of the sheet's grades");
             }
             Integer terms = null;
             if (parts.length > 2 && !parts[2].isBlank()) {
@@ -198,6 +201,10 @@ public class PersonService {
         return new ImportResult(added, updated);
     }
 
+    private static ResponseStatusException noSuchGrade(String grade) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such grade: " + grade);
+    }
+
     private static ResponseStatusException gradeRetired(String grade) {
         return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Grade " + grade + " is retired");
     }
@@ -239,6 +246,9 @@ public class PersonService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         if (person.getVersion() != version) {
             throw editedMeanwhile();
+        }
+        if (!sheets.load(sheetId, user).hasGrade(grade)) {
+            throw noSuchGrade(grade);
         }
         // a retired grade cannot be chosen; a person on it keeps it by leaving it as it is, with no from-date
         if ((gradeFrom != null || !grade.equals(person.gradeOn(today)))
@@ -338,8 +348,9 @@ public class PersonService {
         if (settings.roleOf(sheetId, user) != net.officefloor.hq.app.settings.Role.STEWARD) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can merge grades");
         }
-        if (!SettingsService.GRADES.contains(from) || !SettingsService.GRADES.contains(into)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A grade is A, B or C.");
+        Sheet sheet = sheets.load(sheetId, user);
+        if (!sheet.hasGrade(from) || !sheet.hasGrade(into)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such grade.");
         }
         if (from.equals(into)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A grade cannot be merged into itself");

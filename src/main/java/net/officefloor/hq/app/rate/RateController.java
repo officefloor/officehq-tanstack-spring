@@ -77,7 +77,7 @@ public class RateController {
     @PutMapping("/{grade}")
     public RateView set(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
-            @PathVariable @Pattern(regexp = "[ABC]") String grade,
+            @PathVariable @Pattern(regexp = "[A-Z]{1,3}") String grade,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid RateRequest request) {
         return RateView.of(service.set(sheetId, userOf(user), grade, request.from(), request.to(), request.pct()));
