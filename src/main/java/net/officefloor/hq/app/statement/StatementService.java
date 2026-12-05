@@ -212,8 +212,11 @@ public class StatementService {
         boolean rateToday = Rate.inForce(rates.of(sheetId),
                 person.gradeOn(today), today).isPresent();
         // the cap covers the person's due-total plus their cut total
-        long cut = sheet.getCap() == null ? 0 : pools.getObject().personCutCents(sheet).getOrDefault(person.getId(), 0L);
-        cents = sheet.capped(cents, cut);
+        long cut = !sheet.hasAnyCap() ? 0 : pools.getObject().personCutCents(sheet).getOrDefault(person.getId(), 0L);
+        // the cap in force on the date of the person's latest counting claim
+        LocalDate latest = theirs.stream().filter(c -> person.counts(c, today)).map(Claim::getDate)
+                .max(java.util.Comparator.naturalOrder()).orElse(null);
+        cents = sheet.capped(cents, cut, latest);
         String dueTotal = !rateToday && !kept ? NA : BigDecimal.valueOf(cents, 2).toPlainString();
         return new Figures(bound, bound.size(), dueTotal);
     }

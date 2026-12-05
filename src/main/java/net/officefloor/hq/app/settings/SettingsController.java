@@ -78,7 +78,12 @@ public class SettingsController {
             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter,
             Integer reviewSla, String proofKinds, String defaultGrade, Map<String, String> gradeClerkLimit,
-            Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla) {
+            Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla,
+            int policyVersion, List<PolicyVersionView> policyVersions) {
+    }
+
+    /** A policy version: its number, the setting changed and the from-date it counts from (null: always). */
+    public record PolicyVersionView(int number, String key, String from) {
     }
 
     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
@@ -312,7 +317,18 @@ public class SettingsController {
                 reviewThreshold == null ? null : reviewThreshold.toPlainString(), s.getEscalateAfter(),
                 s.getReviewSla(), s.getProofKinds().isEmpty() ? null : String.join(",", s.getProofKinds()),
                 s.getDefaultGradeSet(), gradeClerkLimit, s.getScoreMid(), s.getScoreHigh(),
-                s.isScoreLog() ? "on" : null, s.getMaxOpen(), s.getPendingSla());
+                s.isScoreLog() ? "on" : null, s.getMaxOpen(), s.getPendingSla(), s.getPolicyVersion(),
+                policyVersions(s));
+    }
+
+    private static List<PolicyVersionView> policyVersions(Sheet s) {
+        List<PolicyVersionView> out = new ArrayList<>();
+        List<net.officefloor.hq.app.sheet.PolicyVersion> versions = s.getPolicyVersions();
+        for (int i = 0; i < versions.size(); i++) {
+            LocalDate from = versions.get(i).getFrom();
+            out.add(new PolicyVersionView(i + 1, versions.get(i).getKey(), from == null ? null : from.toString()));
+        }
+        return out;
     }
 
     private static Map<String, String> permissions(Sheet s) {

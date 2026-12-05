@@ -4,7 +4,7 @@ import type { Late } from '../claims/overdue';
 import { gradeOn, personTagList } from '../people/peopleQuery';
 import type { Person } from '../people/peopleQuery';
 import { claimDue, NA, rateFor, claimRate } from './ratesQuery';
-import { halfUp } from '../claims/overdue';
+import { capOn, halfUp } from '../claims/overdue';
 import type { Rate } from './ratesQuery';
 
 /**
@@ -21,7 +21,7 @@ import type { Rate } from './ratesQuery';
  */
 export function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late,
   people?: Person[]): string {
-  return capped(sumOfFigures(person, claims, rates, today, floor, late, people), late.cap, late.cuts?.get(person.id) ?? 0).total;
+  return capped(sumOfFigures(person, claims, rates, today, floor, late, people), capFor(person, claims, today, late, people), late.cuts?.get(person.id) ?? 0).total;
 }
 
 /** A person's excess: by how much the sum of their figures is above the sheet's cap less their cut
@@ -29,7 +29,18 @@ export function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: 
  *  is not (or there is no cap, or their due-total is n/a). */
 export function excess(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late,
   people?: Person[]): string {
-  return capped(sumOfFigures(person, claims, rates, today, floor, late, people), late.cap, late.cuts?.get(person.id) ?? 0).excess;
+  return capped(sumOfFigures(person, claims, rates, today, floor, late, people), capFor(person, claims, today, late, people), late.cuts?.get(person.id) ?? 0).excess;
+}
+
+/** A person's cap: the one in force on the date of their latest counting claim (the sheet's today with none). */
+function capFor(person: Person, claims: Claim[], today: string, late: Late, people?: Person[]): string | null {
+  const held = holdsOf(people ?? [person]);
+  let latest: string | undefined;
+  for (const c of claims) {
+    if (c.personId !== person.id || !countsLive(c, held, today)) continue;
+    if (latest === undefined || c.date > latest) latest = c.date;
+  }
+  return capOn(late, latest ?? today);
 }
 
 /** A sum of figures held to the cap (null/absent: none) less the person's cut total (cents), not

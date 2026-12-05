@@ -11,7 +11,7 @@ import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, t
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
-import { useFloor, useLate, usePendingSla, useReviewSla, useRoles } from '../settings/settingsQuery';
+import { policyVersionOn, useFloor, useLate, usePendingSla, useReviewSla, useRoles, useSettings } from '../settings/settingsQuery';
 import { isReviewLate } from './reviewLate';
 import { isPendingLate } from './pendingLate';
 import { dueBy, isOverdue } from './overdue';
@@ -41,6 +41,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
   const floor = useFloor(sheetId, user);
   const today = useSheetToday(sheetId, user);
   const late = useLate(sheetId, user);
+  const policyVersions = useSettings(sheetId, user).data?.policyVersions;
   const reviewSla = useReviewSla(sheetId, user);
   const pendingSla = usePendingSla(sheetId, user);
   const [editingId, setEditingId] = useSearchParam('editClaim', asNumber);
@@ -204,6 +205,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-tags">{tagsShown(c)}</span>{' '}
             <span data-testid="claim-due">{rates.data && floor && late ? claimDue(c, claimRate(rates.data, gradeOn(person, c.date), c), floor, late) : ''}</span>{' '}
             <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
+            <span data-testid="claim-policy">{policyVersions ? policyVersionOn(policyVersions, c.date) : ''}</span>{' '}
             <span data-testid="claim-overdue">{today && late ? (isOverdue(c, today, late) ? 'yes' : 'no') : ''}</span>{' '}
             <span data-testid="claim-deferred">{today ? (deferralShown(c, today) ? 'yes' : 'no') : ''}</span>{' '}
             <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}

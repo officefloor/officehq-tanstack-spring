@@ -89,6 +89,8 @@ public class RollupService {
         }
         // Each person's claimed, due and overdue (cents) and whether a figure is kept, by person id.
         Map<Long, long[]> acc = new LinkedHashMap<>();
+        // The date of each person's latest counting claim: the cap in force on it holds their due-total.
+        Map<Long, LocalDate> latest = new java.util.HashMap<>();
         Map<Long, Person> byId = new java.util.HashMap<>();
         for (Person p : listed) {
             acc.put(p.getId(), new long[4]);
@@ -107,6 +109,7 @@ public class RollupService {
                 if (!p.counts(c, today)) {
                     continue;
                 }
+                latest.merge(p.getId(), c.getDate(), (a, b) -> a.isAfter(b) ? a : b);
                 BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c, p.gradeOn(c.getDate()));
                 if (figure == null) {
                     continue;
@@ -139,7 +142,7 @@ public class RollupService {
             }
         }
         // the cap covers a person's due-total plus their cut total
-        Map<Long, Long> cuts = sheet == null || sheet.getCap() == null ? Map.of() : pools.getObject().personCutCents(sheet);
+        Map<Long, Long> cuts = sheet == null || !sheet.hasAnyCap() ? Map.of() : pools.getObject().personCutCents(sheet);
         for (Person p : listed) {
             long[] mine = acc.get(p.getId());
             long claimed = mine[0];
@@ -148,7 +151,7 @@ public class RollupService {
             boolean kept = mine[3] != 0;
             boolean rateToday = today != null && Rate.inForce(sheetRates, p.gradeOn(today), today).isPresent();
             if (sheet != null) {
-                due = sheet.capped(due, cuts.getOrDefault(p.getId(), 0L));
+                due = sheet.capped(due, cuts.getOrDefault(p.getId(), 0L), latest.get(p.getId()));
             }
             String personDue = !rateToday && !kept ? NA : format(due);
             claimedTotal += claimed;

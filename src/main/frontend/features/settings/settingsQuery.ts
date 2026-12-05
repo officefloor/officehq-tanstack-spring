@@ -26,7 +26,17 @@ export type RoleRow = { user: string; role: string };
  *  (yyyy-MM-dd) a new claim with no date takes in place of the sheet's today, null when blank (off). Each is the value in force on
  *  the sheet's today; `dated` is every value recorded for a dated setting, by key, each from its
  *  from-date, ordered by from-date. `gradeGrace` is, by grade, the grace days in force (null: none). `gradeProofThreshold` is, by grade, the grade's own proof threshold in force (two decimals; null: none — the sheet's applies). `permissions` is, by action, the roles that may take it ('' for the standing rule). `pot` (two decimals) is shared out among each balanced pool's members, null when blank (none); not dated. `parent` is the id of the sheet whose rates this one falls back to, null when none; not dated. `rounding` is the rounding mode in force (half-up or half-even), null when none (rounding goes by the policy date); dated. */
-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; pendingSla?: number | null; noteThreshold?: string | null; reviewThreshold?: string | null; entryDate?: string | null; gradeGrace?: Partial<Record<string, number | null>>; gradeProofThreshold?: Partial<Record<string, string | null>>; pot?: string | null; parent?: string | null; fiscalStartMonth?: number; alertThreshold?: string | null; rounding?: string | null; proofKinds?: string | null; defaultGrade?: string | null; gradeClerkLimit?: Partial<Record<string, string | null>>; scoreMid?: number | null; scoreHigh?: number | null; scoreLog?: string | null; maxOpen?: number | null };
+export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; pendingSla?: number | null; noteThreshold?: string | null; reviewThreshold?: string | null; entryDate?: string | null; gradeGrace?: Partial<Record<string, number | null>>; gradeProofThreshold?: Partial<Record<string, string | null>>; pot?: string | null; parent?: string | null; fiscalStartMonth?: number; alertThreshold?: string | null; rounding?: string | null; proofKinds?: string | null; defaultGrade?: string | null; gradeClerkLimit?: Partial<Record<string, string | null>>; scoreMid?: number | null; scoreHigh?: number | null; scoreLog?: string | null; maxOpen?: number | null;
+  /** The current policy version (0: none made), and each version: its number, the setting changed and its from-date (null: counts always). */
+  policyVersion?: number; policyVersions?: PolicyVersion[] };
+
+/** A policy version: one change to a policy setting (rounding, floor, cap, terms, late-pct, clerk-limit). */
+export type PolicyVersion = { number: number; key: string; from: string | null };
+
+/** The policy version in force on a date: how many versions have no from-date or one on or before it. */
+export function policyVersionOn(versions: PolicyVersion[], date: string): number {
+  return versions.filter((v) => v.from === null || v.from <= date).length;
+}
 
 /** The actions the permission matrix covers: each takes a comma separated list of roles that may do
  *  it; a blank entry keeps the standing rule (open, settle, void and close by clerk and steward;
@@ -212,7 +222,7 @@ export function lateOf(
   pools?: Pool[] | undefined,
 ): Late | undefined {
   if (!settings || !today || !claims || !people) return undefined;
-  if (settings.cap && !pools) return undefined; // the cap covers each person's cut total too
+  if ((settings.cap || settings.dated?.cap?.some((d) => d.value !== null)) && !pools) return undefined; // the cap covers each person's cut total too
   const cuts = new Map<number, number>();
   for (const p of pools ?? []) for (const m of p.members) {
     if (m.personId != null && m.cut != null) cuts.set(m.personId, (cuts.get(m.personId) ?? 0) + toCents(m.cut));
@@ -221,7 +231,7 @@ export function lateOf(
   const dates = new Map<string, string>();
   for (const c of claims) if (c.number !== null) dates.set(numberKey(c.personId, c.number), c.date);
   const graces = Object.fromEntries(GRADES.map((g) => [g, settings.dated?.[`grace-${g}`] ?? []]));
-  return { today, terms: settings.terms, latePct: settings.latePct, policyDate: settings.policyDate ?? today, dates, cap: settings.cap, floors: settings.dated?.floor, latePcts: settings.dated?.['late-pct'], roundings: settings.dated?.rounding, graces, persons, cuts };
+  return { today, terms: settings.terms, latePct: settings.latePct, policyDate: settings.policyDate ?? today, dates, cap: settings.cap, caps: settings.dated?.cap, floors: settings.dated?.floor, latePcts: settings.dated?.['late-pct'], roundings: settings.dated?.rounding, graces, persons, cuts };
 }
 
 /** A rounding mode as the form takes it: half-up or half-even, or blank for none. */

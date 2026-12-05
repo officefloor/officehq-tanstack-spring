@@ -7,7 +7,9 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Id;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.ListIndexBase;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -47,6 +49,16 @@ public class Sheet {
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "sheet_setting", joinColumns = @JoinColumn(name = "sheet_id"))
     private List<DatedSetting> settings = new ArrayList<>();
+
+    /** The policy versions, in the order made: the version numbered n is at index n - 1. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "sheet_policy_version", joinColumns = @JoinColumn(name = "sheet_id"))
+    @OrderColumn(name = "number")
+    @ListIndexBase(1)
+    private List<PolicyVersion> policyVersions = new ArrayList<>();
+
+    /** The settings versioned together as the sheet's policy: every change to one is a new policy version. */
+    public static final List<String> POLICY_KEYS = List.of("rounding", "floor", "cap", "terms", "late-pct", "clerk-limit");
 
     /** The late percent a sheet starts with. */
     public static final BigDecimal DEFAULT_LATE_PCT = new BigDecimal("0.00");
@@ -313,6 +325,7 @@ public class Sheet {
         Sheet s = new Sheet(id, createdBy, createdAt, today);
         s.clonedFrom = this.id;
         settings.forEach(d -> s.settings.add(new DatedSetting(d.getKey(), d.getFrom(), d.getValue())));
+        policyVersions.forEach(v -> s.policyVersions.add(new PolicyVersion(v.getKey(), v.getFrom())));
         s.policyDate = policyDate;
         s.periodNumberingFrom = periodNumberingFrom;
         return s;
@@ -350,6 +363,24 @@ public class Sheet {
     public void record(String key, LocalDate from, String value) {
         settings.removeIf(d -> d.getKey().equals(key) && Objects.equals(d.getFrom(), from));
         settings.add(new DatedSetting(key, from, value));
+        if (POLICY_KEYS.contains(key)) {
+            policyVersions.add(new PolicyVersion(key, from));
+        }
+    }
+
+    /** The current policy version: how many policy versions have been made (0: none). */
+    public int getPolicyVersion() {
+        return policyVersions.size();
+    }
+
+    /** The policy versions, in the order made. */
+    public List<PolicyVersion> getPolicyVersions() {
+        return List.copyOf(policyVersions);
+    }
+
+    /** The policy version in force on a date: how many versions count on it (see {@link PolicyVersion#countsOn}). */
+    public int policyVersionOn(LocalDate date) {
+        return (int) policyVersions.stream().filter(v -> v.countsOn(date)).count();
     }
 
     /** The value of a key in force on a date: the latest from-date on or before it; empty when none is. */
@@ -385,15 +416,28 @@ public class Sheet {
         return grade == null ? null : amountOn(gradeClerkLimitKey(grade), today, null);
     }
 
-    /** The clerk limit for a claim of a person of this grade: the grade's own in force on the sheet's today when set, else the sheet's; null for none. */
-    public BigDecimal clerkLimitFor(String grade) {
-        BigDecimal own = getGradeClerkLimit(grade);
-        return own != null ? own : getClerkLimit();
+    /**
+     * The clerk limit for a claim dated {@code date} of a person of this grade: the grade's own in
+     * force on the claim's date when set, else the sheet's in force then; null for none.
+     */
+    public BigDecimal clerkLimitFor(String grade, LocalDate date) {
+        BigDecimal own = grade == null ? null : amountOn(gradeClerkLimitKey(grade), date, null);
+        return own != null ? own : amountOn(CLERK_LIMIT, date, null);
     }
 
-    /** The cap in force on the sheet's today: a person's due-total is at most this; null for none. */
+    /** The cap in force on the sheet's today; null for none. */
     public BigDecimal getCap() {
-        return amountOn(CAP, today, null);
+        return capOn(today);
+    }
+
+    /** The cap in force on a date: a person whose latest counting claim is of that date has a due-total of at most this; null for none. */
+    public BigDecimal capOn(LocalDate date) {
+        return amountOn(CAP, date, null);
+    }
+
+    /** Whether a cap is recorded from any date: then a person's cut total may matter. */
+    public boolean hasAnyCap() {
+        return settings.stream().anyMatch(d -> d.getKey().equals(CAP) && d.getValue() != null);
     }
 
     /** The proof threshold in force on the sheet's today; null for none. */
@@ -454,17 +498,13 @@ public class Sheet {
         return amountOn(REVIEW_THRESHOLD, date, null);
     }
 
-    /** A person's due-total in cents held to the cap (unchanged with no cap). */
-    public long capped(long cents) {
-        return capped(cents, 0);
-    }
-
     /**
-     * A person's due-total in cents held to the cap less their cut total (in cents), not below 0
+     * A person's due-total in cents held to the cap in force on {@code capDate} (the date of their
+     * latest counting claim; null: the sheet's today) less their cut total (in cents), not below 0
      * (unchanged with no cap): the cap covers their due-total plus their cut total.
      */
-    public long capped(long cents, long cutCents) {
-        BigDecimal cap = getCap();
+    public long capped(long cents, long cutCents, LocalDate capDate) {
+        BigDecimal cap = capOn(capDate == null ? today : capDate);
         return cap == null ? cents : Math.min(cents, Math.max(0, cap.movePointRight(2).longValueExact() - cutCents));
     }
 

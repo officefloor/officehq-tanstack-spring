@@ -51,6 +51,10 @@ function SettingsPanel() {
       <h2>Settings</h2>
       <SettingsForm sheetId={sheetId} user={user} />
       <p>
+        Policy version:{' '}
+        <span data-testid="policy-version">{settings.data?.policyVersion ?? ''}</span>
+      </p>
+      <p>
         Clerk limit in force:{' '}
         <span data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</span>
         {settings.data && settings.data.clerkLimit === null && ' (none)'}

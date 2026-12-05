@@ -482,7 +482,7 @@ public class ClaimService {
             if (!judgedOnOriginal) {
                 requireProof(sheetId, user, person, claim, settling, "settled");
             }
-            if (!withinLimit(sheetId, user, person, settling)) {
+            if (!withinLimit(sheetId, user, person, claim, settling)) {
                 next = ClaimStatus.PENDING;
             }
         }
@@ -1581,12 +1581,12 @@ public class ClaimService {
 
     /**
      * Whether a user may settle a claim of this due outright: a steward settles anything; a due of
-     * n/a (null) and no limit are within a clerk's limit. The limit is the person's grade's own (the grade
-     * on the sheet's today) in force on the sheet's today when one is set, else the sheet's.
+     * n/a (null) and no limit are within a clerk's limit. The limit is the one in force on the claim's
+     * date: the person's grade's own (the grade on the sheet's today) when one is set, else the sheet's.
      */
-    private boolean withinLimit(String sheetId, String user, Person person, BigDecimal due) {
+    private boolean withinLimit(String sheetId, String user, Person person, Claim claim, BigDecimal due) {
         Sheet sheet = sheets.load(sheetId, user);
-        BigDecimal limit = sheet.clerkLimitFor(person.gradeOn(sheet.getToday()));
+        BigDecimal limit = sheet.clerkLimitFor(person.gradeOn(sheet.getToday()), claim.getDate());
         if (due == null || limit == null || due.compareTo(limit) <= 0) {
             return true;
         }

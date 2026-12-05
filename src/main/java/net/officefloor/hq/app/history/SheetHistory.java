@@ -38,6 +38,7 @@ public class SheetHistory {
     private static final Table PERIOD = new Table("PERIOD", List.of("ID"));
     private static final Table RATE = new Table("RATE", List.of("ID"));
     private static final Table SETTING = new Table("SHEET_SETTING", List.of());
+    private static final Table POLICY_VERSION = new Table("SHEET_POLICY_VERSION", List.of("SHEET_ID", "NUMBER"));
     private static final Table GRADE = new Table("PERSON_GRADE", List.of());
     private static final Table TERMS = new Table("PERSON_TERMS", List.of());
     private static final Table HOLD = new Table("PERSON_HOLD", List.of("PERSON_ID", "POSITION"));
@@ -64,12 +65,12 @@ public class SheetHistory {
     private static final Table CREW = new Table("CREW", List.of("ID"));
     private static final Table CREW_MEMBER = new Table("CREW_MEMBER", List.of("ID"));
 
-    private static final List<Table> TABLES = List.of(SHEET, PERSON, CLAIM, PERIOD, RATE, SETTING, GRADE, TERMS, HOLD,
+    private static final List<Table> TABLES = List.of(SHEET, PERSON, CLAIM, PERIOD, RATE, SETTING, POLICY_VERSION, GRADE, TERMS, HOLD,
             PAST_RETIREMENT, ALIAS, PERIOD_TOTAL, PERIOD_CARRIED, PERIOD_POOL_CUT, PERIOD_OPENING, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, CLAIM_LINE, CLAIM_SHARE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER,
             POOL, POOL_MEMBER, SNAPSHOT, CREW, CREW_MEMBER);
 
     /** The tables nothing else refers to: replaced outright by their rows as of the date. */
-    private static final List<Table> LEAVES = List.of(RATE, SETTING, GRADE, TERMS, HOLD, PAST_RETIREMENT, ALIAS, PERIOD_TOTAL, PERIOD_CARRIED, PERIOD_POOL_CUT, PERIOD_OPENING, STATEMENT, CLAIM_LOG,
+    private static final List<Table> LEAVES = List.of(RATE, SETTING, POLICY_VERSION, GRADE, TERMS, HOLD, PAST_RETIREMENT, ALIAS, PERIOD_TOTAL, PERIOD_CARRIED, PERIOD_POOL_CUT, PERIOD_OPENING, STATEMENT, CLAIM_LOG,
             CLAIM_COMMENT, CLAIM_LINE, CLAIM_SHARE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER, SNAPSHOT, CREW_MEMBER);
 
     /** The setting key of the parent sheet, kept as it is now in every as-of view. */
@@ -138,7 +139,7 @@ public class SheetHistory {
         // Nor are the grades added to it: it has them all in every as-of view.
         jdbc.update("DELETE FROM sheet_setting WHERE sheet_id = ? AND setting_key <> ? AND setting_key NOT LIKE ?",
                 sheetId, PARENT_KEY, GRADE_ADDED_KEYS);
-        for (Table t : List.of(RATE, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, CLAIM_LINE, CLAIM_SHARE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER, SNAPSHOT, CREW_MEMBER)) {
+        for (Table t : List.of(RATE, POLICY_VERSION, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, CLAIM_LINE, CLAIM_SHARE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER, SNAPSHOT, CREW_MEMBER)) {
             jdbc.update("DELETE FROM " + t.name() + " WHERE sheet_id = ?", sheetId);
         }
 

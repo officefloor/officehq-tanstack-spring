@@ -44,6 +44,8 @@ export function lateFrom(claim: Claim, late: Late): string {
  *  none), which holds each person's due-total, and each person's cut total in cents (by person id; absent:
  *  0): the cap covers a person's due-total plus their cut total. */
 export type Late = { today: string; terms: number; latePct: string; policyDate: string; dates: Map<string, string>; cap?: string | null; floors?: DatedValue[]; latePcts?: DatedValue[];
+  /** The cap by date (null: none): a person's due-total is held to the one in force on the date of their latest counting claim. */
+  caps?: DatedValue[];
   /** The rounding mode by date (half-up, half-even; null: none, rounding goes by the policy date). */
   roundings?: DatedValue[];
   /** Each grade's grace days by date, and the sheet's people by id (whose grade on a claim's date picks them). */
@@ -72,6 +74,12 @@ export const START_LATE_PCT = '0.00';
 export function floorOn(late: Late, date: string, floor: string): string {
   if (!late.floors) return floor;
   return inForceOn(late.floors, date)?.value ?? START_FLOOR;
+}
+
+/** The cap in force on a date (null: none; the sheet's cap as given when no dated caps are known). */
+export function capOn(late: Late, date: string): string | null {
+  if (!late.caps) return late.cap ?? null;
+  return inForceOn(late.caps, date)?.value ?? null;
 }
 
 /** The late percent in force on a claim's date. */
