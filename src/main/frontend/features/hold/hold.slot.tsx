@@ -11,8 +11,8 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // The "Hold" column of the people table: whether the person has any hold, a line per hold, and a
 // from-date (blank for the sheet's today) and to-date (blank: open-ended) with the button that puts
-// a hold on them. Their OPEN claims dated within a hold count in no live total, unless a statement
-// binds them. A hold ends on its to-date; there is no release.
+// a hold on them. Their claims still count in every total; a hold in force on the sheet's today only
+// takes away their cut of a pool. A hold ends on its to-date; there is no release.
 function HoldCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const [from, setFrom] = useState('');

@@ -56,8 +56,8 @@ public class Person {
     @OrderColumn(name = "position")
     private List<PastRetirement> pastRetirements = new ArrayList<>();
 
-    /** The person's holds, in the order they were put on: their open claims dated within one count
-     *  in no live total. */
+    /** The person's holds, in the order they were put on: they get no cut of a pool while one is
+     *  in force on the sheet's today; their claims still count in every total. */
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "person_hold", joinColumns = @JoinColumn(name = "person_id"))
     @OrderColumn(name = "position")
@@ -408,29 +408,23 @@ public class Person {
     }
 
     /** Whether a claim of this person counts toward the live totals as of the sheet's today: a
-     *  counting status, not deferred then, and not an open (OPEN or PENDING) claim dated within one of
-     *  their holds, nor one held itself, nor one of theirs once today has reached their retirement date, unless a
-     *  statement binds it. */
+     *  counting status, not deferred then, and not an open (OPEN or PENDING) claim of theirs once today
+     *  has reached their retirement date, unless a statement binds it. A hold (the person's or the
+     *  claim's own) does not take it out of any total; a hold only bears on the pools' cuts. */
     public boolean counts(Claim claim, LocalDate today) {
         return countsAs(claim, claim.getStatus(), today) && !claim.isDeferredOn(today);
+    }
+
+    /** Whether a claim of this person counts toward claimed (and the claimed-total) as of the sheet's
+     *  today: as {@link #counts(Claim, LocalDate)}. */
+    public boolean countsClaimed(Claim claim, LocalDate today) {
+        return counts(claim, today);
     }
 
     /** Whether a claim of this person counts toward a period's figure, taken at the status it had at
      *  the period's end: as {@link #counts(Claim, LocalDate)}, but by that status (null: it was added
      *  after, and does not count). */
     public boolean countsAs(Claim claim, net.officefloor.hq.app.claim.ClaimStatus status, LocalDate today) {
-        return countsAs(claim, status, today, true);
-    }
-
-    /** Whether a claim of this person counts toward claimed (and the claimed-total) as of the sheet's
-     *  today: as {@link #counts(Claim, LocalDate)}, but a hold (the person's or the claim's own) does
-     *  not take it out; only the due figures leave the totals while held. */
-    public boolean countsClaimed(Claim claim, LocalDate today) {
-        return countsAs(claim, claim.getStatus(), today, false) && !claim.isDeferredOn(today);
-    }
-
-    private boolean countsAs(Claim claim, net.officefloor.hq.app.claim.ClaimStatus status, LocalDate today,
-            boolean holdsApply) {
         if (status == null || !status.counts()) {
             return false;
         }
@@ -441,16 +435,7 @@ public class Person {
         if (!status.isOpen() || (claim.isStated() && status.isBound())) {
             return true;
         }
-        if (isRetiredOn(today)) {
-            return false;
-        }
-        if (!holdsApply) {
-            return true;
-        }
-        if (claim.isHeld()) {
-            return false;
-        }
-        return holds.stream().noneMatch(h -> h.covers(claim.getDate()));
+        return !isRetiredOn(today);
     }
 
     /** Whether the person's retirement date has been reached by the date (the sheet's today): from
