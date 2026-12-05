@@ -325,7 +325,7 @@ public class Sheet {
         Sheet s = new Sheet(id, createdBy, createdAt, today);
         s.clonedFrom = this.id;
         settings.forEach(d -> s.settings.add(new DatedSetting(d.getKey(), d.getFrom(), d.getValue())));
-        policyVersions.forEach(v -> s.policyVersions.add(new PolicyVersion(v.getKey(), v.getFrom())));
+        policyVersions.forEach(v -> s.policyVersions.add(new PolicyVersion(v.getKey(), v.getFrom(), v.getValue())));
         s.policyDate = policyDate;
         s.periodNumberingFrom = periodNumberingFrom;
         return s;
@@ -364,7 +364,7 @@ public class Sheet {
         settings.removeIf(d -> d.getKey().equals(key) && Objects.equals(d.getFrom(), from));
         settings.add(new DatedSetting(key, from, value));
         if (POLICY_KEYS.contains(key)) {
-            policyVersions.add(new PolicyVersion(key, from));
+            policyVersions.add(new PolicyVersion(key, from, value));
         }
     }
 

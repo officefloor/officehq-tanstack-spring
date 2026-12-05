@@ -82,8 +82,8 @@ public class SettingsController {
             int policyVersion, List<PolicyVersionView> policyVersions) {
     }
 
-    /** A policy version: its number, the setting changed and the from-date it counts from (null: always). */
-    public record PolicyVersionView(int number, String key, String from) {
+    /** A policy version: its number, the setting changed, the from-date it counts from (null: always) and the value set. */
+    public record PolicyVersionView(int number, String key, String from, String value) {
     }
 
     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
@@ -326,7 +326,8 @@ public class SettingsController {
         List<net.officefloor.hq.app.sheet.PolicyVersion> versions = s.getPolicyVersions();
         for (int i = 0; i < versions.size(); i++) {
             LocalDate from = versions.get(i).getFrom();
-            out.add(new PolicyVersionView(i + 1, versions.get(i).getKey(), from == null ? null : from.toString()));
+            out.add(new PolicyVersionView(i + 1, versions.get(i).getKey(), from == null ? null : from.toString(),
+                    versions.get(i).getValue()));
         }
         return out;
     }
