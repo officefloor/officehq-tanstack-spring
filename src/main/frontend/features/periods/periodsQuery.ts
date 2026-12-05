@@ -25,6 +25,8 @@ export type Period = {
   soft: boolean;
   /** The most OPEN or PENDING claims each person may have in the period; null for no cap. */
   cap: number | null;
+  /** A locked period (locked by a steward) cannot be reopened until it is unlocked. */
+  locked: boolean;
 };
 /** A new period; `cap` is a whole number of at least 1, null for none. */
 export type PeriodInput = { name: string; from: string; to: string; cap: number | null };
@@ -88,6 +90,12 @@ export function softClosePeriod(sheetId: string, id: number, user: string) {
  *  permission matrix does not allow (by the standing rule, anyone but a steward), and (409) a period that is not closed. */
 export function reopenPeriod(sheetId: string, id: number, user: string) {
   return postJson<Period>(`${base(sheetId)}/${id}/reopen`, {}, user);
+}
+
+/** Lock (or unlock) a period; the server refuses (403) anyone but a steward, and (409) a period
+ *  already locked (or not locked). */
+export function lockPeriod(sheetId: string, id: number, lock: boolean, user: string) {
+  return postJson<Period>(`${base(sheetId)}/${id}/${lock ? 'lock' : 'unlock'}`, {}, user);
 }
 
 /** The period whose dates contain a date (yyyy-MM-dd), or undefined when none does. */

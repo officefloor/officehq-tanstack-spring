@@ -280,11 +280,37 @@ public class PeriodService {
         Period period = periods.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such period"));
         settings.requireAllowed(sheetId, user, "reopen", "Your role may not reopen a period.");
+        if (period.isLocked()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is locked.");
+        }
         if (!period.reopen()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is not closed.");
         }
         Period saved = periods.saveAndFlush(period);
         audit.change("PERIOD_REOPENED", sheetId, user, "period=" + saved.getName());
+        return saved;
+    }
+
+    /**
+     * Lock (or unlock) a period, written as PERIOD_LOCKED (or PERIOD_UNLOCKED). Refused (403) for
+     * anyone but a steward, (409) when the period is already locked (or not locked).
+     */
+    @Transactional
+    public Period lock(String sheetId, String user, long id, boolean lock) {
+        sheets.load(sheetId, user);
+        sheetRows.lockById(sheetId);
+        Period period = periods.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such period"));
+        if (settings.roleOf(sheetId, user) != net.officefloor.hq.app.settings.Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    lock ? "Only a steward may lock a period." : "Only a steward may unlock a period.");
+        }
+        if (!period.setLocked(lock)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    lock ? "The period is already locked." : "The period is not locked.");
+        }
+        Period saved = periods.saveAndFlush(period);
+        audit.change(lock ? "PERIOD_LOCKED" : "PERIOD_UNLOCKED", sheetId, user, "period=" + saved.getName());
         return saved;
     }
 

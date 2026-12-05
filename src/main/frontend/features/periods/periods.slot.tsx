@@ -10,7 +10,7 @@ import { useRates } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
 import { fiscalYearOf, useFiscalStartMonth, useFloor, useLate } from '../settings/settingsQuery';
-import { addPeriod, closePeriod, softClosePeriod, generateFiscalYear, generatePeriods, reopenPeriod, periodsKey, usePeriods } from './periodsQuery';
+import { addPeriod, closePeriod, lockPeriod, softClosePeriod, generateFiscalYear, generatePeriods, reopenPeriod, periodsKey, usePeriods } from './periodsQuery';
 import type { PeriodInput } from './periodsQuery';
 import type { Period } from './periodsQuery';
 import { periodDueTotal } from './periodDueTotal';
@@ -49,6 +49,7 @@ function Periods() {
             <th>Due total</th>
             <th>Closed</th>
             <th>Cap</th>
+            <th>Locked</th>
             <th></th>
           </tr>
         </thead>
@@ -64,6 +65,7 @@ function Periods() {
               </td>
               <td data-testid="period-closed">{p.closed ? (p.soft ? 'soft' : 'yes') : 'no'}</td>
               <td data-testid="period-cap">{p.cap ?? ''}</td>
+              <td data-testid="period-locked">{p.locked ? 'yes' : 'no'}</td>
               <td>
                 <PeriodActions sheetId={sheetId} user={user} period={p} />
               </td>
@@ -114,7 +116,24 @@ function PeriodActions({ sheetId, user, period }: { sheetId: string; user: strin
       setError(
         e instanceof HttpError && e.status === 403
           ? 'The period could not be reopened: your role may not reopen a period.'
-          : 'The period could not be reopened: it is not closed.',
+          : e instanceof HttpError && e.status === 409 && period.locked
+            ? 'The period could not be reopened: it is locked.'
+            : 'The period could not be reopened: it is not closed.',
+      ),
+  });
+
+  const lock = useSingleMutation({
+    mutationFn: (v: boolean) => lockPeriod(sheetId, period.id, v, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+    onError: (e, v) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? `The period could not be ${v ? 'locked' : 'unlocked'}: only a steward may ${v ? 'lock' : 'unlock'} a period.`
+          : v
+            ? 'The period could not be locked: it is already locked.'
+            : 'The period could not be unlocked: it is not locked.',
       ),
   });
 
@@ -154,6 +173,28 @@ function PeriodActions({ sheetId, user, period }: { sheetId: string; user: strin
         }}
       >
         Reopen
+      </button>
+      <button
+        type="button"
+        data-testid="period-lock"
+        disabled={lock.isPending}
+        onClick={() => {
+          setError('');
+          lock.mutate(true);
+        }}
+      >
+        Lock
+      </button>
+      <button
+        type="button"
+        data-testid="period-unlock"
+        disabled={lock.isPending}
+        onClick={() => {
+          setError('');
+          lock.mutate(false);
+        }}
+      >
+        Unlock
       </button>
       {error && (
         <span data-testid="period-error" role="alert">
