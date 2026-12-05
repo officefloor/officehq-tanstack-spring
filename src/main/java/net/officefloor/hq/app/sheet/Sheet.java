@@ -84,6 +84,22 @@ public class Sheet {
     /** The review SLA key: not dated; blank (none) is no SLA. */
     public static final String REVIEW_SLA = "review-sla";
 
+    /** The key of the sheet's mid score threshold (a whole number; not dated). */
+    public static final String SCORE_MID = "score-mid";
+
+    /** The key of the sheet's high score threshold (a whole number; not dated). */
+    public static final String SCORE_HIGH = "score-high";
+
+    /** The sheet's mid score threshold, null when blank. */
+    public Integer getScoreMid() {
+        return inForce(SCORE_MID, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
+    }
+
+    /** The sheet's high score threshold, null when blank. */
+    public Integer getScoreHigh() {
+        return inForce(SCORE_HIGH, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
+    }
+
     /**
      * The sheet's review SLA in days: a REVIEW claim whose review day plus these days is before the
      * sheet's today is late for review; null when none.

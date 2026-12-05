@@ -67,14 +67,16 @@ public class SettingsController {
      *  proofKinds is the sheet's proof kinds as a comma separated list (receipt, photo), null for none; not dated.
      *  defaultGrade is the sheet's default grade (A, B or C), null when blank (A); not dated.
      *  gradeClerkLimit is, by grade (A, B, C), the grade's own clerk limit in force (two decimals), null for none
-     *  (the sheet's applies). */
+     *  (the sheet's applies). scoreMid and scoreHigh are the score thresholds (whole numbers), null when
+     *  blank; not dated. */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedView>> dated, String proofThreshold, Map<String, String> permissions,
             Integer graceDays, String noteThreshold, String entryDate, Map<String, Integer> gradeGrace,
             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter,
-            Integer reviewSla, String proofKinds, String defaultGrade, Map<String, String> gradeClerkLimit) {
+            Integer reviewSla, String proofKinds, String defaultGrade, Map<String, String> gradeClerkLimit,
+            Integer scoreMid, Integer scoreHigh) {
     }
 
     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
@@ -119,6 +121,8 @@ public class SettingsController {
      * changeDefaultGrade is true; not dated.
      * gradeClerkLimit gives, by grade (A, B, C), the grade's own clerk limit (0.00 or more, up to two decimals),
      * null for none — a grade not given is left as it is; dated (keys clerk-limit-A, clerk-limit-B, clerk-limit-C).
+     * scoreMid and scoreHigh (whole numbers), or null for blank — each changed only when changeScoreMid /
+     * changeScoreHigh is true; not dated.
      */
     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
             boolean keepClerkLimit,
@@ -151,7 +155,9 @@ public class SettingsController {
             @Min(0) @Max(36500) Integer reviewSla, boolean changeReviewSla,
             @Size(max = 200) String proofKinds, boolean changeProofKinds,
             @Size(max = 10) String defaultGrade, boolean changeDefaultGrade,
-            Map<String, @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal> gradeClerkLimit) {
+            Map<String, @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal> gradeClerkLimit,
+            @Min(-1000000000) @Max(1000000000) Integer scoreMid, boolean changeScoreMid,
+            @Min(-1000000000) @Max(1000000000) Integer scoreHigh, boolean changeScoreHigh) {
     }
 
     private final SettingsService service;
@@ -243,7 +249,8 @@ public class SettingsController {
                 request.changeRounding(), request.rounding(), request.changeReviewThreshold(),
                 request.reviewThreshold(), request.changeEscalateAfter(), request.escalateAfter(),
                 request.changeReviewSla(), request.reviewSla(), request.changeProofKinds(), request.proofKinds(),
-                request.changeDefaultGrade(), request.defaultGrade(), gradeClerkLimit);
+                request.changeDefaultGrade(), request.defaultGrade(), gradeClerkLimit,
+                request.changeScoreMid(), request.scoreMid(), request.changeScoreHigh(), request.scoreHigh());
         if (!permissions.isEmpty()) {
             saved = service.savePermissions(sheetId, u, permissions);
         }
@@ -290,7 +297,7 @@ public class SettingsController {
                 alertThreshold == null ? null : alertThreshold.toPlainString(), s.getRounding(),
                 reviewThreshold == null ? null : reviewThreshold.toPlainString(), s.getEscalateAfter(),
                 s.getReviewSla(), s.getProofKinds().isEmpty() ? null : String.join(",", s.getProofKinds()),
-                s.getDefaultGradeSet(), gradeClerkLimit);
+                s.getDefaultGradeSet(), gradeClerkLimit, s.getScoreMid(), s.getScoreHigh());
     }
 
     private static Map<String, String> permissions(Sheet s) {

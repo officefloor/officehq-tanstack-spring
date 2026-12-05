@@ -190,7 +190,8 @@ public class SettingsService {
      * {@code setEscalateAfter} (null: off; not dated), then the review SLA when {@code setReviewSla}
      * (null: none; not dated), then the proof kinds when {@code setProofKinds} (blank: none; not dated —
      * a kind other than receipt or photo is refused before anything is saved), then the default grade when
-     * {@code setDefaultGrade} (A, B or C; blank: A; not dated — anything else refused before anything is saved). Each
+     * {@code setDefaultGrade} (A, B or C; blank: A; not dated — anything else refused before anything is saved), then
+     * the mid and high score thresholds when {@code setScoreMid} / {@code setScoreHigh} (whole numbers; null: blank; not dated). Each
      * dated setting (all but the policy date and the period numbering date) is recorded from its
      * from-date in {@code from}, by key, or from the sheet's today when none is given.
      */
@@ -206,7 +207,8 @@ public class SettingsService {
             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
             BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter, boolean setReviewSla,
             Integer reviewSla, boolean setProofKinds, String proofKinds, boolean setDefaultGrade, String defaultGrade,
-            Map<String, BigDecimal> gradeClerkLimit) {
+            Map<String, BigDecimal> gradeClerkLimit, boolean setScoreMid, Integer scoreMid,
+            boolean setScoreHigh, Integer scoreHigh) {
         Sheet saved = sheets.load(sheetId, user);
         String roundingValue = setRounding ? roundingValue(rounding) : null;
         String proofKindsValue = setProofKinds ? proofKindsValue(proofKinds) : null;
@@ -325,6 +327,12 @@ public class SettingsService {
         }
         if (setDefaultGrade) {
             saved = setDefaultGrade(sheetId, user, defaultGradeValue);
+        }
+        if (setScoreMid) {
+            saved = setScoreThreshold(sheetId, user, Sheet.SCORE_MID, scoreMid);
+        }
+        if (setScoreHigh) {
+            saved = setScoreThreshold(sheetId, user, Sheet.SCORE_HIGH, scoreHigh);
         }
         return saved;
     }
@@ -506,6 +514,14 @@ public class SettingsService {
         String value = reviewSla == null ? null : String.valueOf(reviewSla);
         return sheets.record(sheetId, user, Sheet.REVIEW_SLA, null, value, false, () -> audit.change(
                 "SETTING_CHANGED", sheetId, user, "key=" + Sheet.REVIEW_SLA, "value=" + (value == null ? "" : value)));
+    }
+
+    /** Change one of the sheet's score thresholds (score-mid, score-high; null: blank). Not dated; no figure moves. */
+    @Transactional
+    public Sheet setScoreThreshold(String sheetId, String user, String key, Integer threshold) {
+        String value = threshold == null ? null : String.valueOf(threshold);
+        return sheets.record(sheetId, user, key, null, value, false, () -> audit.change(
+                "SETTING_CHANGED", sheetId, user, "key=" + key, "value=" + (value == null ? "" : value)));
     }
 
     /** Change the sheet's escalation gap in days (null: off). Not dated; no figure moves. */

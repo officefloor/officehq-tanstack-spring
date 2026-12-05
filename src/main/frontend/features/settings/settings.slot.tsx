@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
 import { peopleShownKey } from '../crews/crewsQuery';
-import { ALERT_THRESHOLD, CAP, DATED_KEYS, DEFAULT_GRADE, FISCAL_START_MONTH, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PARENT, POT, PROOF_KINDS, PROOF_THRESHOLD, ROLES, ROUNDING, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import { ALERT_THRESHOLD, CAP, DATED_KEYS, DEFAULT_GRADE, FISCAL_START_MONTH, FLOOR, GRACE_DAYS, SCORE_THRESHOLD, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PARENT, POT, PROOF_KINDS, PROOF_THRESHOLD, ROLES, ROUNDING, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
 import { poolsKey } from '../pools/poolsQuery';
 import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuery';
 
@@ -128,6 +128,13 @@ function SettingsPanel() {
         <span data-testid="setting-review-sla-current">{settings.data?.reviewSla ?? ''}</span>
         {settings.data && (settings.data.reviewSla ?? null) === null && ' (none)'}
       </p>
+      <p>
+        Score thresholds: mid{' '}
+        <span data-testid="setting-score-mid-current">{settings.data?.scoreMid ?? ''}</span>
+        {settings.data && (settings.data.scoreMid ?? null) === null && ' (blank)'}, high{' '}
+        <span data-testid="setting-score-high-current">{settings.data?.scoreHigh ?? ''}</span>
+        {settings.data && (settings.data.scoreHigh ?? null) === null && ' (blank)'}
+      </p>
       {GRADES.map((g) => (
         <p key={`grace-${g}`}>
           Grace days in force for grade {g}:{' '}
@@ -194,9 +201,9 @@ function SettingsPanel() {
 
 // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
 // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; reviewSla: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean; proofKinds: boolean; defaultGrade: boolean };
+type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; reviewSla: boolean; scoreMid: boolean; scoreHigh: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean; proofKinds: boolean; defaultGrade: boolean };
 
-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, reviewSla: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false, proofKinds: false, defaultGrade: false };
+const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, reviewSla: false, scoreMid: false, scoreHigh: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false, proofKinds: false, defaultGrade: false };
 
 function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
@@ -217,6 +224,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [graceDays, setGraceDays] = useState('');
   const [escalateAfter, setEscalateAfter] = useState('');
   const [reviewSla, setReviewSla] = useState('');
+  const [scoreMid, setScoreMid] = useState('');
+  const [scoreHigh, setScoreHigh] = useState('');
   const [noteThreshold, setNoteThreshold] = useState('');
   const [reviewThreshold, setReviewThreshold] = useState('');
   const [entryDate, setEntryDate] = useState('');
@@ -253,6 +262,8 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setGraceDays('');
       setEscalateAfter('');
       setReviewSla('');
+      setScoreMid('');
+      setScoreHigh('');
       setNoteThreshold('');
       setReviewThreshold('');
       setEntryDate('');
@@ -407,6 +418,22 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       change.reviewSla = rs;
+    }
+    const sm = scoreMid.trim();
+    if (touched.scoreMid) {
+      if (sm !== '' && !SCORE_THRESHOLD.test(sm)) {
+        setError('A mid score threshold is a whole number, or blank.');
+        return;
+      }
+      change.scoreMid = sm;
+    }
+    const sh = scoreHigh.trim();
+    if (touched.scoreHigh) {
+      if (sh !== '' && !SCORE_THRESHOLD.test(sh)) {
+        setError('A high score threshold is a whole number, or blank.');
+        return;
+      }
+      change.scoreHigh = sh;
     }
     const nt = noteThreshold.trim();
     if (touched.noteThreshold) {
@@ -812,6 +839,36 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setReviewSla(e.target.value);
             touch('reviewSla');
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Score mid{' '}
+        <input
+          data-testid="setting-score-mid"
+          inputMode="numeric"
+          placeholder="blank"
+          value={scoreMid}
+          onFocus={() => touch('scoreMid')}
+          onChange={(e) => {
+            setScoreMid(e.target.value);
+            touch('scoreMid');
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Score high{' '}
+        <input
+          data-testid="setting-score-high"
+          inputMode="numeric"
+          placeholder="blank"
+          value={scoreHigh}
+          onFocus={() => touch('scoreHigh')}
+          onChange={(e) => {
+            setScoreHigh(e.target.value);
+            touch('scoreHigh');
             setError('');
           }}
         />

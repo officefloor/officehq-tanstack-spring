@@ -6,7 +6,7 @@ import type { Person } from '../people/peopleQuery';
 import { usePeople } from '../people/peopleQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet, useSheetToday } from '../sheet/sheetQuery';
-import { useFloor, useLate } from '../settings/settingsQuery';
+import { useFloor, useLate, useScoreThresholds } from '../settings/settingsQuery';
 import { agedDue, dueTotal, excess, monthDue, splitDue, tagDue, trimmedSum } from './dueTotal';
 import { NA, useRates } from './ratesQuery';
 import type { Rate } from './ratesQuery';
@@ -42,6 +42,31 @@ function ScoreCell({ person, sheetId, user }: { person: Person; sheetId: string;
   return (
     <td data-testid="person-score">
       {claims.data && rates.data && today && floor && late ? String(scoreOf(person, claims.data, rates.data, today, floor, late)) : ''}
+    </td>
+  );
+}
+
+/** A score's band: HIGH at or above the high threshold, MID at or above the mid one, else LOW;
+ *  blank while either threshold is blank. */
+export function bandOf(score: number, mid: number | null, high: number | null): string {
+  if (mid === null || high === null) return '';
+  if (score >= high) return 'HIGH';
+  if (score >= mid) return 'MID';
+  return 'LOW';
+}
+
+// The "Band" column of the people table: the person's score band.
+function BandCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
+  const claims = useClaims(sheetId, user);
+  const rates = useRates(sheetId, user);
+  const today = useSheetToday(sheetId, user);
+  const floor = useFloor(sheetId, user);
+  const late = useLate(sheetId, user);
+  const t = useScoreThresholds(sheetId, user);
+  return (
+    <td data-testid="person-band">
+      {claims.data && rates.data && today && floor && late && t
+        ? bandOf(scoreOf(person, claims.data, rates.data, today, floor, late), t.mid, t.high) : ''}
     </td>
   );
 }
@@ -300,6 +325,8 @@ export const contributions = [
   PersonColumnCells.fill({ order: 15.65, Component: SplitCells }),
   PersonColumnHeads.fill({ order: 15.66, Component: () => <th>Score</th> }),
   PersonColumnCells.fill({ order: 15.66, Component: ScoreCell }),
+  PersonColumnHeads.fill({ order: 15.67, Component: () => <th>Band</th> }),
+  PersonColumnCells.fill({ order: 15.67, Component: BandCell }),
   HomeMain.fill({ order: 21, Component: DueTotal }),
   HomeMain.fill({ order: 21.1, Component: SplitTotals }),
   HomeMain.fill({ order: 21.15, Component: AgedTotals }),
