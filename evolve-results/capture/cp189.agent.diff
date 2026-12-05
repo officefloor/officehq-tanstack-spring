@@ -1,0 +1,484 @@
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index a100eed9d..7a7f59ed1 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -5,7 +5,7 @@ import { useSingleMutation } from '../../query/useSingleMutation';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { useCurrentUser, useSheetId } from '../session/session';
+ import { useSheet } from '../sheet/sheetQuery';
+-import { ALERT_THRESHOLD, CAP, DATED_KEYS, FISCAL_START_MONTH, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PARENT, POT, PROOF_KINDS, PROOF_THRESHOLD, ROLES, ROUNDING, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
++import { ALERT_THRESHOLD, CAP, DATED_KEYS, DEFAULT_GRADE, FISCAL_START_MONTH, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PARENT, POT, PROOF_KINDS, PROOF_THRESHOLD, ROLES, ROUNDING, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+ import { poolsKey } from '../pools/poolsQuery';
+ import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuery';
+ 
+@@ -140,6 +140,10 @@ function SettingsPanel() {
+         Proof kinds: <span data-testid="setting-proof-kinds-current">{settings.data?.proofKinds ?? ''}</span>
+         {settings.data && (settings.data.proofKinds ?? null) === null && ' (none)'}
+       </p>
++      <p>
++        Default grade: <span data-testid="setting-default-grade-current">{settings.data?.defaultGrade ?? ''}</span>
++        {settings.data && (settings.data.defaultGrade ?? null) === null && ' (none: A)'}
++      </p>
+       <p>
+         Alert threshold: <span data-testid="setting-alert-threshold-current">{settings.data?.alertThreshold ?? ''}</span>
+         {settings.data && (settings.data.alertThreshold ?? null) === null && ' (off)'}
+@@ -182,9 +186,9 @@ function SettingsPanel() {
+ 
+ // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
+ // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
+-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; reviewSla: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean; proofKinds: boolean };
++type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; reviewSla: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean; proofKinds: boolean; defaultGrade: boolean };
+ 
+-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, reviewSla: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false, proofKinds: false };
++const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, reviewSla: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false, proofKinds: false, defaultGrade: false };
+ 
+ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+   const queryClient = useQueryClient();
+@@ -213,6 +217,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+   const [alertThreshold, setAlertThreshold] = useState('');
+   const [rounding, setRounding] = useState('');
+   const [proofKinds, setProofKinds] = useState('');
++  const [defaultGrade, setDefaultGrade] = useState('');
+   const [touched, setTouched] = useState<Touched>(UNTOUCHED);
+   // A permission entry touched since the last save is saved, blank meaning the standing rule.
+   const [perms, setPerms] = useState<Partial<Record<PermAction, string>>>({});
+@@ -247,6 +252,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+       setAlertThreshold('');
+       setRounding('');
+       setProofKinds('');
++      setDefaultGrade('');
+       setFrom({});
+       setPerms({});
+       setTouched(UNTOUCHED);
+@@ -454,6 +460,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+       }
+       change.proofKinds = pk;
+     }
++    const dg = defaultGrade.trim();
++    if (touched.defaultGrade) {
++      if (dg !== '' && !DEFAULT_GRADE.test(dg)) {
++        setError(`The default grade is one of ${GRADES.join(', ')}, or blank for A.`);
++        return;
++      }
++      change.defaultGrade = dg;
++    }
+     for (const a of PERM_ACTIONS) {
+       const v = perms[a];
+       if (v === undefined) continue;
+@@ -806,6 +820,20 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+           }}
+         />
+       </label>{' '}
++      <label>
++        Default grade{' '}
++        <input
++          data-testid="setting-default-grade"
++          placeholder="A"
++          value={defaultGrade}
++          onFocus={() => touch('defaultGrade')}
++          onChange={(e) => {
++            setDefaultGrade(e.target.value);
++            touch('defaultGrade');
++            setError('');
++          }}
++        />
++      </label>{' '}
+       <label>
+         Alert threshold{' '}
+         <input
+diff --git a/src/main/frontend/features/settings/settingsQuery.ts b/src/main/frontend/features/settings/settingsQuery.ts
+index 96d6e97e5..b9996e0fd 100644
+--- a/src/main/frontend/features/settings/settingsQuery.ts
++++ b/src/main/frontend/features/settings/settingsQuery.ts
+@@ -23,7 +23,7 @@ export type RoleRow = { user: string; role: string };
+  *  (yyyy-MM-dd) a new claim with no date takes in place of the sheet's today, null when blank (off). Each is the value in force on
+  *  the sheet's today; `dated` is every value recorded for a dated setting, by key, each from its
+  *  from-date, ordered by from-date. `gradeGrace` is, by grade, the grace days in force (null: none). `gradeProofThreshold` is, by grade, the grade's own proof threshold in force (two decimals; null: none — the sheet's applies). `permissions` is, by action, the roles that may take it ('' for the standing rule). `pot` (two decimals) is shared out among each balanced pool's members, null when blank (none); not dated. `parent` is the id of the sheet whose rates this one falls back to, null when none; not dated. `rounding` is the rounding mode in force (half-up or half-even), null when none (rounding goes by the policy date); dated. */
+-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; noteThreshold?: string | null; reviewThreshold?: string | null; entryDate?: string | null; gradeGrace?: Partial<Record<string, number | null>>; gradeProofThreshold?: Partial<Record<string, string | null>>; pot?: string | null; parent?: string | null; fiscalStartMonth?: number; alertThreshold?: string | null; rounding?: string | null; proofKinds?: string | null };
++export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; noteThreshold?: string | null; reviewThreshold?: string | null; entryDate?: string | null; gradeGrace?: Partial<Record<string, number | null>>; gradeProofThreshold?: Partial<Record<string, string | null>>; pot?: string | null; parent?: string | null; fiscalStartMonth?: number; alertThreshold?: string | null; rounding?: string | null; proofKinds?: string | null; defaultGrade?: string | null };
+ 
+ /** The actions the permission matrix covers: each takes a comma separated list of roles that may do
+  *  it; a blank entry keeps the standing rule (open, settle, void and close by clerk and steward;
+@@ -87,7 +87,7 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
+ /** The settings the form changed: an absent key is left as it is; a blank clerk limit means no
+  *  limit; a blank policy date means the sheet's today. `from` gives, by key, the date a dated
+  *  setting saved is recorded from (absent: the sheet's today). */
+-export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; noteThreshold?: string; reviewThreshold?: string; entryDate?: string; gradeGrace?: Partial<Record<Grade, string>>; gradeProofThreshold?: Partial<Record<Grade, string>>; permissions?: Partial<Record<PermAction, string>>; pot?: string; parent?: string; fiscalStartMonth?: string; alertThreshold?: string; rounding?: string; proofKinds?: string; from?: Partial<Record<DatedKey, string>> };
++export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; escalateAfter?: string; reviewSla?: string; noteThreshold?: string; reviewThreshold?: string; entryDate?: string; gradeGrace?: Partial<Record<Grade, string>>; gradeProofThreshold?: Partial<Record<Grade, string>>; permissions?: Partial<Record<PermAction, string>>; pot?: string; parent?: string; fiscalStartMonth?: string; alertThreshold?: string; rounding?: string; proofKinds?: string; defaultGrade?: string; from?: Partial<Record<DatedKey, string>> };
+ 
+ /** Save the settings the form changed. */
+ export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
+@@ -136,6 +136,9 @@ export function saveSettings(sheetId: string, change: SettingsChange, user: stri
+       changeRounding: change.rounding !== undefined,
+       proofKinds: change.proofKinds ? change.proofKinds : null,
+       changeProofKinds: change.proofKinds !== undefined,
++      // a blank default grade is none (null): a new person takes grade A
++      defaultGrade: change.defaultGrade ? change.defaultGrade : null,
++      changeDefaultGrade: change.defaultGrade !== undefined,
+       from: change.from ?? {},
+       permissions: change.permissions ?? {},
+     },
+@@ -201,6 +204,7 @@ export const CAP = LIMIT;
+ export const PROOF_THRESHOLD = LIMIT;
+ 
+ /** Proof kinds as the form takes them: a comma separated list of receipt and photo, or blank for none. */
++export const DEFAULT_GRADE = /^[ABC]$/;
+ export const PROOF_KINDS = /^\s*(receipt|photo)\s*(,\s*(receipt|photo)\s*)*$/;
+ 
+ /** A note threshold as the form takes it: 0.00 or more, with up to two decimals, or blank for none. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 976aef33b..90f9620c7 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -164,7 +164,7 @@ public class ClaimController {
+         return view(templates.addClaim(sheetId, userOf(user), personId, request.template()));
+     }
+ 
+-    /** Quick-add a DRAFT claim for a person by name, adding the person (grade A) when new. */
++    /** Quick-add a DRAFT claim for a person by name, adding the person (the sheet's default grade) when new. */
+     @PostMapping("/quick-add")
+     public ClaimView quickAdd(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 82ccc117b..0096057e8 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -134,14 +134,14 @@ public class ClaimService {
+ 
+     /**
+      * Quick-add: a DRAFT claim of this amount, dated the sheet's today with an empty note, for the
+-     * person going by this name (or alias); a name not on the sheet first adds that person with grade A. One
++     * person going by this name (or alias); a name not on the sheet first adds that person with the sheet's default grade. One
+      * change: a refused claim rolls back the person added for it, and writes nothing.
+      */
+     @Transactional
+     public Claim quickAdd(String sheetId, String user, String name, BigDecimal amount) {
+-        sheets.load(sheetId, user);
++        String grade = sheets.load(sheetId, user).getDefaultGrade();
+         Person person = people.findOneGoingBy(sheetId, Person.keyOf(name))
+-                .orElseGet(() -> personService.add(sheetId, user, name, "A", null, null));
++                .orElseGet(() -> personService.add(sheetId, user, name, grade, null, null));
+         return add(sheetId, user, person.getId(), amount, null, "", null, null, null);
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/crew/Crew.java b/src/main/java/net/officefloor/hq/app/crew/Crew.java
+index 557655dac..027f24ab4 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/Crew.java
++++ b/src/main/java/net/officefloor/hq/app/crew/Crew.java
+@@ -49,4 +49,9 @@ public class Crew {
+     public Long getLeadId() {
+         return leadId;
+     }
++
++    /** Hand the crew's lead to another person (as when its lead is merged into them). */
++    public void leadBy(Long personId) {
++        this.leadId = personId;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/crew/CrewMember.java b/src/main/java/net/officefloor/hq/app/crew/CrewMember.java
+index a5b388933..f5e8b67fa 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/CrewMember.java
++++ b/src/main/java/net/officefloor/hq/app/crew/CrewMember.java
+@@ -45,4 +45,9 @@ public class CrewMember {
+     public Long getPersonId() {
+         return personId;
+     }
++
++    /** Move the membership to another person (as when its member is merged into them). */
++    public void moveTo(Long personId) {
++        this.personId = personId;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/crew/CrewMemberRepository.java b/src/main/java/net/officefloor/hq/app/crew/CrewMemberRepository.java
+index d7db980aa..4503a71e1 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/CrewMemberRepository.java
++++ b/src/main/java/net/officefloor/hq/app/crew/CrewMemberRepository.java
+@@ -9,4 +9,9 @@ public interface CrewMemberRepository extends JpaRepository<CrewMember, Long> {
+     List<CrewMember> findBySheetIdOrderByIdAsc(String sheetId);
+ 
+     boolean existsByCrewIdAndPersonId(Long crewId, Long personId);
++
++    /** The person's crew memberships, in the order they were added. */
++    List<CrewMember> findByPersonIdOrderByIdAsc(Long personId);
++
++    java.util.Optional<CrewMember> findByCrewIdAndPersonId(Long crewId, Long personId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/crew/CrewRepository.java b/src/main/java/net/officefloor/hq/app/crew/CrewRepository.java
+index 339d424b1..77ac218dd 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/CrewRepository.java
++++ b/src/main/java/net/officefloor/hq/app/crew/CrewRepository.java
+@@ -12,4 +12,7 @@ public interface CrewRepository extends JpaRepository<Crew, Long> {
+     boolean existsBySheetIdAndName(String sheetId, String name);
+ 
+     Optional<Crew> findByIdAndSheetId(Long id, String sheetId);
++
++    /** The sheet's crews the person leads, in the order they were added. */
++    List<Crew> findBySheetIdAndLeadIdOrderByIdAsc(String sheetId, Long leadId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/MergeService.java b/src/main/java/net/officefloor/hq/app/person/MergeService.java
+index fb9235dcc..680a61cdf 100644
+--- a/src/main/java/net/officefloor/hq/app/person/MergeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/MergeService.java
+@@ -9,6 +9,10 @@ import net.officefloor.hq.app.claim.Claim;
+ import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.patron.Patronage;
+ import net.officefloor.hq.app.patron.PatronageRepository;
++import net.officefloor.hq.app.crew.Crew;
++import net.officefloor.hq.app.crew.CrewMember;
++import net.officefloor.hq.app.crew.CrewMemberRepository;
++import net.officefloor.hq.app.crew.CrewRepository;
+ import net.officefloor.hq.app.pool.PoolMember;
+ import net.officefloor.hq.app.pool.PoolMemberRepository;
+ import net.officefloor.hq.app.rollup.RollupService;
+@@ -30,7 +34,9 @@ import org.springframework.web.server.ResponseStatusException;
+  * statement stays theirs, or, having none, becomes the merged person's last); their name and aliases become the other's aliases; their
+  * patrons are added to the other's (not the other themselves, no repeats), anyone naming them as
+  * patron names the other instead (no repeats, no one their own patron), and their pool memberships
+- * move to the other (shares added where the other is already a member). Their holds,
++ * move to the other (shares added where the other is already a member), as do their crews: a crew they
++ * lead is led by the other (who then stops being its member), and their crew memberships move to the
++ * other (dropped where the other already leads or is in that crew). Their holds,
+  * watchers and contact are dropped, and the merged person leaves the sheet.
+  */
+ @Service
+@@ -49,11 +55,15 @@ public class MergeService {
+     private final SettingsService settings;
+     private final RollupService rollup;
+     private final Audit audit;
++    private final CrewRepository crews;
++    private final CrewMemberRepository crewMembers;
+ 
+     public MergeService(PersonRepository people, ClaimRepository claims, PatronageRepository patronages,
+             PoolMemberRepository members, StatementRepository statements, WatchRepository watches,
+             SheetService sheets, SheetRepository sheetRows, SettingsService settings, RollupService rollup,
+-            Audit audit) {
++            Audit audit, CrewRepository crews, CrewMemberRepository crewMembers) {
++        this.crews = crews;
++        this.crewMembers = crewMembers;
+         this.people = people;
+         this.claims = claims;
+         this.patronages = patronages;
+@@ -143,6 +153,27 @@ public class MergeService {
+             }
+         }
+ 
++        // Crews: those they lead are led by the other (no longer one of its members); their memberships
++        // move to the other, dropped where the other already leads or is in the crew.
++        for (Crew crew : crews.findBySheetIdAndLeadIdOrderByIdAsc(sheetId, from.getId())) {
++            crewMembers.findByCrewIdAndPersonId(crew.getId(), into.getId()).ifPresent(m -> {
++                crewMembers.delete(m);
++                crewMembers.flush();
++            });
++            crew.leadBy(into.getId());
++            crews.saveAndFlush(crew);
++        }
++        for (CrewMember m : crewMembers.findByPersonIdOrderByIdAsc(from.getId())) {
++            Crew crew = crews.findById(m.getCrewId()).orElseThrow();
++            if (into.getId().equals(crew.getLeadId()) || crewMembers.existsByCrewIdAndPersonId(m.getCrewId(), into.getId())) {
++                crewMembers.delete(m);
++            } else {
++                m.moveTo(into.getId());
++                crewMembers.save(m);
++            }
++            crewMembers.flush();
++        }
++
+         // Statements go to the other (theirs stay last); watchers are dropped.
+         statements.carry(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()), sheetId, into.getId());
+         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 062eea239..c0f63637c 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -103,7 +103,7 @@ public class PersonService {
+ 
+     /**
+      * Import people: each non-blank line is name,grade,terms,contact (terms and contact may be absent
+-     * or blank). A line whose name matches a person on the sheet (by name or alias, as names are
++     * or blank; a blank grade is the sheet's default grade). A line whose name matches a person on the sheet (by name or alias, as names are
+      * compared) updates that person as the edit form would: their grade from the sheet's today, and
+      * their terms and contact when the line gives them. Other lines add a person as the person form
+      * would. One change: every line is first held to the forms' rules (a new name already used on the
+@@ -113,7 +113,7 @@ public class PersonService {
+      */
+     @Transactional
+     public ImportResult importPeople(String sheetId, String user, String text) {
+-        sheets.load(sheetId, user);
++        String defaultGrade = sheets.load(sheetId, user).getDefaultGrade();
+         List<String> lines = text == null ? List.of() : text.lines().filter(l -> !l.isBlank()).toList();
+         if (lines.isEmpty()) {
+             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Paste at least one line");
+@@ -134,7 +134,7 @@ public class PersonService {
+             if (name.isBlank() || name.trim().length() > 200) {
+                 throw invalidLine(n, "the name must be given, at most 200 characters");
+             }
+-            String grade = parts[1].trim();
++            String grade = parts[1].isBlank() ? defaultGrade : parts[1].trim();
+             if (!grade.matches("[ABC]")) {
+                 throw invalidLine(n, "the grade must be A, B or C");
+             }
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingsController.java b/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
+index b523d9df6..43a9c1635 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
+@@ -64,14 +64,15 @@ public class SettingsController {
+      *  rounding is the rounding mode in force (half-up or half-even), null for none. reviewThreshold carries
+      *  two decimals, null for none (dated, key review-threshold). escalateAfter is the escalation gap in
+      *  days, null when off; not dated. reviewSla is the review SLA in days, null for none; not dated.
+-     *  proofKinds is the sheet's proof kinds as a comma separated list (receipt, photo), null for none; not dated. */
++     *  proofKinds is the sheet's proof kinds as a comma separated list (receipt, photo), null for none; not dated.
++     *  defaultGrade is the sheet's default grade (A, B or C), null when blank (A); not dated. */
+     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
+             String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
+             Map<String, List<DatedView>> dated, String proofThreshold, Map<String, String> permissions,
+             Integer graceDays, String noteThreshold, String entryDate, Map<String, Integer> gradeGrace,
+             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
+             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter,
+-            Integer reviewSla, String proofKinds) {
++            Integer reviewSla, String proofKinds, String defaultGrade) {
+     }
+ 
+     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
+@@ -112,6 +113,8 @@ public class SettingsController {
+      * reviewSla (whole days, 0 or more), or null for none — changed only when changeReviewSla is true; not dated.
+      * proofKinds, a comma separated list of receipt and photo, or null/blank for none — changed only when
+      * changeProofKinds is true; not dated.
++     * defaultGrade (A, B or C; anything else refused), or null/blank for A — changed only when
++     * changeDefaultGrade is true; not dated.
+      */
+     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
+             boolean keepClerkLimit,
+@@ -142,7 +145,8 @@ public class SettingsController {
+             boolean changeReviewThreshold,
+             @Min(0) @Max(36500) Integer escalateAfter, boolean changeEscalateAfter,
+             @Min(0) @Max(36500) Integer reviewSla, boolean changeReviewSla,
+-            @Size(max = 200) String proofKinds, boolean changeProofKinds) {
++            @Size(max = 200) String proofKinds, boolean changeProofKinds,
++            @Size(max = 10) String defaultGrade, boolean changeDefaultGrade) {
+     }
+ 
+     private final SettingsService service;
+@@ -226,7 +230,8 @@ public class SettingsController {
+                 request.fiscalStartMonth(), request.changeAlertThreshold(), request.alertThreshold(),
+                 request.changeRounding(), request.rounding(), request.changeReviewThreshold(),
+                 request.reviewThreshold(), request.changeEscalateAfter(), request.escalateAfter(),
+-                request.changeReviewSla(), request.reviewSla(), request.changeProofKinds(), request.proofKinds());
++                request.changeReviewSla(), request.reviewSla(), request.changeProofKinds(), request.proofKinds(),
++                request.changeDefaultGrade(), request.defaultGrade());
+         if (!permissions.isEmpty()) {
+             saved = service.savePermissions(sheetId, u, permissions);
+         }
+@@ -267,7 +272,8 @@ public class SettingsController {
+                 pot == null ? null : pot.toPlainString(), s.getParent(), s.getFiscalStartMonth(),
+                 alertThreshold == null ? null : alertThreshold.toPlainString(), s.getRounding(),
+                 reviewThreshold == null ? null : reviewThreshold.toPlainString(), s.getEscalateAfter(),
+-                s.getReviewSla(), s.getProofKinds().isEmpty() ? null : String.join(",", s.getProofKinds()));
++                s.getReviewSla(), s.getProofKinds().isEmpty() ? null : String.join(",", s.getProofKinds()),
++                s.getDefaultGradeSet());
+     }
+ 
+     private static Map<String, String> permissions(Sheet s) {
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+index 358f08c16..4f2fb52ab 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+@@ -187,7 +187,8 @@ public class SettingsService {
+      * review threshold when {@code setReviewThreshold} (null: none), then the escalation gap when
+      * {@code setEscalateAfter} (null: off; not dated), then the review SLA when {@code setReviewSla}
+      * (null: none; not dated), then the proof kinds when {@code setProofKinds} (blank: none; not dated —
+-     * a kind other than receipt or photo is refused before anything is saved). Each
++     * a kind other than receipt or photo is refused before anything is saved), then the default grade when
++     * {@code setDefaultGrade} (A, B or C; blank: A; not dated — anything else refused before anything is saved). Each
+      * dated setting (all but the policy date and the period numbering date) is recorded from its
+      * from-date in {@code from}, by key, or from the sheet's today when none is given.
+      */
+@@ -202,10 +203,11 @@ public class SettingsService {
+             String parent, boolean setFiscalStartMonth, Integer fiscalStartMonth, boolean setAlertThreshold,
+             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
+             BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter, boolean setReviewSla,
+-            Integer reviewSla, boolean setProofKinds, String proofKinds) {
++            Integer reviewSla, boolean setProofKinds, String proofKinds, boolean setDefaultGrade, String defaultGrade) {
+         Sheet saved = sheets.load(sheetId, user);
+         String roundingValue = setRounding ? roundingValue(rounding) : null;
+         String proofKindsValue = setProofKinds ? proofKindsValue(proofKinds) : null;
++        String defaultGradeValue = setDefaultGrade ? defaultGradeValue(defaultGrade) : null;
+         if (setParent) {
+             checkParent(sheetId, parent);
+         }
+@@ -309,6 +311,9 @@ public class SettingsService {
+         if (setProofKinds) {
+             saved = setProofKinds(sheetId, user, proofKindsValue);
+         }
++        if (setDefaultGrade) {
++            saved = setDefaultGrade(sheetId, user, defaultGradeValue);
++        }
+         return saved;
+     }
+ 
+@@ -335,6 +340,25 @@ public class SettingsService {
+         return listed.isEmpty() ? null : String.join(",", listed);
+     }
+ 
++    /** A default grade as it is recorded: A, B or C; null (none: A) for blank. Anything else is refused (400). */
++    private static String defaultGradeValue(String grade) {
++        if (grade == null || grade.isBlank()) {
++            return null;
++        }
++        String g = grade.trim();
++        if (!GRADES.contains(g)) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The default grade is A, B or C.");
++        }
++        return g;
++    }
++
++    /** Change the sheet's default grade (null: A). Not dated; no one's grade changes. */
++    @Transactional
++    public Sheet setDefaultGrade(String sheetId, String user, String grade) {
++        return sheets.record(sheetId, user, Sheet.DEFAULT_GRADE, null, grade, false, () -> audit.change(
++                "SETTING_CHANGED", sheetId, user, "key=" + Sheet.DEFAULT_GRADE, "value=" + (grade == null ? "" : grade)));
++    }
++
+     /** Change the sheet's proof kinds (null: none). Not dated; no figure in the audit moves. */
+     @Transactional
+     public Sheet setProofKinds(String sheetId, String user, String kinds) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 6a925e6a8..1b196311f 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -121,6 +121,21 @@ public class Sheet {
+                 .orElse(List.of());
+     }
+ 
++    /** The default grade key: not dated; blank (none) is grade A. */
++    public static final String DEFAULT_GRADE = "default-grade";
++
++    /** The grade a person added by the quick-add bar, or by an import line with a blank grade, takes: A unless set. */
++    public String getDefaultGrade() {
++        String set = getDefaultGradeSet();
++        return set == null ? "A" : set;
++    }
++
++    /** The default grade as set (A, B or C), null when blank. */
++    public String getDefaultGradeSet() {
++        return inForce(DEFAULT_GRADE, null).map(DatedSetting::getValue).filter(v -> v != null && !v.isBlank())
++                .orElse(null);
++    }
++
+     /** The alert threshold key: not dated; blank (none) is off. */
+     public static final String ALERT_THRESHOLD = "alert-threshold";
+ 
+diff --git a/src/main/resources/db/migration/V97__journal_period_sheet_refresh.sql b/src/main/resources/db/migration/V97__journal_period_sheet_refresh.sql
+new file mode 100644
+index 000000000..44a7e072c
+--- /dev/null
++++ b/src/main/resources/db/migration/V97__journal_period_sheet_refresh.sql
+@@ -0,0 +1,9 @@
++-- The journal triggers read their table's columns when they are created: create the period's and the
++-- sheet's again so they know the columns added since (period.locked, sheet.cloned_from). Without this a
++-- period is not journalled, and a sheet put back as of a date loses its periods.
++DROP TRIGGER journal_period;
++CREATE TRIGGER journal_period AFTER INSERT, UPDATE, DELETE ON period FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.ChangeJournalTrigger';
++DROP TRIGGER journal_sheet;
++CREATE TRIGGER journal_sheet AFTER INSERT, UPDATE, DELETE ON sheet FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.ChangeJournalTrigger';

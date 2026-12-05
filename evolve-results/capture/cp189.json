@@ -1,0 +1,64 @@
+{
+  "checkpoint": 189,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp189_default-grade",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has a default grade (settings, one of the grades, blank means A, not dated;\nSETTING_CHANGED key=default-grade value=<grade>; anything else is refused). The quick-add bar gives\na new person that grade, and an import line with a blank grade uses it. Changing it changes no\none.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has a default grade (settings, one of the grades, blank means A, not dated;\nSETTING_CHANGED key=default-grade value=<grade>; anything else is refused). The quick-add bar gives\na new person that grade, and an import line with a blank grade uses it. Changing it changes no\none.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "5105c9b23817ac9ba382119988217cdae4d4aad8",
+  "reset_sha": "",
+  "preagent_sha": "20e4ab0c6e3045fc07cdea288ef44ba0c8e02f4e",
+  "prev_sha": "20e4ab0c6e3045fc07cdea288ef44ba0c8e02f4e",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 2.2060356000000003,
+    "input_tokens": 104,
+    "output_tokens": 25831,
+    "cache_read_tokens": 4063478,
+    "cache_creation_tokens": 109538,
+    "num_turns": 52,
+    "duration_ms": 1817397,
+    "duration_api_ms": 250384,
+    "model": "claude-opus-5-5",
+    "session_id": "a91f1b57-db12-475f-b79c-6b5a4d999690",
+    "stop_reason": "success",
+    "result_text": "The default grade setting is in, and `bin/e2e` now passes all 4 tests: the main \"default grade\" test and the three regression scenarios. Two of those scenarios only passed after I fixed two existing bugs that had nothing to do with this change (details below).\n\n**The change request**\n- **Setting:** `default-grade` is a new undated sheet setting, with an input on the settings form and a value showing what's in force. A, B or C is accepted; blank clears it, which means A. Anything else (the test tries `D`) shows `settings-error` and writes nothing. Saving it writes `SETTING_CHANGED key=default-grade value=<grade>`, with an empty value when cleared. It's stored through the existing settings table, so no new table was needed.\n- **Quick-add bar:** a person it creates gets the sheet's default grade instead of always A (`ClaimService.quickAdd`).\n- **Import:** a line with a blank grade (`Ben,`) uses the default grade (`PersonService.importPeople`).\n- **Changing it** affects only people added afterwards; no one's existing grade moves.\n\nOne choice of mine: an import line that matches someone already on the sheet and has a blank grade also sets that person to the default grade. I read \"an import line with a blank grade uses it\" as covering both cases. The tests don't cover this, so tell me if a blank grade should leave an existing person's grade alone.\n\n**The two existing bugs**\n1. **Periods weren't recorded in the change history.** Migration V95 added a column to `period` without recreating its history trigger, so period changes stopped being recorded. When the pools list rebuilt the sheet as of a past date, it lost the periods and failed with a database constraint error, which left the cut total blank. The new migration `V97__journal_period_sheet_refresh.sql` recreates that trigger. It also recreates the `sheet` trigger, since V96 altered that table the same way.\n2. **Merging people dropped crew roles.** When Ben was merged into Cam, crew C1 was left with no lead, but the test expects Cam to lead it. `MergeService` now hands crews the merged person leads to the person they're merged into, and moves their crew memberships across. A membership is dropped where it would duplicate one the other person already has.\n\nThe build crashed once with a Java (JVM) error unrelated to the code; I deleted the crash files it left and the retry built fine. The older `hs_err_pid3851802.log` and `replay_pid3851802.log` in the repo root were there before I started, and I left them alone.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 2.2060356000000003,
+        "num_turns": 52,
+        "duration_ms": 1817397,
+        "duration_api_ms": 250384,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp189.agent.jsonl",
+  "agent_diff_file": "cp189.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
