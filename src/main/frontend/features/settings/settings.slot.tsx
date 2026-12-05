@@ -129,6 +129,11 @@ function SettingsPanel() {
         {settings.data && (settings.data.reviewSla ?? null) === null && ' (none)'}
       </p>
       <p>
+        Max open claims per person:{' '}
+        <span data-testid="setting-max-open-current">{settings.data?.maxOpen ?? ''}</span>
+        {settings.data && (settings.data.maxOpen ?? null) === null && ' (none)'}
+      </p>
+      <p>
         Score thresholds: mid{' '}
         <span data-testid="setting-score-mid-current">{settings.data?.scoreMid ?? ''}</span>
         {settings.data && (settings.data.scoreMid ?? null) === null && ' (blank)'}, high{' '}
@@ -206,9 +211,9 @@ function SettingsPanel() {
 
 // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
 // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; reviewSla: boolean; scoreMid: boolean; scoreHigh: boolean; scoreLog: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean; proofKinds: boolean; defaultGrade: boolean };
+type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; reviewSla: boolean; maxOpen: boolean; scoreMid: boolean; scoreHigh: boolean; scoreLog: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean; proofKinds: boolean; defaultGrade: boolean };
 
-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, reviewSla: false, scoreMid: false, scoreHigh: false, scoreLog: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false, proofKinds: false, defaultGrade: false };
+const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, reviewSla: false, maxOpen: false, scoreMid: false, scoreHigh: false, scoreLog: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false, proofKinds: false, defaultGrade: false };
 
 function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
@@ -229,6 +234,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [graceDays, setGraceDays] = useState('');
   const [escalateAfter, setEscalateAfter] = useState('');
   const [reviewSla, setReviewSla] = useState('');
+  const [maxOpen, setMaxOpen] = useState('');
   const [scoreMid, setScoreMid] = useState('');
   const [scoreHigh, setScoreHigh] = useState('');
   const [scoreLog, setScoreLog] = useState('');
@@ -268,6 +274,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setGraceDays('');
       setEscalateAfter('');
       setReviewSla('');
+      setMaxOpen('');
       setScoreMid('');
       setScoreHigh('');
       setScoreLog('');
@@ -425,6 +432,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       change.reviewSla = rs;
+    }
+    const mo = maxOpen.trim();
+    if (touched.maxOpen) {
+      if (mo !== '' && !GRACE_DAYS.test(mo)) {
+        setError('A maximum of open claims is a whole number, 0 or more, or blank for none.');
+        return;
+      }
+      change.maxOpen = mo;
     }
     const sm = scoreMid.trim();
     if (touched.scoreMid) {
@@ -854,6 +869,21 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setReviewSla(e.target.value);
             touch('reviewSla');
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Max open claims{' '}
+        <input
+          data-testid="setting-max-open"
+          inputMode="numeric"
+          placeholder="none"
+          value={maxOpen}
+          onFocus={() => touch('maxOpen')}
+          onChange={(e) => {
+            setMaxOpen(e.target.value);
+            touch('maxOpen');
             setError('');
           }}
         />

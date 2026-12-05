@@ -522,6 +522,14 @@ public class SettingsService {
                 "SETTING_CHANGED", sheetId, user, "key=" + Sheet.REVIEW_SLA, "value=" + (value == null ? "" : value)));
     }
 
+    /** Change the sheet's maximum of open claims per person (null: none). Not dated; no figure moves. */
+    @Transactional
+    public Sheet setMaxOpen(String sheetId, String user, Integer maxOpen) {
+        String value = maxOpen == null ? null : String.valueOf(maxOpen);
+        return sheets.record(sheetId, user, Sheet.MAX_OPEN, null, value, false, () -> audit.change(
+                "SETTING_CHANGED", sheetId, user, "key=" + Sheet.MAX_OPEN, "value=" + (value == null ? "" : value)));
+    }
+
     /** Change one of the sheet's score thresholds (score-mid, score-high; null: blank). Not dated; no figure moves. */
     @Transactional
     public Sheet setScoreThreshold(String sheetId, String user, String key, Integer threshold) {

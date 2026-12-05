@@ -116,6 +116,14 @@ public class Sheet {
         return inForce(REVIEW_SLA, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
     }
 
+    /** The max open claims key: not dated; blank (none) is no maximum. */
+    public static final String MAX_OPEN = "max-open";
+
+    /** The most OPEN or PENDING claims a person may have at once; null when none. */
+    public Integer getMaxOpen() {
+        return inForce(MAX_OPEN, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
+    }
+
     /** The entry date key: not dated; blank (none) is off. */
     public static final String ENTRY_DATE = "entry-date";
 
