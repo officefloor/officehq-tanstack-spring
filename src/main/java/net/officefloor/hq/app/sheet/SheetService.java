@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Set;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.snapshot.PersonSnapshot;
+import net.officefloor.hq.app.snapshot.PersonSnapshotRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -23,9 +25,12 @@ public class SheetService {
     private final RollupService rollup;
     private final Audit audit;
     private final SheetCreator creator;
+    private final PersonSnapshotRepository snapshots;
 
-    public SheetService(SheetRepository sheets, RollupService rollup, Audit audit, SheetCreator creator) {
+    public SheetService(SheetRepository sheets, RollupService rollup, Audit audit, SheetCreator creator,
+            PersonSnapshotRepository snapshots) {
         this.creator = creator;
+        this.snapshots = snapshots;
         this.sheets = sheets;
         this.rollup = rollup;
         this.audit = audit;
@@ -105,15 +110,20 @@ public class SheetService {
     /**
      * Change the sheet's today; {@code then} runs once the new today is set, before how the sheet's
      * figures moved is audited. When the today actually changes, one SNAPSHOT line per person (in
-     * list order) first records their due-total as it stood on the day being left.
+     * list order) first records their due-total as it stood on the day being left, and the same
+     * is stored as the person's snapshot line (written while the day being left is still today).
      */
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today, Runnable then) {
         Sheet sheet = load(id, user);
         RollupService.Snapshot before = rollup.snapshot(id);
         if (!today.equals(sheet.getToday())) {
-            before.people().values().forEach(f -> audit.change("SNAPSHOT", id, user,
-                    "name=" + f.name(), "due-total=" + f.dueTotal()));
+            LocalDate leaving = sheet.getToday();
+            before.people().forEach((personId, f) -> {
+                audit.change("SNAPSHOT", id, user, "name=" + f.name(), "due-total=" + f.dueTotal());
+                snapshots.save(new PersonSnapshot(id, personId, leaving, f.dueTotal()));
+            });
+            snapshots.flush();
         }
         sheet.setToday(today);
         Sheet saved = sheets.saveAndFlush(sheet);

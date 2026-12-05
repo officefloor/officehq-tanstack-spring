@@ -55,14 +55,15 @@ public class SheetHistory {
     private static final Table RETIRED_NUMBER = new Table("CLAIM_NUMBER_RETIRED", List.of("ID"));
     private static final Table POOL = new Table("POOL", List.of("ID"));
     private static final Table POOL_MEMBER = new Table("POOL_MEMBER", List.of("ID"));
+    private static final Table SNAPSHOT = new Table("PERSON_SNAPSHOT", List.of("ID"));
 
     private static final List<Table> TABLES = List.of(SHEET, PERSON, CLAIM, PERIOD, RATE, SETTING, GRADE, HOLD,
             PAST_RETIREMENT, ALIAS, PERIOD_TOTAL, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, CLAIM_LINE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER,
-            POOL, POOL_MEMBER);
+            POOL, POOL_MEMBER, SNAPSHOT);
 
     /** The tables nothing else refers to: replaced outright by their rows as of the date. */
     private static final List<Table> LEAVES = List.of(RATE, SETTING, GRADE, HOLD, PAST_RETIREMENT, ALIAS, PERIOD_TOTAL, STATEMENT, CLAIM_LOG,
-            CLAIM_COMMENT, CLAIM_LINE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER);
+            CLAIM_COMMENT, CLAIM_LINE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER, SNAPSHOT);
 
     /** The setting key of the parent sheet, kept as it is now in every as-of view. */
     private static final String PARENT_KEY = net.officefloor.hq.app.sheet.Sheet.PARENT;
@@ -104,7 +105,7 @@ public class SheetHistory {
         jdbc.update("DELETE FROM person_grade WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
         // The parent sheet is not dated: the sheet keeps the parent it names now, whatever the date.
         jdbc.update("DELETE FROM sheet_setting WHERE sheet_id = ? AND setting_key <> ?", sheetId, PARENT_KEY);
-        for (Table t : List.of(RATE, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, CLAIM_LINE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER)) {
+        for (Table t : List.of(RATE, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, CLAIM_LINE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER, SNAPSHOT)) {
             jdbc.update("DELETE FROM " + t.name() + " WHERE sheet_id = ?", sheetId);
         }
 
