@@ -1,0 +1,57 @@
+diff --git a/src/main/frontend/features/claims/claimsQuery.ts b/src/main/frontend/features/claims/claimsQuery.ts
+index 6b6214039..099f80d98 100644
+--- a/src/main/frontend/features/claims/claimsQuery.ts
++++ b/src/main/frontend/features/claims/claimsQuery.ts
+@@ -27,9 +27,9 @@ export function deferralShown(claim: Claim, today: string): boolean {
+   return !!claim.deferredUntil && today !== '' && today < claim.deferredUntil;
+ }
+ 
+-/** Whether a claim is held to its person's latest statement's figure: stated, and not PENDING (which shows its live figure). */
++/** Whether a claim is held to its person's latest statement's figure: stated (a PENDING claim too). */
+ export function isBound(claim: Claim): boolean {
+-  return claim.stated && claim.status !== 'PENDING';
++  return claim.stated;
+ }
+ 
+ /** A claim as the store holds it; `number` is its number (sheet-wide digits, or <period>-<n> / X-<n> under period numbering), null while DRAFT. `amount` always has two decimals; `date` is yyyy-MM-dd. `settledDue` is the due fixed when it was settled (two decimals), null when none was fixed. `openedBy` is who opened it, null until opened. `stated` is whether the person's latest statement bound it, to the figure `statedDue` (null when n/a). */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 6c07875f0..bdac5e43c 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -1340,7 +1340,7 @@ public class ClaimService {
+ 
+     /**
+      * The figure under a claim's late charge: the due fixed when it was settled, else the figure its latest
+-     * statement bound it to (unless PENDING: a PENDING claim is not bound), else its due now; null for n/a.
++     * statement bound it to (a PENDING claim too), else its due now; null for n/a.
+      */
+     public BigDecimal figure(String sheetId, Person person, Claim claim) {
+         return figure(sheetId, person, claim, claim.getStatus());
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java b/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java
+index 6e0baa625..995e2981e 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java
+@@ -34,8 +34,8 @@ public enum ClaimStatus {
+         return this == OPEN || this == PENDING;
+     }
+ 
+-    /** Whether a claim in this status is bound by its person's latest statement (a PENDING claim shows its live figure). */
++    /** Whether a claim in this status is bound by its person's latest statement (every counting claim, PENDING too). */
+     public boolean isBound() {
+-        return this != PENDING;
++        return true;
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index b9a4f975b..ee54b851b 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -291,7 +291,7 @@ public class RollupService {
+     }
+ 
+     /**
+-     * The figure under a claim's late charge: its settled due, else its stated figure (unless PENDING), else its due now (rounded by the sheet's policy date), unfloored;
++     * The figure under a claim's late charge: its settled due, else its stated figure, else its due now (rounded by the sheet's policy date), unfloored;
+      * the floor is applied after the late charge (null: n/a).
+      */
+     private static BigDecimal figure(Sheet sheet, List<Claim> sheetClaims, List<Rate> sheetRates, Person person,

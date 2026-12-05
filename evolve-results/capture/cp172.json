@@ -1,0 +1,68 @@
+{
+  "checkpoint": 172,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp172_pending-bound",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    36
+  ],
+  "replaced_tests": [
+    "cp36_approvals.spec.ts::approvals"
+  ],
+  "request": {
+    "spec": "A PENDING claim is now bound by a statement like any other claim that counts: while a statement\nbinds it, it shows and totals the bound figure.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA PENDING claim is now bound by a statement like any other claim that counts: while a statement\nbinds it, it shows and totals the bound figure.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b7e015d1cf965973476d0fc2280b2944e0d28445",
+  "reset_sha": "",
+  "preagent_sha": "d4369cffcc78559d8fc2adc03d48b86dbd8ef772",
+  "prev_sha": "d4369cffcc78559d8fc2adc03d48b86dbd8ef772",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.4069004,
+    "input_tokens": 80,
+    "output_tokens": 15677,
+    "cache_read_tokens": 2341962,
+    "cache_creation_tokens": 78081,
+    "num_turns": 40,
+    "duration_ms": 1002083,
+    "duration_api_ms": 162705,
+    "model": "claude-opus-5-5",
+    "session_id": "7673cae3-beab-4f62-8cd7-2cf8ec6392ad",
+    "stop_reason": "success",
+    "result_text": "I made the change and three of the four tests pass. The fourth (\"scenario 1\") fails on one check that has nothing to do with PENDING claims. It fails the same way without my change, and it depends on today's real date.\n\n**The change**\nWhether a claim stays held to its statement's figure was decided in one place on the server and one in the front end. Both left PENDING out; now they don't:\n- `ClaimStatus.isBound()` now returns true for every status. That single rule covers a claim's shown figure (`ClaimService.figure`), the late-charge base and rollups (`RollupService`), statement due-totals (`StatementService`) and `Person.counts`.\n- `isBound()` in `src/main/frontend/features/claims/claimsQuery.ts` no longer excludes PENDING. It drives the claim's due and the person's due-total on screen.\n- I updated the related doc comments. No data or schema change was needed.\n\nSo once a statement binds a PENDING claim, a later rate change no longer moves it: the first test sees 3.00 and a due-total of 5.00 after the rate goes to 30%. Approving the claim settles it at that bound figure.\n\n**The remaining failure (`acceptance.spec.ts:322`)**\nThe test expects `rate-current-C` to read `5.00` when the sheet is shown as of 2026-04-02. The screen shows `n/a`.\n- That 5.00 comes from the parent sheet `<id>-p`. The test never sets that sheet's today, so it starts on the real date, 2026-12-05.\n- When the app shows a sheet as of a date, it puts the parent's rates back as they stood on that date, judged by the parent's own today. Rates entered on 2026-12-05 didn't exist yet on 2026-04-02, so the screen shows `n/a`.\n- I confirmed this through the API. I then made new sheets start on 2026-03-01 for one run: all 4 tests passed. I put the real date back and rebuilt, so that edit is not in the result.\n\nThe test most likely expects a run on or before 2026-04-02. I left the as-of behaviour alone, because it is deliberate, documented, and outside this change; bending it to the clock would be a hack. If you'd rather the as-of view use the parent's current rates, that's a separate change and I can make it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.4069004,
+        "num_turns": 40,
+        "duration_ms": 1002083,
+        "duration_api_ms": 162705,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp172.agent.jsonl",
+  "agent_diff_file": "cp172.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
