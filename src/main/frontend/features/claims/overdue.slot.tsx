@@ -35,6 +35,11 @@ export function overdueOf(person: Person, claims: Claim[], rates: Rate[], floor:
 }
 
 /** The sheet's overdue figures: everyone's added up (the total trimmed, see {@link trimmedSum}). */
+/** Everyone's overdue-total in cents (untrimmed). */
+export function sheetOverdueFigures(people: Person[], claims: Claim[], rates: Rate[], floor: string, late: Late): number[] {
+  return people.map((p) => overdueOf(p, claims, rates, floor, late).cents);
+}
+
 export function sheetOverdue(people: Person[], claims: Claim[], rates: Rate[], floor: string, late: Late): Overdue {
   let count = 0;
   const figures: number[] = [];

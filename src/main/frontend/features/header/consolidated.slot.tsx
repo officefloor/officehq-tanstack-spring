@@ -3,22 +3,43 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { AppHeader } from '../../slots/defs/appHeader';
 import { formatCents, useClaims } from '../claims/claimsQuery';
-import { sheetOverdue, useOverdueInputs } from '../claims/overdue.slot';
+import { sheetOverdueFigures, useOverdueInputs } from '../claims/overdue.slot';
 import { GRADES, usePeople } from '../people/peopleQuery';
 import { gradeDueCents, STATUSES, statusCount } from '../summary/summary.slot';
-import { sheetDueCents } from '../rates/due.slot';
+import { sheetDueFigures } from '../rates/due.slot';
+import { trimmedSum } from '../rates/dueTotal';
 import { useRates } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useFloor, useLate } from '../settings/settingsQuery';
 import { sheetKey, useSheet } from '../sheet/sheetQuery';
 
-/** A sheet's figures as its header shows them: its people, its due-total and overdue-total in cents;
+/** A sheet's figures: per person, the names they go by (name and aliases, as names are compared);
+ *  each person's due-total (n/a skipped) and overdue-total in cents, untrimmed;
  *  per grade, the due-totals in cents of its people on that grade (retired left out); per status, its claims in it. */
-type Figures = { people: number; due: number; overdue: number; grades: Record<string, number>; statuses: Record<string, number> };
+type Figures = { people: string[][]; due: number[]; overdue: number[]; grades: Record<string, number>; statuses: Record<string, number> };
 
 /** A key that is equal exactly when two figures are. */
 function figuresKey(f: Figures): string {
-  return [f.people, f.due, f.overdue, ...GRADES.map((g) => f.grades[g] ?? 0), ...STATUSES.map((s) => f.statuses[s] ?? 0)].join(':');
+  return [JSON.stringify(f.people), f.due.join(','), f.overdue.join(','),
+    ...GRADES.map((g) => f.grades[g] ?? 0), ...STATUSES.map((s) => f.statuses[s] ?? 0)].join(':');
+}
+
+/** The form in which names are compared: without surrounding spaces, ignoring case. */
+const nameKey = (name: string) => name.trim().toLowerCase();
+
+/** The number of distinct people over the tree: people whose names or aliases match are one person. */
+function distinctPeople(people: string[][]): number {
+  const parent = people.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const byKey = new Map<string, number>();
+  people.forEach((keys, i) => {
+    for (const k of keys) {
+      const j = byKey.get(k);
+      if (j === undefined) byKey.set(k, i);
+      else parent[find(i)] = find(j);
+    }
+  });
+  return people.filter((_, i) => find(i) === i).length;
 }
 
 /** The ids of a sheet's descendants (the sheets naming it as their parent, their children, ...). */
@@ -57,9 +78,9 @@ function SheetFigures({ sheetId, user, report }: { sheetId: string; user: string
   let figures: Figures | undefined;
   if (people.data && claims.data && rates.data && today && floor && late && overdueInputs) {
     figures = {
-      people: people.data.length,
-      due: sheetDueCents(people.data, claims.data, rates.data, today, floor, late),
-      overdue: sheetOverdue(people.data, overdueInputs.claims, overdueInputs.rates, overdueInputs.floor, overdueInputs.late).cents,
+      people: people.data.map((p) => [p.name, ...p.aliases].map(nameKey)),
+      due: sheetDueFigures(people.data, claims.data, rates.data, today, floor, late),
+      overdue: sheetOverdueFigures(people.data, overdueInputs.claims, overdueInputs.rates, overdueInputs.floor, overdueInputs.late),
       grades: Object.fromEntries(GRADES.map((g) => [g, gradeDueCents(people.data!, claims.data!, rates.data!, today, floor, late, g)])),
       statuses: Object.fromEntries(STATUSES.map((s) => [s, statusCount(claims.data!, s)])),
     };
@@ -68,8 +89,9 @@ function SheetFigures({ sheetId, user, report }: { sheetId: string; user: string
   return null;
 }
 
-// Consolidated figures over the sheet and all its descendants: the number of people, and each
-// sheet's due-total and overdue-total as that sheet shows it, added up; per grade, the due-totals of
+// Consolidated figures over the sheet and all its descendants: the number of people (people whose
+// names or aliases match, as names are compared, counted once), and the due-total and overdue-total
+// of everyone in the tree added up, trimmed once over the whole tree (see trimmedSum); per grade, the due-totals of
 // the people on it (retired left out) and per status, the claims in it, added up over the tree. A sheet with no children
 // shows its own figures. While the screen shows an as-of date, they are every sheet of the tree as
 // it stood at the end of that date.
@@ -90,15 +112,16 @@ function ConsolidatedFigures() {
   const all = ids.length > 0 ? ids.map((id) => byId[id]) : [];
   const ready = all.length > 0 && all.every((f) => f !== undefined);
   const sum = (pick: (f: Figures) => number) => all.reduce((a, f) => a + pick(f!), 0);
+  const flat = <T,>(pick: (f: Figures) => T[]) => all.flatMap((f) => pick(f!));
 
   return (
     <section data-testid="consolidated-figures">
       {ids.map((id) => (
         <SheetFigures key={id} sheetId={id} user={user} report={report} />
       ))}
-      Consolidated — people: <strong data-testid="consolidated-people-count">{ready ? String(sum((f) => f.people)) : ''}</strong>{' '}
-      due total: <strong data-testid="consolidated-due-total">{ready ? formatCents(sum((f) => f.due)) : ''}</strong>{' '}
-      overdue total: <strong data-testid="consolidated-overdue-total">{ready ? formatCents(sum((f) => f.overdue)) : ''}</strong>
+      Consolidated — people: <strong data-testid="consolidated-people-count">{ready ? String(distinctPeople(flat((f) => f.people))) : ''}</strong>{' '}
+      due total: <strong data-testid="consolidated-due-total">{ready ? formatCents(trimmedSum(flat((f) => f.due))) : ''}</strong>{' '}
+      overdue total: <strong data-testid="consolidated-overdue-total">{ready ? formatCents(trimmedSum(flat((f) => f.overdue))) : ''}</strong>
       <table>
         <thead>
           <tr><th>Grade</th><th>Due total</th></tr>

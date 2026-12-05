@@ -153,14 +153,19 @@ function AgedTotals() {
   );
 }
 
-/** The sheet's due-total in cents: everyone's due-total added up, skipping n/a, trimmed (see {@link trimmedSum}). */
-export function sheetDueCents(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): number {
+/** Everyone's due-total in cents, skipping n/a (untrimmed). */
+export function sheetDueFigures(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): number[] {
   const figures: number[] = [];
   for (const p of people) {
     const d = dueTotal(p, claims, rates, today, floor, late);
     if (d !== NA) figures.push(toCents(d));
   }
-  return trimmedSum(figures);
+  return figures;
+}
+
+/** The sheet's due-total in cents: everyone's due-total added up, skipping n/a, trimmed (see {@link trimmedSum}). */
+export function sheetDueCents(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): number {
+  return trimmedSum(sheetDueFigures(people, claims, rates, today, floor, late));
 }
 
 // The sheet's due-total: everyone's due-total added up, skipping n/a, trimmed.
