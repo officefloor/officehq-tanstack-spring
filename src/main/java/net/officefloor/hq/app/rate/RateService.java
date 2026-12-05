@@ -23,8 +23,11 @@ public class RateService {
     private final Audit audit;
     private final RollupService rollup;
     private final RateChain chain;
+    private final RateVersionRepository versions;
 
-    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, RateChain chain) {
+    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, RateChain chain,
+            RateVersionRepository versions) {
+        this.versions = versions;
         this.chain = chain;
         this.rollup = rollup;
         this.rates = rates;
@@ -43,8 +46,9 @@ public class RateService {
     }
 
     /**
-     * Set the rate for a grade from a date (null: from the beginning of time). A rate for the same
-     * grade and from-date is replaced. It applies through its to-date when one is given; a to-date
+     * Set the rate for a grade from a date (null: from the beginning of time). When the grade already
+     * has a rate from that date, the value it replaces is kept as an older version and the new value
+     * becomes the newest version, the one in force. It applies through its to-date when one is given; a to-date
      * before the from-date is refused.
      */
     @Transactional
@@ -60,8 +64,7 @@ public class RateService {
         if (rate == null) {
             rate = new Rate(sheetId, grade, from, to, pct);
         } else {
-            rate.setPct(pct);
-            rate.setTo(to);
+            versions.save(rate.replaceWith(pct, to));
         }
         Rate saved = rates.saveAndFlush(rate);
         List<String> fields = new ArrayList<>(

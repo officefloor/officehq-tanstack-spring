@@ -58,7 +58,8 @@ function Rates() {
                           <>
                             {' '}through <span data-testid="rate-to">{r.to}</span>
                           </>
-                        )}
+                        )}{' '}
+                        (v<span data-testid="rate-version">{r.version ?? 1}</span>)
                       </li>
                     ))}
                   </ul>

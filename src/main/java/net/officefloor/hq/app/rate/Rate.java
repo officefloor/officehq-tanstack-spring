@@ -42,6 +42,10 @@ public class Rate {
     @Column(name = "pct", nullable = false, precision = 7, scale = 2)
     private BigDecimal pct;
 
+    /** The number of the newest version, the one this row holds: 1 for a rate set once. */
+    @Column(name = "version", nullable = false)
+    private int version = 1;
+
     /** How many sheets up this rate comes from: 0 for the sheet's own, 1 its parent's, and so on. Not stored. */
     @Transient
     private int level;
@@ -52,6 +56,7 @@ public class Rate {
     /** A copy of this rate as an ancestor's, {@code level} sheets up; not stored. */
     public Rate inherited(int level) {
         Rate copy = new Rate(sheetId, grade, from, to, pct);
+        copy.version = version;
         copy.level = level;
         return copy;
     }
@@ -67,6 +72,30 @@ public class Rate {
         this.from = from;
         this.to = to;
         setPct(pct);
+    }
+
+    /** A copy of this rate, with its version number, for another sheet; not stored. */
+    public Rate copyFor(String targetSheetId) {
+        Rate copy = new Rate(targetSheetId, grade, from, to, pct);
+        copy.version = version;
+        return copy;
+    }
+
+    /** The number of the newest version, the one in force: 1 for a rate set once. */
+    public int getVersion() {
+        return version;
+    }
+
+    /**
+     * Make a new value the newest version, returning the version it replaces (to be kept as an
+     * older version).
+     */
+    public RateVersion replaceWith(BigDecimal pct, LocalDate to) {
+        RateVersion older = new RateVersion(sheetId, grade, from, version, this.pct, this.to);
+        setPct(pct);
+        this.to = to;
+        version++;
+        return older;
     }
 
     public Long getId() {

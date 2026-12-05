@@ -9,7 +9,7 @@ import type { Late } from '../claims/overdue';
 /** A grade's rate as the store holds it: `pct` is a percent with two decimals, in force from
  *  `from` (yyyy-MM-dd), or from the beginning of time when `from` is null, through `to` (inclusive),
  *  or with no end when `to` is null. */
-export type Rate = { grade: string; from: string | null; pct: string; to: string | null; level?: number };
+export type Rate = { grade: string; from: string | null; pct: string; to: string | null; level?: number; version?: number };
 
 /** Whether a rate is the sheet's own (not one it falls back to from a parent sheet). */
 export const isOwn = (r: Rate) => (r.level ?? 0) === 0;

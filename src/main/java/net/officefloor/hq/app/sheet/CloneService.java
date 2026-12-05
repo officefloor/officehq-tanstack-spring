@@ -34,6 +34,8 @@ import net.officefloor.hq.app.pool.PoolMemberRepository;
 import net.officefloor.hq.app.pool.PoolRepository;
 import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.rate.RateVersion;
+import net.officefloor.hq.app.rate.RateVersionRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.settings.Role;
 import net.officefloor.hq.app.settings.SettingsService;
@@ -67,6 +69,7 @@ public class CloneService {
     private final SettingsService settings;
     private final SheetRoleRepository roles;
     private final RateRepository rates;
+    private final RateVersionRepository rateVersions;
     private final HolidayRepository holidays;
     private final VoidReasonRepository voidReasons;
     private final ClaimTemplateRepository templates;
@@ -88,7 +91,9 @@ public class CloneService {
             VoidReasonRepository voidReasons, ClaimTemplateRepository templates, PersonRepository people,
             PatronageRepository patronages, PoolRepository pools, PoolMemberRepository members,
             PeriodRepository periods, ClaimRepository claims, ClaimLogRepository logs,
-            ClaimCommentRepository comments, ClaimLineRepository lines, ClaimService claimService, RollupService rollup, Audit audit) {
+            ClaimCommentRepository comments, ClaimLineRepository lines, ClaimService claimService, RollupService rollup, Audit audit,
+            RateVersionRepository rateVersions) {
+        this.rateVersions = rateVersions;
         this.sheets = sheets;
         this.sheetRows = sheetRows;
         this.settings = settings;
@@ -142,7 +147,10 @@ public class CloneService {
             roles.save(new SheetRole(target, r.getUserName(), r.getRole()));
         }
         for (Rate r : rates.findBySheetIdOrderByGradeAscFromAscIdAsc(sheetId)) {
-            rates.save(new Rate(target, r.getGrade(), r.getFrom(), r.getTo(), r.getPct()));
+            rates.save(r.copyFor(target));
+        }
+        for (RateVersion v : rateVersions.findBySheetIdOrderByGradeAscFromAscVersionAsc(sheetId)) {
+            rateVersions.save(v.copyFor(target));
         }
         for (Holiday h : holidays.findBySheetIdOrderByDayAsc(sheetId)) {
             holidays.save(new Holiday(target, h.getDay()));
@@ -159,6 +167,7 @@ public class CloneService {
         }
         roles.flush();
         rates.flush();
+        rateVersions.flush();
         holidays.flush();
         voidReasons.flush();
         templates.flush();
