@@ -1,0 +1,171 @@
+diff --git a/src/main/frontend/features/crews/crews.slot.tsx b/src/main/frontend/features/crews/crews.slot.tsx
+index 9151d2f14..f436c6f1a 100644
+--- a/src/main/frontend/features/crews/crews.slot.tsx
++++ b/src/main/frontend/features/crews/crews.slot.tsx
+@@ -7,7 +7,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
+ import { formatCents, toCents, useClaims } from '../claims/claimsQuery';
+ import type { Claim } from '../claims/claimsQuery';
+ import type { Late } from '../claims/overdue';
+-import { usePeople } from '../people/peopleQuery';
++import { nameShown, usePeople } from '../people/peopleQuery';
+ import type { Person } from '../people/peopleQuery';
+ import { dueTotal } from '../rates/dueTotal';
+ import { NA, useRates } from '../rates/ratesQuery';
+@@ -82,9 +82,13 @@ function CrewRow({ crew, people, sheetId, user }: { crew: Crew; people: Person[]
+   const due = claims.data && rates.data && today && floor && late
+     ? crewDueTotal(crew, people, claims.data, rates.data, today, floor, late) : '';
+ 
++  // The lead as the screen shows names (with their grade in force today); '' once the lead has left.
++  const leadPerson = crew.leadId === null ? undefined : people.find((p) => p.id === crew.leadId);
++  const leadShown = leadPerson ? nameShown(leadPerson) : crew.lead;
++
+   return (
+     <li data-testid={`crew-row-${crew.name}`}>
+-      <strong data-testid="crew-name">{crew.name}</strong> — lead <span data-testid="crew-lead">{crew.lead}</span>,
++      <strong data-testid="crew-name">{crew.name}</strong> — lead <span data-testid="crew-lead">{leadShown}</span>,
+       due-total <span data-testid="crew-due-total">{due}</span>
+       <ul>
+         {crew.members.map((m) => (
+diff --git a/src/main/frontend/features/patrons/patrons.slot.tsx b/src/main/frontend/features/patrons/patrons.slot.tsx
+index 1ef4322db..3d72f990e 100644
+--- a/src/main/frontend/features/patrons/patrons.slot.tsx
++++ b/src/main/frontend/features/patrons/patrons.slot.tsx
+@@ -6,7 +6,7 @@ import { useSingleMutation } from '../../query/useSingleMutation';
+ import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
+ import { formatCents, toCents, useClaims } from '../claims/claimsQuery';
+ import type { Claim } from '../claims/claimsQuery';
+-import { usePeople } from '../people/peopleQuery';
++import { nameShown, usePeople } from '../people/peopleQuery';
+ import type { Person } from '../people/peopleQuery';
+ import { useSheetToday } from '../sheet/sheetQuery';
+ import { addPatron, patronsKey, usePatrons } from './patronsQuery';
+@@ -94,7 +94,7 @@ function PatronCells({ person, sheetId, user }: { person: Person; sheetId: strin
+   const patrons = named.map((p, i) => ({ person: p, share: split[i] }));
+   const names = [...patrons]
+     .sort((a, b) => a.person.name.localeCompare(b.person.name))
+-    .map((p) => `${p.person.name} ${formatCents(p.share)}`);
++    .map((p) => `${nameShown(p.person)} ${formatCents(p.share)}`);
+ 
+   let backing = '';
+   if (links.data && claims.data && today) {
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index c05a0eb22..282efe075 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -9,7 +9,7 @@ import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personCol
+ import { asNumber, asString, useSearchParam } from '../../url/useSearchParam';
+ import { useCurrentUser, useSheetId } from '../session/session';
+ import { useSheet } from '../sheet/sheetQuery';
+-import { GRADES, addPerson, peopleKey, personTagsShown, updatePerson, usePeople } from './peopleQuery';
++import { GRADES, addPerson, nameShown, peopleKey, personTagsShown, updatePerson, usePeople } from './peopleQuery';
+ import type { Person, PersonInput } from './peopleQuery';
+ import { AMOUNT, claimsKey, quickAdd } from '../claims/claimsQuery';
+ import { useShowRetired } from '../retire/showRetired';
+@@ -140,7 +140,7 @@ function People() {
+             { claims: claims.data, rates: rates.data, today, floor, late },
+           ).map((p) => (
+             <tr key={p.id} data-testid={`person-row-${p.id}`}>
+-              <td data-testid="person-name">{p.name}</td>
++              <td data-testid="person-name">{nameShown(p)}</td>
+               <td data-testid="person-grade">{p.grade}</td>
+               <Col id="terms"><td data-testid="person-terms">{p.terms ?? ''}</td></Col>
+               <Col id="contact"><td data-testid="person-contact">{p.contact ?? ''}</td></Col>
+diff --git a/src/main/frontend/features/people/peopleQuery.ts b/src/main/frontend/features/people/peopleQuery.ts
+index 3117e2784..a30f974f5 100644
+--- a/src/main/frontend/features/people/peopleQuery.ts
++++ b/src/main/frontend/features/people/peopleQuery.ts
+@@ -66,6 +66,10 @@ const termsOf = (terms: string) => (terms.trim() === '' ? null : Number(terms.tr
+ /** The form's contact as sent: '' (none) is null; the server trims and lower-cases it. */
+ const contactOf = (contact: string) => (contact.trim() === '' ? null : contact);
+ 
++/** A person's name as the screen shows it: `<name> (<grade in force on the sheet's today>)`.
++ *  Exports, audit lines, import and paste boxes and selects keep the plain name. */
++export const nameShown = (person: Pick<Person, 'name' | 'grade'>) => `${person.name} (${person.grade})`;
++
+ /** The person's grade in force on a date (yyyy-MM-dd): of the grades started by then, the latest. */
+ export function gradeOn(person: Pick<Person, 'grade' | 'grades'>, date: string): string {
+   let best: { from: string | null; grade: string } | undefined;
+diff --git a/src/main/frontend/features/search/search.slot.tsx b/src/main/frontend/features/search/search.slot.tsx
+index d48f1cd27..2df82f8d6 100644
+--- a/src/main/frontend/features/search/search.slot.tsx
++++ b/src/main/frontend/features/search/search.slot.tsx
+@@ -6,8 +6,9 @@ import { HomeMain } from '../../slots/defs/homeMain';
+ import { useCurrentUser, useSheetId } from '../session/session';
+ import { useSheet } from '../sheet/sheetQuery';
+ 
+-/** A person found by the tree search: their sheet, name and due-total as that sheet shows it. */
+-type Found = { sheetId: string; name: string; dueTotal: string };
++/** A person found by the tree search: their sheet, name, due-total as that sheet shows it and grade
++ *  in force on that sheet's today. */
++type Found = { sheetId: string; name: string; dueTotal: string; grade: string | null };
+ 
+ function searchTree(sheetId: string, text: string, user: string): Promise<Found[]> {
+   return getJson<Found[]>(`/api/sheets/${encodeURIComponent(sheetId)}/search?text=${encodeURIComponent(text)}`, user);
+@@ -66,7 +67,7 @@ function TreeSearch() {
+           <ul>
+             {found.map((f, i) => (
+               <li key={`${f.sheetId}:${i}`} data-testid="search-line">
+-                {`${f.sheetId} ${f.name} ${f.dueTotal}`}
++                {`${f.sheetId} ${f.grade == null ? f.name : `${f.name} (${f.grade})`} ${f.dueTotal}`}
+               </li>
+             ))}
+           </ul>
+diff --git a/src/main/java/net/officefloor/hq/app/search/TreeSearchService.java b/src/main/java/net/officefloor/hq/app/search/TreeSearchService.java
+index 7e7dbb33d..f1b7beebd 100644
+--- a/src/main/java/net/officefloor/hq/app/search/TreeSearchService.java
++++ b/src/main/java/net/officefloor/hq/app/search/TreeSearchService.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.search;
+ 
++import java.time.LocalDate;
+ import java.util.ArrayList;
+ import java.util.List;
+ import java.util.Locale;
+@@ -7,6 +8,8 @@ import java.util.TreeSet;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+ import net.officefloor.hq.app.rollup.RollupService;
++import net.officefloor.hq.app.sheet.Sheet;
++import net.officefloor.hq.app.sheet.SheetRepository;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -18,16 +21,22 @@ import org.springframework.transaction.annotation.Transactional;
+ @Service
+ public class TreeSearchService {
+ 
+-    /** A person found: the sheet they are on, their name and their due-total as the sheet shows it. */
+-    public record Found(String sheetId, String name, String dueTotal) {
++    /**
++     * A person found: the sheet they are on, their name, their due-total as the sheet shows it and
++     * their grade in force on that sheet's today.
++     */
++    public record Found(String sheetId, String name, String dueTotal, String grade) {
+     }
+ 
+     private final SheetService sheets;
+     private final PersonRepository people;
+     private final RollupService rollup;
++    private final SheetRepository sheetStore;
+ 
+-    public TreeSearchService(SheetService sheets, PersonRepository people, RollupService rollup) {
++    public TreeSearchService(SheetService sheets, PersonRepository people, RollupService rollup,
++            SheetRepository sheetStore) {
+         this.sheets = sheets;
++        this.sheetStore = sheetStore;
+         this.people = people;
+         this.rollup = rollup;
+     }
+@@ -51,9 +60,11 @@ public class TreeSearchService {
+                 continue;
+             }
+             RollupService.Snapshot figures = rollup.snapshot(id);
++            LocalDate today = sheetStore.findById(id).map(Sheet::getToday).orElse(null);
+             for (Person p : matching) {
+                 RollupService.Figures f = figures.people().get(p.getId());
+-                found.add(new Found(id, p.getName(), f == null ? RollupService.NA : f.dueTotal()));
++                found.add(new Found(id, p.getName(), f == null ? RollupService.NA : f.dueTotal(),
++                        p.gradeOn(today)));
+             }
+         }
+         return found;
