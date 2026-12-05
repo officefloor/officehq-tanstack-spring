@@ -20,8 +20,12 @@ export type Person = {
   held: boolean;
   /** The person's holds, inclusive: from (null: the beginning of time) to (null: open-ended), yyyy-MM-dd. */
   holds: Hold[];
-  /** The person's own terms (days after a claim's date it is due by); null when they have none. */
+  /** The person's own terms in force on the sheet's today (days after a claim's date it is due by); null when they have none. */
   terms: number | null;
+  /** The person's own terms from the beginning of time (before their earliest dated terms); null for none. */
+  baseTerms?: number | null;
+  /** The person's dated own terms, each from its date (yyyy-MM-dd) until the next; null terms: none of their own. */
+  datedTerms?: { from: string; terms: number | null }[];
   /** The person's contact (trimmed, lower-cased); null when they have none. */
   contact: string | null;
   /** The other names the person goes by, sorted as names are compared. */
@@ -37,8 +41,9 @@ export type Person = {
 };
 /** A hold on a person over dates, inclusive; a null end is open. */
 export type Hold = { from: string | null; to: string | null };
-/** The form's values; `gradeFrom` (yyyy-MM-dd, '' for the sheet's today) is the date the grade applies from. */
-export type PersonInput = { name: string; grade: string; gradeFrom: string; terms: string; contact: string; tags: string };
+/** The form's values; `gradeFrom` (yyyy-MM-dd, '' for the sheet's today) is the date the grade applies from;
+ *  `termsFrom` (yyyy-MM-dd, '' for the beginning of time) the date the terms apply from. */
+export type PersonInput = { name: string; grade: string; gradeFrom: string; terms: string; termsFrom: string; contact: string; tags: string };
 
 /** A person's tags, sorted (empty for none). */
 export function personTagList(person: Pick<Person, 'tags'>): string[] {
@@ -84,14 +89,14 @@ export function usePeople(sheetId: string, user: string, enabled: boolean) {
 }
 
 export function addPerson(sheetId: string, input: PersonInput, user: string) {
-  return postJson<Person>(base(sheetId), { name: input.name, grade: input.grade, terms: termsOf(input.terms), contact: contactOf(input.contact), tags: tagsOf(input.tags) }, user);
+  return postJson<Person>(base(sheetId), { name: input.name, grade: input.grade, terms: termsOf(input.terms), termsFrom: input.termsFrom === '' ? null : input.termsFrom, contact: contactOf(input.contact), tags: tagsOf(input.tags) }, user);
 }
 
 /** Save an edit made to `version` of the person; refused (412) when someone saved it since. */
 export function updatePerson(sheetId: string, id: number, version: number, input: PersonInput, user: string) {
   return putJson<Person>(
     `${base(sheetId)}/${id}`,
-    { name: input.name, grade: input.grade, gradeFrom: input.gradeFrom === '' ? null : input.gradeFrom, version, terms: termsOf(input.terms), contact: contactOf(input.contact), tags: tagsOf(input.tags) },
+    { name: input.name, grade: input.grade, gradeFrom: input.gradeFrom === '' ? null : input.gradeFrom, version, terms: termsOf(input.terms), termsFrom: input.termsFrom === '' ? null : input.termsFrom, contact: contactOf(input.contact), tags: tagsOf(input.tags) },
     user,
   );
 }

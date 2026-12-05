@@ -69,9 +69,15 @@ public class Person {
     @OrderColumn(name = "position")
     private List<Alias> aliases = new ArrayList<>();
 
-    /** The person's own terms (days); null when they have none. */
+    /** The person's own terms (days) from the beginning of time; null when they have none. */
     @Column(name = "terms")
     private Integer terms;
+
+    /** The person's dated own terms, each from its from-date until the next; before the earliest,
+     *  {@link #terms} applies. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_terms", joinColumns = @JoinColumn(name = "person_id"))
+    private List<DatedTerms> datedTerms = new ArrayList<>();
 
     /** The person's contact, trimmed and lower-cased; null when they have none. */
     @Column(name = "contact")
@@ -117,6 +123,7 @@ public class Person {
         grades.forEach(g -> p.grades.add(new DatedGrade(g.getFrom(), g.getGrade())));
         aliases.forEach(a -> p.aliases.add(new Alias(a.getAlias())));
         p.terms = terms;
+        datedTerms.forEach(t -> p.datedTerms.add(new DatedTerms(t.getFrom(), t.getTerms())));
         p.contact = contact;
         p.tags = tags;
         p.originSheetId = this.sheetId;
@@ -139,6 +146,7 @@ public class Person {
         pastRetirements.forEach(r -> p.pastRetirements.add(new PastRetirement(r.getFrom(), r.getTo())));
         p.retiredFrom = retiredFrom;
         p.terms = terms;
+        datedTerms.forEach(t -> p.datedTerms.add(new DatedTerms(t.getFrom(), t.getTerms())));
         p.contact = contact;
         p.tags = tags;
         p.originSheetId = originSheetId;
@@ -241,9 +249,43 @@ public class Person {
         return terms;
     }
 
-    /** Set the person's own terms (null: none). */
+    /** Set the person's own terms (null: none) from the beginning of time. */
     public void setTerms(Integer terms) {
         this.terms = terms;
+    }
+
+    /** The person's dated own terms, by from-date. */
+    public List<DatedTerms> getDatedTerms() {
+        return datedTerms.stream().sorted(Comparator.comparing(DatedTerms::getFrom)).toList();
+    }
+
+    /** Record the person's own terms (null: none) from a date (null: the beginning of time), keeping
+     *  the dated ones already recorded and replacing one recorded from the same date. */
+    public void setTermsFrom(LocalDate from, Integer terms) {
+        if (from == null) {
+            this.terms = terms;
+            return;
+        }
+        for (DatedTerms t : datedTerms) {
+            if (t.getFrom().equals(from)) {
+                t.setTerms(terms);
+                return;
+            }
+        }
+        datedTerms.add(new DatedTerms(from, terms));
+    }
+
+    /** The person's own terms in force on a date (null: none): those with the latest from-date on or
+     *  before it, else those from the beginning of time. A null date gives the latter. */
+    public Integer termsOn(LocalDate date) {
+        if (date == null) {
+            return terms;
+        }
+        DatedTerms inForce = datedTerms.stream()
+                .filter(t -> !t.getFrom().isAfter(date))
+                .max(Comparator.comparing(DatedTerms::getFrom))
+                .orElse(null);
+        return inForce == null ? terms : inForce.getTerms();
     }
 
     public String getContact() {

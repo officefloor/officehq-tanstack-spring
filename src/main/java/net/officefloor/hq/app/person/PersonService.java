@@ -52,6 +52,14 @@ public class PersonService {
     @Transactional
     public Person add(String sheetId, String user, String name, String grade, Integer terms, String contact,
             String tags) {
+        return add(sheetId, user, name, grade, terms, null, contact, tags);
+    }
+
+    /** Add a person, as {@link #add(String, String, String, String, Integer, String, String)}, with their
+     *  terms recorded from a date (null: from the beginning of time). */
+    @Transactional
+    public Person add(String sheetId, String user, String name, String grade, Integer terms, LocalDate termsFrom,
+            String contact, String tags) {
         sheets.load(sheetId, user);
         if (people.existsBySheetIdAndNameKey(sheetId, Person.keyOf(name))
                 || people.existsAlias(sheetId, Person.keyOf(name))
@@ -64,14 +72,15 @@ public class PersonService {
         }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = new Person(sheetId, name, grade, people.nextListPosition(sheetId));
-        person.setTerms(terms);
+        person.setTermsFrom(termsFrom, terms);
         person.setContact(contactKey);
         person.setTags(tags);
         Person added = save(person);
+        LocalDate today = sheets.today(sheetId, user);
         List<String> fields = new ArrayList<>(List.of("name=" + added.getName(),
-                "grade=" + added.gradeOn(sheets.today(sheetId, user))));
-        if (added.getTerms() != null) {
-            fields.add("terms=" + added.getTerms());
+                "grade=" + added.gradeOn(today)));
+        if (added.termsOn(today) != null) {
+            fields.add("terms=" + added.termsOn(today));
         }
         if (added.getContact() != null) {
             fields.add("contact=" + added.getContact());
@@ -201,6 +210,17 @@ public class PersonService {
     @Transactional
     public Person update(String sheetId, String user, long id, long version, String name, String grade,
             LocalDate gradeFrom, Integer terms, String contact, String tags) {
+        return update(sheetId, user, id, version, name, grade, gradeFrom, terms, null, contact, tags);
+    }
+
+    /**
+     * Save an edit, as {@link #update(String, String, long, long, String, String, LocalDate, Integer, String, String)},
+     * with the terms recorded from a date (null: from the beginning of time), keeping the dated terms
+     * already recorded (one recorded from the same date is replaced).
+     */
+    @Transactional
+    public Person update(String sheetId, String user, long id, long version, String name, String grade,
+            LocalDate gradeFrom, Integer terms, LocalDate termsFrom, String contact, String tags) {
         LocalDate today = sheets.today(sheetId, user);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -227,15 +247,19 @@ public class PersonService {
         boolean contactChanged = !Objects.equals(contactKey, person.getContact());
         person.setContact(contactKey);
         person.setTags(tags);
-        boolean termsChanged = !Objects.equals(terms, person.getTerms());
-        person.setTerms(terms);
+        boolean termsChanged = termsFrom == null
+                ? !Objects.equals(terms, person.getTerms())
+                : person.getDatedTerms().stream().noneMatch(t -> t.getFrom().equals(termsFrom)
+                        && Objects.equals(t.getTerms(), terms));
+        person.setTermsFrom(termsFrom, terms);
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
             person.setGradeFrom(gradeFrom == null ? today : gradeFrom, grade);
         }
         Person edited = save(person);
         List<String> fields = new ArrayList<>(List.of("name=" + edited.getName(), "grade=" + edited.gradeOn(today)));
         if (termsChanged) {
-            fields.add("terms=" + (edited.getTerms() == null ? "" : edited.getTerms()));
+            Integer inForce = edited.termsOn(today);
+            fields.add("terms=" + (inForce == null ? "" : inForce));
         }
         if (contactChanged) {
             fields.add("contact=" + (edited.getContact() == null ? "" : edited.getContact()));

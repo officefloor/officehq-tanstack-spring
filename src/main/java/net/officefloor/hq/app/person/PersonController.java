@@ -30,21 +30,28 @@ public class PersonController {
 
     /** A person as the screen shows it: grade is the one in force on the sheet's today, grades all
      *  the dated ones; retiredFrom is null when the person is not retired; origin is the sheet the
-     *  person was transferred here from (null when they were not). */
+     *  person was transferred here from (null when they were not); terms is the person's own terms in
+     *  force on the sheet's today, baseTerms those from the beginning of time and datedTerms the
+     *  dated ones. */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
             boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds, Integer terms,
             String contact, List<String> aliases, boolean clashing, String origin,
-            List<RetirementView> pastRetirements, String tags) {
+            List<RetirementView> pastRetirements, String tags, Integer baseTerms, List<TermsView> datedTerms) {
         /** The person as shown on the sheet's today: with the grade in force then. */
         static PersonView of(Person p, LocalDate today, boolean clashing) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today),
                     p.getGrades().stream().map(g -> new GradeView(g.getFrom(), g.getGrade())).toList(), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
-                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms(), p.getContact(),
+                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.termsOn(today), p.getContact(),
                     p.getAliases(), clashing, p.getOriginSheetId(),
                     p.getPastRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList(),
-                    p.getTags() == null ? "" : p.getTags());
+                    p.getTags() == null ? "" : p.getTags(), p.getTerms(),
+                    p.getDatedTerms().stream().map(t -> new TermsView(t.getFrom(), t.getTerms())).toList());
         }
+    }
+
+    /** One of a person's dated own terms: in force from its from-date (null terms: none of their own). */
+    public record TermsView(LocalDate from, Integer terms) {
     }
 
     /** A past retirement: from its from-date to the day the person was unretired. */
@@ -62,11 +69,13 @@ public class PersonController {
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             @Min(0) @Max(36500) Integer terms,
             @Size(max = 200) String contact,
-            @Size(max = 1000) String tags) {
+            @Size(max = 1000) String tags,
+            LocalDate termsFrom) {
     }
 
     /** An edit of a person: its new values, the date its grade applies from (blank for the sheet's
-     *  today) and the version of the person the editor loaded. */
+     *  today), the date its terms apply from (blank: from the beginning of time) and the version of
+     *  the person the editor loaded. */
     public record PersonEditRequest(
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
@@ -74,7 +83,8 @@ public class PersonController {
             @NotNull Long version,
             @Min(0) @Max(36500) Integer terms,
             @Size(max = 200) String contact,
-            @Size(max = 1000) String tags) {
+            @Size(max = 1000) String tags,
+            LocalDate termsFrom) {
     }
 
     /** A grade from the person's row: the grade (A, B or C), from the sheet's today, and the
@@ -157,7 +167,7 @@ public class PersonController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid PersonRequest request) {
         return view(sheetId, user, service.add(sheetId, userOf(user), request.name(), request.grade(), request.terms(),
-                request.contact(), request.tags()));
+                request.termsFrom(), request.contact(), request.tags()));
     }
 
     /** An import of people: lines of name,grade,terms,contact. */
@@ -185,7 +195,8 @@ public class PersonController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid PersonEditRequest request) {
         return view(sheetId, user, service.update(sheetId, userOf(user), id, request.version(), request.name(),
-                request.grade(), request.gradeFrom(), request.terms(), request.contact(), request.tags()));
+                request.grade(), request.gradeFrom(), request.terms(), request.termsFrom(), request.contact(),
+                request.tags()));
     }
 
     /** Give the person a grade from the sheet's today from their row, exactly as the person form would. */

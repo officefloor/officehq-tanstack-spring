@@ -31,6 +31,11 @@ const asSortKey = (raw: unknown): SortKey => {
 };
 
 /** A name as names are compared: trimmed and lower-cased. */
+/** The person's own terms from the beginning of time (older servers sent only `terms`). */
+const baseTermsOf = (p: Person) => (p.baseTerms === undefined ? p.terms : p.baseTerms);
+/** Terms as the form shows them: blank for none. */
+const termsText = (terms: number | null) => (terms == null ? '' : String(terms));
+
 const nameKey = (name: string) => name.trim().toLowerCase();
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -177,8 +182,11 @@ function PersonForm({
   const [grade, setGrade] = useState(editing?.grade ?? 'A');
   // The date the grade applies from; blank takes the sheet's today.
   const [gradeFrom, setGradeFrom] = useState('');
-  // The person's own terms in days; blank for none.
-  const [terms, setTerms] = useState(editing?.terms == null ? '' : String(editing.terms));
+  // The person's own terms in days; blank for none. An editor starts from the terms recorded from the
+  // beginning of time, so a save that leaves them records nothing new.
+  const [terms, setTerms] = useState(editing ? termsText(baseTermsOf(editing)) : '');
+  // The date the terms apply from; blank records them from the beginning of time.
+  const [termsFrom, setTermsFrom] = useState('');
   // The person's contact; blank for none.
   const [contact, setContact] = useState(editing?.contact ?? '');
   // The person's tags, comma separated; blank for none.
@@ -205,7 +213,7 @@ function PersonForm({
     if (current) {
       setName(current.name);
       setGrade(current.grade);
-      setTerms(current.terms == null ? '' : String(current.terms));
+      setTerms(termsText(baseTermsOf(current)));
       setContact(current.contact ?? '');
       setTags(personTagsShown(current));
       setVersion(current.version);
@@ -225,6 +233,7 @@ function PersonForm({
         setGrade('A');
         setGradeFrom('');
         setTerms('');
+        setTermsFrom('');
         setContact('');
         setTags('');
       }
@@ -264,7 +273,7 @@ function PersonForm({
       else setError(message);
       return;
     }
-    save.mutate({ name, grade, gradeFrom: gradeFrom.trim(), terms, contact, tags });
+    save.mutate({ name, grade, gradeFrom: gradeFrom.trim(), terms, termsFrom: termsFrom.trim(), contact, tags });
   };
 
   return (
@@ -317,6 +326,18 @@ function PersonForm({
           value={terms}
           onChange={(e) => {
             setTerms(e.target.value);
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Terms from{' '}
+        <input
+          type="date"
+          data-testid="person-form-terms-from"
+          value={termsFrom}
+          onChange={(e) => {
+            setTermsFrom(e.target.value);
             setError('');
           }}
         />

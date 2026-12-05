@@ -1407,12 +1407,12 @@ public class ClaimService {
         audit.change(event, claim.getSheetId(), user, fields.toArray(String[]::new));
     }
 
-    /** The terms a claim's due-by is fixed with at creation: the person's own terms, else the terms
+    /** The terms a claim's due-by is fixed with at creation: the person's own terms in force on the date, else the terms
      *  of their grade in force on the date, else the sheet's terms then. The due-by is the terms-th
      *  business day after its date over the holidays on the sheet now; adding a holiday re-fixes it
      *  with these same terms (see {@code HolidayService#add}). */
     private int dueTerms(String sheetId, String user, Person person, LocalDate on) {
-        Integer own = person.getTerms();
+        Integer own = person.termsOn(on);
         return own != null ? own : sheets.load(sheetId, user).termsFor(person.gradeOn(on), on);
     }
 }

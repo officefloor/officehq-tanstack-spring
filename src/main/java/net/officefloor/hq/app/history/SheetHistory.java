@@ -39,6 +39,7 @@ public class SheetHistory {
     private static final Table RATE = new Table("RATE", List.of("ID"));
     private static final Table SETTING = new Table("SHEET_SETTING", List.of());
     private static final Table GRADE = new Table("PERSON_GRADE", List.of());
+    private static final Table TERMS = new Table("PERSON_TERMS", List.of());
     private static final Table HOLD = new Table("PERSON_HOLD", List.of("PERSON_ID", "POSITION"));
     private static final Table PAST_RETIREMENT = new Table("PERSON_PAST_RETIREMENT", List.of("PERSON_ID", "POSITION"));
     private static final Table ALIAS = new Table("PERSON_ALIAS", List.of("PERSON_ID", "POSITION"));
@@ -58,12 +59,12 @@ public class SheetHistory {
     private static final Table POOL_MEMBER = new Table("POOL_MEMBER", List.of("ID"));
     private static final Table SNAPSHOT = new Table("PERSON_SNAPSHOT", List.of("ID"));
 
-    private static final List<Table> TABLES = List.of(SHEET, PERSON, CLAIM, PERIOD, RATE, SETTING, GRADE, HOLD,
+    private static final List<Table> TABLES = List.of(SHEET, PERSON, CLAIM, PERIOD, RATE, SETTING, GRADE, TERMS, HOLD,
             PAST_RETIREMENT, ALIAS, PERIOD_TOTAL, PERIOD_CARRIED, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, CLAIM_LINE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER,
             POOL, POOL_MEMBER, SNAPSHOT);
 
     /** The tables nothing else refers to: replaced outright by their rows as of the date. */
-    private static final List<Table> LEAVES = List.of(RATE, SETTING, GRADE, HOLD, PAST_RETIREMENT, ALIAS, PERIOD_TOTAL, PERIOD_CARRIED, STATEMENT, CLAIM_LOG,
+    private static final List<Table> LEAVES = List.of(RATE, SETTING, GRADE, TERMS, HOLD, PAST_RETIREMENT, ALIAS, PERIOD_TOTAL, PERIOD_CARRIED, STATEMENT, CLAIM_LOG,
             CLAIM_COMMENT, CLAIM_LINE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER, SNAPSHOT);
 
     /** The setting key of the parent sheet, kept as it is now in every as-of view. */
@@ -104,6 +105,7 @@ public class SheetHistory {
         jdbc.update("DELETE FROM person_hold WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
         jdbc.update("DELETE FROM person_past_retirement WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
         jdbc.update("DELETE FROM person_alias WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
+        jdbc.update("DELETE FROM person_terms WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
         jdbc.update("DELETE FROM person_grade WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
         // The parent sheet is not dated: the sheet keeps the parent it names now, whatever the date.
         jdbc.update("DELETE FROM sheet_setting WHERE sheet_id = ? AND setting_key <> ?", sheetId, PARENT_KEY);
