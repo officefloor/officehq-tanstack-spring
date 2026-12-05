@@ -99,6 +99,11 @@ function SettingsPanel() {
         {settings.data && (settings.data.noteThreshold ?? null) === null && ' (none)'}
       </p>
       <p>
+        Review threshold in force:{' '}
+        <span data-testid="setting-review-threshold-current">{settings.data?.reviewThreshold ?? ''}</span>
+        {settings.data && (settings.data.reviewThreshold ?? null) === null && ' (none)'}
+      </p>
+      <p>
         Grace days:{' '}
         <span data-testid="setting-grace-days-current">{settings.data?.graceDays ?? ''}</span>
         {settings.data && (settings.data.graceDays ?? null) === null && ' (off)'}
@@ -161,9 +166,9 @@ function SettingsPanel() {
 
 // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
 // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; noteThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean };
+type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean };
 
-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, noteThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false };
+const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false };
 
 function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
@@ -182,6 +187,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [proofThreshold, setProofThreshold] = useState('');
   const [graceDays, setGraceDays] = useState('');
   const [noteThreshold, setNoteThreshold] = useState('');
+  const [reviewThreshold, setReviewThreshold] = useState('');
   const [entryDate, setEntryDate] = useState('');
   const [pot, setPot] = useState('');
   const [parent, setParent] = useState('');
@@ -212,6 +218,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setProofThreshold('');
       setGraceDays('');
       setNoteThreshold('');
+      setReviewThreshold('');
       setEntryDate('');
       setPot('');
       setParent('');
@@ -345,6 +352,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       }
       change.noteThreshold = nt;
     }
+    const rt = reviewThreshold.trim();
+    if (touched.reviewThreshold) {
+      if (rt !== '' && !NOTE_THRESHOLD.test(rt)) {
+        setError('A review threshold is an amount, 0.00 or more, with up to two decimals, or blank for none.');
+        return;
+      }
+      change.reviewThreshold = rt;
+    }
     const ed = entryDate.trim();
     if (touched.entryDate) {
       if (ed !== '' && !(POLICY_DATE.test(ed) && !Number.isNaN(Date.parse(ed)))) {
@@ -414,6 +429,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
     if (change.proofThreshold !== undefined) saved.add('proof-threshold');
     for (const g of GRADES) if (change.gradeProofThreshold?.[g] !== undefined) saved.add(`proof-threshold-${g}`);
     if (change.noteThreshold !== undefined) saved.add('note-threshold');
+    if (change.reviewThreshold !== undefined) saved.add('review-threshold');
     if (change.rounding !== undefined) saved.add('rounding');
     for (const key of DATED_KEYS) {
       const fd = (from[key] ?? '').trim();
@@ -639,6 +655,22 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
           }}
         />{' '}
         {fromInput('note-threshold')}
+      </label>{' '}
+      <label>
+        Review threshold{' '}
+        <input
+          data-testid="setting-review-threshold"
+          inputMode="decimal"
+          placeholder="none"
+          value={reviewThreshold}
+          onFocus={() => touch('reviewThreshold')}
+          onChange={(e) => {
+            setReviewThreshold(e.target.value);
+            touch('reviewThreshold');
+            setError('');
+          }}
+        />{' '}
+        {fromInput('review-threshold')}
       </label>{' '}
       <label>
         Grace days{' '}

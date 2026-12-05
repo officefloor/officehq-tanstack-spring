@@ -334,6 +334,15 @@ public class ClaimController {
         return view(service.approve(sheetId, userOf(user), id));
     }
 
+    /** Review a REVIEW claim (a steward): it is OPEN, numbered now. */
+    @PostMapping("/claims/{id}/review")
+    public ClaimView review(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return view(service.review(sheetId, userOf(user), id));
+    }
+
     /** Reject a PENDING claim with a reason (a steward): it is OPEN again. */
     @PostMapping("/claims/{id}/reject")
     public ClaimView reject(

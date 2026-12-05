@@ -181,7 +181,8 @@ public class SettingsService {
      * not dated — a parent refused is refused before anything is saved), then the fiscal year start
      * month when {@code setFiscalStartMonth} (1 to 12; not dated — refused before anything is saved), then the
      * alert threshold when {@code setAlertThreshold} (null: off; not dated), then the rounding mode when
-     * {@code setRounding} (half-up or half-even; blank: none; anything else refused before anything is saved). Each
+     * {@code setRounding} (half-up or half-even; blank: none; anything else refused before anything is saved), then the
+     * review threshold when {@code setReviewThreshold} (null: none). Each
      * dated setting (all but the policy date and the period numbering date) is recorded from its
      * from-date in {@code from}, by key, or from the sheet's today when none is given.
      */
@@ -194,7 +195,8 @@ public class SettingsService {
             boolean setEntryDate, LocalDate entryDate, Map<String, Integer> gradeGrace,
             Map<String, BigDecimal> gradeProofThreshold, boolean setPot, BigDecimal pot, boolean setParent,
             String parent, boolean setFiscalStartMonth, Integer fiscalStartMonth, boolean setAlertThreshold,
-            BigDecimal alertThreshold, boolean setRounding, String rounding) {
+            BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
+            BigDecimal reviewThreshold) {
         Sheet saved = sheets.load(sheetId, user);
         String roundingValue = setRounding ? roundingValue(rounding) : null;
         if (setParent) {
@@ -285,6 +287,11 @@ public class SettingsService {
         if (setRounding) {
             // every live figure of a claim dated on or after the from-date rounds by the mode
             saved = record(sheetId, user, Sheet.ROUNDING, froms.get(Sheet.ROUNDING), roundingValue, true);
+        }
+        if (setReviewThreshold) {
+            // no figure moves: the threshold only decides whether a claim opened goes to review first
+            saved = record(sheetId, user, Sheet.REVIEW_THRESHOLD, froms.get(Sheet.REVIEW_THRESHOLD),
+                    amount(reviewThreshold), false);
         }
         return saved;
     }
@@ -378,7 +385,7 @@ public class SettingsService {
             Sheet.gradeTermsKey("A"), Sheet.gradeTermsKey("B"), Sheet.gradeTermsKey("C"), Sheet.LATE_PCT, Sheet.CAP,
             Sheet.PROOF_THRESHOLD, Sheet.NOTE_THRESHOLD, Sheet.graceKey("A"), Sheet.graceKey("B"), Sheet.graceKey("C"),
             Sheet.gradeProofThresholdKey("A"), Sheet.gradeProofThresholdKey("B"), Sheet.gradeProofThresholdKey("C"),
-            Sheet.ROUNDING);
+            Sheet.ROUNDING, Sheet.REVIEW_THRESHOLD);
 
     /** An amount as it is recorded: two decimals; null (none) stays null. */
     private static String amount(BigDecimal value) {

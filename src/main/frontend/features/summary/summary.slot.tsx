@@ -13,7 +13,7 @@ import { useSheet } from '../sheet/sheetQuery';
 import { useVoidReasons } from '../voidReasons/voidReasonsQuery';
 
 /** Every status the summary counts, in the order shown. */
-export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
 
 /** How many of the claims are in a status. */
 export function statusCount(claims: Claim[], status: string): number {

@@ -4,10 +4,11 @@ import { sheetKey } from '../sheet/sheetQuery';
 
 /** Where a claim is in its life: DRAFT -> OPEN -> SETTLED; a DRAFT, OPEN or PENDING claim can become VOID.
  *  A clerk settling above the clerk limit makes it PENDING: a steward approves it (SETTLED) or rejects it (OPEN).
+ *  A claim whose due is above the review threshold on its date goes to REVIEW when opened: a steward's review makes it OPEN.
  *  A DRAFT claim can be DELETED (it counts nowhere), and restored to DRAFT on the same sheet-today. */
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED';
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED' | 'REVIEW';
 /** A status change a claim's buttons ask for. */
-export type ClaimAction = 'open' | 'settle' | 'approve' | 'reject' | 'void' | 'resettle' | 'delete' | 'restore';
+export type ClaimAction = 'open' | 'settle' | 'approve' | 'reject' | 'review' | 'void' | 'resettle' | 'delete' | 'restore';
 
 /** Whether a claim is open (OPEN or PENDING): it goes overdue, bears the late charge, and a hold takes it out of the totals. */
 export function isOpen(claim: Claim): boolean {

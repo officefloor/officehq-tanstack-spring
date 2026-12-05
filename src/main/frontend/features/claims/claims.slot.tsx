@@ -277,6 +277,7 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
   { action: 'settle', label: 'Settle' },
   { action: 'approve', label: 'Approve' },
   { action: 'reject', label: 'Reject' },
+  { action: 'review', label: 'Review' },
   { action: 'void', label: 'Void' },
   { action: 'resettle', label: 'Re-settle' },
   { action: 'delete', label: 'Delete' },
@@ -341,6 +342,8 @@ function ClaimStatusActions({
                 : 'Your role may not void a claim.'
             : action === 'approve'
               ? 'Only a steward who did not open or last edit the claim can approve it.'
+            : action === 'review'
+              ? 'Only a steward can review a claim.'
               : action === 'resettle'
                 ? 'Only a steward can re-settle a claim.'
                 : 'Only a steward can reject a claim.'

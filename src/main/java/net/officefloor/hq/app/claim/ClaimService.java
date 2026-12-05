@@ -363,6 +363,9 @@ public class ClaimService {
         if (next == ClaimStatus.DRAFT || next == ClaimStatus.DELETED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A claim is deleted or restored, not moved");
         }
+        if (next == ClaimStatus.REVIEW) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A claim goes to REVIEW only by being opened");
+        }
         sheets.load(sheetId, user);
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
@@ -381,7 +384,9 @@ public class ClaimService {
                     "The user who opened or last edited a claim cannot settle it");
         }
         // Settling and re-opening are not how a PENDING claim moves: a steward approves or rejects it.
-        if ((was == ClaimStatus.PENDING && next != ClaimStatus.VOID) || !was.canBecome(next)) {
+        // A REVIEW claim becomes OPEN only by a steward's review.
+        if ((was == ClaimStatus.PENDING && next != ClaimStatus.VOID)
+                || (was == ClaimStatus.REVIEW && next != ClaimStatus.VOID) || !was.canBecome(next)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A " + was + " claim cannot become " + next);
         }
@@ -409,10 +414,16 @@ public class ClaimService {
         }
         if (next == ClaimStatus.OPEN) {
             requireNote(sheetId, user, claim, shown(sheetId, user, person, claim, was));
+            if (needsReview(sheetId, user, person, claim)) {
+                next = ClaimStatus.REVIEW;
+            }
         }
         claim.moveTo(next);
         if (next == ClaimStatus.OPEN) {
             number(sheetId, user, claim);
+            claim.openedBy(user);
+        } else if (next == ClaimStatus.REVIEW) {
+            // numbered only once a steward's review opens it
             claim.openedBy(user);
         } else if (next == ClaimStatus.SETTLED) {
             claim.fixDue(settling);
@@ -426,6 +437,7 @@ public class ClaimService {
             case PENDING -> "CLAIM_PENDING";
             case SETTLED -> "CLAIM_SETTLED";
             case VOID -> "CLAIM_VOIDED";
+            case REVIEW -> "CLAIM_REVIEW";
             case DRAFT, DELETED -> throw new IllegalStateException("Deleting and restoring are not moves");
         };
         // A voided claim keeps its number (never given to another); a settled claim's line ends with the due it keeps.
@@ -440,6 +452,51 @@ public class ClaimService {
         } else {
             record(event, user, person, moved, number, withReason(reason));
         }
+        rollup.audit(sheetId, user, before);
+        return moved;
+    }
+
+    /**
+     * Whether a claim being opened goes to REVIEW instead: its due (as it would show once open) is
+     * above the review threshold in force on its date. A due of n/a and a date with no threshold do not.
+     */
+    private boolean needsReview(String sheetId, String user, Person person, Claim claim) {
+        BigDecimal threshold = sheets.load(sheetId, user).reviewThresholdOn(claim.getDate());
+        if (threshold == null) {
+            return false;
+        }
+        BigDecimal due = shown(sheetId, user, person, claim, ClaimStatus.OPEN);
+        return due != null && due.compareTo(threshold) > 0;
+    }
+
+    /**
+     * A steward reviews a REVIEW claim: it becomes OPEN and is numbered then (CLAIM_REVIEWED, then
+     * CLAIM_OPENED with its number). It keeps the user who opened it. Anyone but a steward is refused
+     * (403); a claim not REVIEW, or one in a closed period (409).
+     */
+    @Transactional
+    public Claim review(String sheetId, String user, long id) {
+        sheets.load(sheetId, user);
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can review a claim");
+        }
+        if (claim.getStatus() != ClaimStatus.REVIEW) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only a REVIEW claim can be reviewed; this one is " + claim.getStatus());
+        }
+        periods.requireOpen(sheetId, claim.getDueBy());
+        requireUnderCap(sheetId, claim);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        claim.moveTo(ClaimStatus.OPEN);
+        number(sheetId, user, claim);
+        Claim moved = claims.saveAndFlush(claim);
+        logStatus(sheetId, user, person, moved);
+        record("CLAIM_REVIEWED", user, person, moved, null);
+        record("CLAIM_OPENED", user, person, moved, moved.getNumber());
         rollup.audit(sheetId, user, before);
         return moved;
     }
