@@ -394,6 +394,21 @@ public class ClaimService {
      */
     private Claim moveTo(String sheetId, String user, long id, ClaimStatus next, String voidReason,
             boolean judgedOnOriginal) {
+        return moveTo(sheetId, user, id, next, voidReason, judgedOnOriginal, null, null);
+    }
+
+    /**
+     * Settle a claim as of a date on or before the sheet's today, as {@link #moveTo} settles it, but
+     * with {@code due} (its due as it stood at the end of {@code on}, worked out by the caller in the
+     * as-of view) as the figure it freezes; CLAIM_SETTLED ends with on=&lt;date&gt;.
+     */
+    @Transactional
+    public Claim settleAsOf(String sheetId, String user, long id, LocalDate on, BigDecimal due) {
+        return moveTo(sheetId, user, id, ClaimStatus.SETTLED, null, false, on, due);
+    }
+
+    private Claim moveTo(String sheetId, String user, long id, ClaimStatus next, String voidReason,
+            boolean judgedOnOriginal, LocalDate asOf, BigDecimal asOfDue) {
         if (next == ClaimStatus.PENDING) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A claim becomes PENDING only by being settled");
         }
@@ -444,7 +459,7 @@ public class ClaimService {
         BigDecimal settling = null;
         if (next == ClaimStatus.SETTLED) {
             // Settling freezes the late charge in with the figure under it.
-            settling = shown(sheetId, user, person, claim, was);
+            settling = asOf != null ? asOfDue : shown(sheetId, user, person, claim, was);
             if (!judgedOnOriginal) {
                 requireProof(sheetId, user, person, claim, settling, "settled");
             }
@@ -489,7 +504,11 @@ public class ClaimService {
         // A voided claim keeps its number (never given to another); a settled claim's line ends with the due it keeps.
         String number = moved.getNumber();
         if (next == ClaimStatus.SETTLED) {
-            record(event, user, person, moved, number, "due=" + dueText(moved.getSettledDue()));
+            if (asOf != null) {
+                record(event, user, person, moved, number, "due=" + dueText(moved.getSettledDue()), "on=" + asOf);
+            } else {
+                record(event, user, person, moved, number, "due=" + dueText(moved.getSettledDue()));
+            }
             watches.notifyWatchers(sheetId, user, person, number);
         } else if (was == ClaimStatus.SETTLED) {
             // Voiding a settled claim takes its frozen figure out of every total.

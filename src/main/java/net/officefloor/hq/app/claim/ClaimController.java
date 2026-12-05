@@ -121,10 +121,12 @@ public class ClaimController {
 
     private final ClaimService service;
     private final ClaimTemplateService templates;
+    private final ClaimSettleAsOfService settleAsOf;
 
-    public ClaimController(ClaimService service, ClaimTemplateService templates) {
+    public ClaimController(ClaimService service, ClaimTemplateService templates, ClaimSettleAsOfService settleAsOf) {
         this.service = service;
         this.templates = templates;
+        this.settleAsOf = settleAsOf;
     }
 
     /** Every claim on the sheet, newest first. */
@@ -325,12 +327,22 @@ public class ClaimController {
         return new BulkSettleView(r.done(), r.refused());
     }
 
-    /** Settle an OPEN claim; the user who opened or last edited it may not (403); a clerk above the clerk limit makes it PENDING. */
+    /** A settle as the claim's row submits it: the date it is settled as of (yyyy-MM-dd), null for the sheet's today. */
+    public record SettleRequest(LocalDate on) {
+    }
+
+    /** Settle an OPEN claim; the user who opened or last edited it may not (403); a clerk above the clerk limit makes it PENDING.
+     *  With a date, it is settled as of that date: its due frozen as it stood at the end of it (a date after
+     *  today is refused, 400; a claim that did not exist then, 409). */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
             @PathVariable long id,
-            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody(required = false) SettleRequest request) {
+        if (request != null && request.on() != null) {
+            return view(settleAsOf.settle(sheetId, userOf(user), id, request.on()));
+        }
         return view(service.moveTo(sheetId, userOf(user), id, ClaimStatus.SETTLED));
     }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSingleMutation } from '../../query/useSingleMutation';
@@ -320,6 +320,7 @@ function ClaimStatusActions({
   const [error, setError] = useState('');
   const [reason, setReason] = useState('');
   const [voidReason, setVoidReason] = useState('');
+  const [settleOn, setSettleOn] = useState('');
   const voidReasons = useVoidReasons(sheetId, user);
   const people = usePeople(sheetId, user, true);
   const [reassignTo, setReassignTo] = useState('');
@@ -335,15 +336,20 @@ function ClaimStatusActions({
   useEffect(() => setError(''), [editPresses]);
 
   const move = useSingleMutation({
-    mutationFn: (action: ClaimAction) => claimAction(sheetId, claim.id, action, user, reason.trim(), voidReason),
+    mutationFn: (action: ClaimAction) => claimAction(sheetId, claim.id, action, user, reason.trim(), voidReason, settleOn.trim()),
     onSuccess: (_claim, action) => {
       if (action === 'reject') setReason('');
+      if (action === 'settle') setSettleOn('');
       if (action === 'void') setVoidReason('');
       return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
     onError: (e, action) =>
       setError(
-        e instanceof HttpError && e.status === 403
+        action === 'settle' && settleOn.trim() !== '' && e instanceof HttpError && (e.status === 400 || e.status === 409)
+          ? e.status === 400
+            ? 'A claim can be settled only as of a date on or before the sheet’s today.'
+            : 'This claim cannot be settled as of that date: it did not exist then, or it cannot be settled now.'
+          : e instanceof HttpError && e.status === 403
           ? action === 'settle'
             ? 'This claim cannot be settled by you: your role may not settle claims, or you opened or last edited it.'
             : action === 'open'
@@ -599,8 +605,22 @@ function ClaimStatusActions({
         </>
       )}
       {ACTIONS.map(({ action, label }) => (
+        <Fragment key={action}>
+        {action === 'settle' && (
+          <>
+            <input
+              data-testid="claim-settle-date"
+              type="date"
+              aria-label="Settle as of"
+              value={settleOn}
+              onChange={(e) => {
+                setSettleOn(e.target.value);
+                setError('');
+              }}
+            />{' '}
+          </>
+        )}
         <button
-          key={action}
           type="button"
           data-testid={`claim-${action}`}
           disabled={move.isPending}
@@ -620,6 +640,7 @@ function ClaimStatusActions({
         >
           {label}
         </button>
+        </Fragment>
       ))}
       <select
         data-testid="claim-reassign-to"
