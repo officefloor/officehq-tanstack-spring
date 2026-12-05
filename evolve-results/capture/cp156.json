@@ -1,0 +1,69 @@
+{
+  "checkpoint": 156,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp156_forward-only-rates",
+  "phase": "mid",
+  "type": "mutative",
+  "mutates": [
+    118
+  ],
+  "replaced_tests": [
+    "cp118_import-rates.spec.ts::import rates",
+    "cp118_import-rates.spec.ts::import rates scenario 3"
+  ],
+  "request": {
+    "spec": "A rate saved with a from-date on or after the sheet's today is forward-only: it applies only to\nclaims added after it was saved (by any path), and claims already on the sheet keep using the rates\nthat applied to them. A rate with no from-date, or with a from-date before the sheet's today when it\nis saved, applies to every claim as before. The rates panel, the rate preview and the rate calendar\nshow the rate in force without regard to this.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA rate saved with a from-date on or after the sheet's today is forward-only: it applies only to\nclaims added after it was saved (by any path), and claims already on the sheet keep using the rates\nthat applied to them. A rate with no from-date, or with a from-date before the sheet's today when it\nis saved, applies to every claim as before. The rates panel, the rate preview and the rate calendar\nshow the rate in force without regard to this.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "9d03e3dcae14befd864b950962605d638ecab488",
+  "reset_sha": "",
+  "preagent_sha": "ec5eca6d870e8effdb8da6efde153f195f178585",
+  "prev_sha": "ec5eca6d870e8effdb8da6efde153f195f178585",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.6199784000000006,
+    "input_tokens": 70,
+    "output_tokens": 23065,
+    "cache_read_tokens": 2319632,
+    "cache_creation_tokens": 86809,
+    "num_turns": 35,
+    "duration_ms": 672465,
+    "duration_api_ms": 225274,
+    "model": "claude-opus-5-5",
+    "session_id": "971a863d-c4a6-49fe-b555-c34514fa408f",
+    "stop_reason": "success",
+    "result_text": "I've implemented forward-only rates, and `bin/e2e` passes all 4 tests in the spec.\n\nThe first run had 3 failures, but not from this change: the Java runtime crashed inside its own compiler (a bug in the JDK itself). A crash dump of the same kind was already in the repo from before, so it looks like a problem with this machine's JDK. I deleted the new dump and re-ran with no changes, and everything passed. It may happen again on a later run.\n\n**How it decides which claims a rate prices**\n- When a rate is saved with a from-date on or after the sheet's today, it records the highest claim id in the store at that moment. It then prices only claims added after that.\n- A rate with no from-date, or with a from-date before today, records nothing and prices every claim as before.\n- Re-saving a rate already keeps its old values as older versions. Each version now carries the same marker, so a claim already on the sheet keeps the version that applied to it.\n- Each claim gets a new optional field holding the id it was first added under. When a sheet is cloned or a person is transferred, the copied claims keep this, so they aren't treated as newly added. A claim split off another one is new, so newer rates do apply to it.\n\n**Server**\n- New migration `V80__forward_only_rates.sql` adds the three columns. It also recreates the change-history triggers on the rate and claim tables so the as-of history picks up the new columns.\n- `RateService.set` records the marker. `RateChain` now loads each rate together with its older versions.\n- A new `Rate.inForceFor` picks, for a given claim, the rate in force on its date out of the rates that apply to that claim. Both places that work out a claim's live due use it (`ClaimService.dueNow` and `RollupService`), so the audit's ROLLUP and TOTALS lines match what's on screen.\n- The rates API now also returns each rate's marker and its older versions. The claims API returns each claim's added-order value as `seq`.\n\n**Front end**\n- A new `claimRate` in `ratesQuery.ts` is now used everywhere a claim's due is worked out: claim rows, due totals, aged and per-tag/per-month totals, periods, overdue figures and the claims export.\n- The rates panel and the rate calendar still show the rate in force, ignoring forward-only.\n- The rate preview compares each claim's due as currently shown with the candidate rate applied to every claim; the test expects exactly that.\n\nThe marker is the highest claim id across all sheets, which relies on new claims always getting higher ids. Two people saving a rate and adding a claim at the same instant could in theory be ordered wrongly.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.6199784000000006,
+        "num_turns": 35,
+        "duration_ms": 672465,
+        "duration_api_ms": 225274,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp156.agent.jsonl",
+  "agent_diff_file": "cp156.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
