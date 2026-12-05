@@ -91,6 +91,10 @@ public class Person {
     @Column(name = "origin_sheet_id")
     private String originSheetId;
 
+    /** The sheet's today on which the person was transferred here; null when they were not transferred here. */
+    @Column(name = "arrived_on")
+    private LocalDate arrivedOn;
+
     /** The person's place in the sheet's list: the list runs from the smallest. */
     @Column(name = "list_position", nullable = false)
     private long listPosition;
@@ -114,7 +118,7 @@ public class Person {
      * A copy of the person for another sheet: every grade (with its from-date), their terms, contact
      * and aliases; not their holds.
      */
-    Person copyTo(String sheetId, long listPosition) {
+    Person copyTo(String sheetId, long listPosition, LocalDate arrivedOn) {
         Person p = new Person();
         p.sheetId = sheetId;
         p.listPosition = listPosition;
@@ -127,6 +131,7 @@ public class Person {
         p.contact = contact;
         p.tags = tags;
         p.originSheetId = this.sheetId;
+        p.arrivedOn = arrivedOn;
         return p;
     }
 
@@ -181,6 +186,11 @@ public class Person {
     /** The sheet the person was transferred here from; null when they were not transferred here. */
     public String getOriginSheetId() {
         return originSheetId;
+    }
+
+    /** The sheet's today on which the person was transferred here; null when they were not transferred here. */
+    public LocalDate getArrivedOn() {
+        return arrivedOn;
     }
 
     public String getSheetId() {

@@ -281,6 +281,18 @@ public class PersonController {
         transfers.transfer(sheetId, userOf(user), id, request.toSheet());
     }
 
+    /** A steward undoes the transfer that brought the person here, on the sheet-today they arrived;
+     *  refused for anyone else (403), a person who did not arrive by transfer, any later day, or a
+     *  transfer back that is refused (409). */
+    @PostMapping("/{id}/transfer-undo")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void transferUndo(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        transfers.undo(sheetId, userOf(user), id);
+    }
+
     /** Move the person one place up or down the list; refused (422) past the top or the bottom. */
     @PostMapping("/{id}/move-{direction:up|down}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

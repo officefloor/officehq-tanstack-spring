@@ -4,7 +4,7 @@ import { HttpError } from '../../api/http';
 import { useSingleMutation } from '../../query/useSingleMutation';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
 import { sheetKey } from '../sheet/sheetQuery';
-import { transferPerson } from '../people/peopleQuery';
+import { transferPerson, undoTransfer } from '../people/peopleQuery';
 import type { Person } from '../people/peopleQuery';
 import { useRowError } from '../people/rowError';
 
@@ -34,6 +34,21 @@ function TransferCell({ person, sheetId, user }: { person: Person; sheetId: stri
       ),
   });
 
+  const undo = useSingleMutation({
+    mutationFn: () => undoTransfer(sheetId, person.id, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'Only a steward can undo a transfer.'
+          : e instanceof HttpError && e.status === 409
+            ? 'The transfer cannot be undone (the person did not arrive by transfer, or not on this day).'
+            : 'The transfer could not be undone.',
+      ),
+  });
+
   return (
     <td>
       <input
@@ -60,6 +75,17 @@ function TransferCell({ person, sheetId, user }: { person: Person; sheetId: stri
         }}
       >
         Transfer
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="person-transfer-undo"
+        disabled={undo.isPending}
+        onClick={() => {
+          setError('');
+          undo.mutate();
+        }}
+      >
+        Undo transfer
       </button>
       {error && (
         <span data-testid="person-error" role="alert">

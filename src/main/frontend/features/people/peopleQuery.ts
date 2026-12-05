@@ -149,6 +149,12 @@ export function transferPerson(sheetId: string, id: number, toSheet: string, use
   return postJson<void>(`${base(sheetId)}/${id}/transfer`, { toSheet }, user);
 }
 
+/** A steward undoes the transfer that brought the person here, on the sheet-today they arrived;
+ *  refused for anyone else, a person who did not arrive by transfer, or any later day. */
+export function undoTransfer(sheetId: string, id: number, user: string) {
+  return postJson<void>(`${base(sheetId)}/${id}/transfer-undo`, {}, user);
+}
+
 /** Import lines of name,grade,terms,contact: a line naming a person on the sheet (by name or alias)
  *  updates them, any other adds a person; all or none. How many were added and updated. */
 export function importPeople(sheetId: string, text: string, user: string) {

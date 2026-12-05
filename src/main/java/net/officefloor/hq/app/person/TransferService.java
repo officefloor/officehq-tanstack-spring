@@ -155,7 +155,7 @@ public class TransferService {
 
         // The person arrives on the other sheet, or their claims go to the person they are merged into.
         Person arrived = into != null ? into
-                : people.saveAndFlush(from.copyTo(target, people.nextListPosition(target)));
+                : people.saveAndFlush(from.copyTo(target, people.nextListPosition(target), sheets.today(target, user)));
 
         // Their claims, in the order they are listed (oldest first), each listed anew on the other sheet.
         List<Claim> theirs = new ArrayList<>(claims.lockBySheetIdAndPersonId(sheetId, from.getId()));
@@ -251,6 +251,37 @@ public class TransferService {
             audit.change("PERSON_MERGED", target, user, "from=" + name, "into=" + arrived.getName());
         }
         rollup.audit(target, user, targetBefore);
+    }
+
+    /**
+     * A steward undoes the transfer that brought the person to this sheet, on the same sheet-today
+     * they arrived: the person is transferred back to the sheet they came from, exactly as
+     * {@link #transfer} does, and this sheet then audits PERSON_TRANSFER_UNDONE followed by its
+     * rollup lines (against the figures before the undo). Refused (403) for anyone but a steward;
+     * (409) for a person who did not arrive by transfer, on any later day, or when the transfer back
+     * is refused; (404) when the person is not on this sheet.
+     */
+    @Transactional
+    public void undo(String sheetId, String user, long personId) {
+        sheets.load(sheetId, user);
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can undo a transfer");
+        }
+        Person person = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        String origin = person.getOriginSheetId();
+        LocalDate arrived = person.getArrivedOn();
+        if (origin == null || arrived == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The person did not arrive by transfer");
+        }
+        if (!arrived.equals(sheets.today(sheetId, user))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A transfer can be undone only on the day the person arrived");
+        }
+        String name = person.getName();
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        transfer(sheetId, user, personId, origin);
+        audit.change("PERSON_TRANSFER_UNDONE", sheetId, user, "name=" + name, "to=" + origin);
+        rollup.audit(sheetId, user, before);
     }
 
     /** The sheet's today when the claim was (first) opened, from its log; null when the log does not say. */
