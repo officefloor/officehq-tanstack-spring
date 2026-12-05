@@ -1,0 +1,163 @@
+diff --git a/src/main/frontend/features/plans/plans.slot.tsx b/src/main/frontend/features/plans/plans.slot.tsx
+index c8abda6cb..fac82c1d6 100644
+--- a/src/main/frontend/features/plans/plans.slot.tsx
++++ b/src/main/frontend/features/plans/plans.slot.tsx
+@@ -112,7 +112,8 @@ function PlanCell({ person, sheetId, user }: { person: Person; sheetId: string;
+                 </>
+               )}{' '}
+               to <span data-testid="plan-end">{p.end}</span>; made{' '}
+-              <span data-testid="plan-generated">{p.generated}</span>
++              <span data-testid="plan-generated">{p.generated}</span>; next{' '}
++              <span data-testid="plan-next-dates">{p.nextDates}</span>
+             </li>
+           ))}
+       </ul>
+diff --git a/src/main/frontend/features/plans/plansQuery.ts b/src/main/frontend/features/plans/plansQuery.ts
+index e6c16af12..0c3d86f96 100644
+--- a/src/main/frontend/features/plans/plansQuery.ts
++++ b/src/main/frontend/features/plans/plansQuery.ts
+@@ -14,6 +14,8 @@ export type Plan = {
+   day: number | null;
+   end: string;
+   generated: number;
++  /** The first five plan dates after the sheet's today and on or before the end, comma separated. */
++  nextDates: string;
+ };
+ 
+ // Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
+diff --git a/src/main/frontend/features/sheet/sheetPicker.slot.tsx b/src/main/frontend/features/sheet/sheetPicker.slot.tsx
+index 31960229b..cd83d806b 100644
+--- a/src/main/frontend/features/sheet/sheetPicker.slot.tsx
++++ b/src/main/frontend/features/sheet/sheetPicker.slot.tsx
+@@ -35,6 +35,8 @@ function SheetPicker() {
+       void queryClient.invalidateQueries({ queryKey: [...sheetKey(saved.id), 'settings'] });
+       // A today change may close periods past their grace days.
+       void queryClient.invalidateQueries({ queryKey: [...sheetKey(saved.id), 'periods'] });
++      // A plan's next dates are those after the sheet's today.
++      void queryClient.invalidateQueries({ queryKey: [...sheetKey(saved.id), 'plans'] });
+     },
+     onError: () => setTodayError('That date could not be set as the sheet\'s today.'),
+   });
+diff --git a/src/main/java/net/officefloor/hq/app/plan/Plan.java b/src/main/java/net/officefloor/hq/app/plan/Plan.java
+index a7fc7ac0c..d08355bf8 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/Plan.java
++++ b/src/main/java/net/officefloor/hq/app/plan/Plan.java
+@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import java.time.YearMonth;
++import java.time.temporal.ChronoUnit;
+ import java.util.ArrayList;
+ import java.util.List;
+ 
+@@ -82,6 +83,32 @@ public class Plan {
+         return dates;
+     }
+ 
++    /**
++     * The first {@code count} plan dates after {@code today} and on or before the end, in order.
++     */
++    public List<LocalDate> nextDates(LocalDate today, int count) {
++        List<LocalDate> next = new ArrayList<>();
++        if (day != null) {
++            for (YearMonth m = YearMonth.from(start); next.size() < count && !m.atDay(1).isAfter(end);
++                    m = m.plusMonths(1)) {
++                LocalDate d = m.atDay(Math.min(day, m.lengthOfMonth()));
++                if (!d.isBefore(start) && d.isAfter(today) && !d.isAfter(end)) {
++                    next.add(d);
++                }
++            }
++            return next;
++        }
++        LocalDate d = start;
++        if (!today.isBefore(start)) {
++            long steps = ChronoUnit.DAYS.between(start, today) / every + 1;
++            d = start.plusDays(steps * every);
++        }
++        for (; next.size() < count && !d.isAfter(end); d = d.plusDays(every)) {
++            next.add(d);
++        }
++        return next;
++    }
++
+     public Long getId() {
+         return id;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanController.java b/src/main/java/net/officefloor/hq/app/plan/PlanController.java
+index 87e43d11c..e0167b83e 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanController.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanController.java
+@@ -25,11 +25,12 @@ public class PlanController {
+ 
+     /** A plan as the screen shows it; the amount always carries two decimals; generated is how many claims it has made. */
+     public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
+-            LocalDate end, long generated) {
++            LocalDate end, long generated, String nextDates) {
+         static PlanView of(PlanService.PlanWithCount p) {
+             Plan plan = p.plan();
+             return new PlanView(plan.getId(), plan.getPersonId(), plan.getAmount().toPlainString(), plan.getStart(),
+-                    plan.getEvery(), plan.getDay(), plan.getEnd(), p.generated());
++                    plan.getEvery(), plan.getDay(), plan.getEnd(), p.generated(),
++                    String.join(", ", p.nextDates().stream().map(LocalDate::toString).toList()));
+         }
+     }
+ 
+@@ -64,9 +65,9 @@ public class PlanController {
+             @PathVariable long personId,
+             @RequestHeader(name = "X-User", defaultValue = "") String user,
+             @RequestBody @Valid PlanRequest request) {
+-        Plan plan = service.add(sheetId, userOf(user), personId, request.amount(), request.start(), request.every(),
++        PlanService.PlanWithCount plan = service.add(sheetId, userOf(user), personId, request.amount(), request.start(), request.every(),
+                 request.day(), request.end());
+-        return PlanView.of(new PlanService.PlanWithCount(plan, 0));
++        return PlanView.of(plan);
+     }
+ 
+     /** Make the plans' DRAFT claims due by the sheet's today. */
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanService.java b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+index 57875ac8b..08d55936b 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanService.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+@@ -29,8 +29,11 @@ import org.springframework.web.server.ResponseStatusException;
+ @Service
+ public class PlanService {
+ 
+-    /** A plan with how many claims it has made so far. */
+-    public record PlanWithCount(Plan plan, long generated) {
++    /** How many next plan dates a plan shows. */
++    static final int NEXT_DATES = 5;
++
++    /** A plan with how many claims it has made so far, and its next dates after the sheet's today. */
++    public record PlanWithCount(Plan plan, long generated, List<LocalDate> nextDates) {
+     }
+ 
+     private final PlanRepository plans;
+@@ -63,8 +66,9 @@ public class PlanService {
+         for (Object[] row : planClaims.countsBySheet(sheetId)) {
+             counts.put((Long) row[0], (Long) row[1]);
+         }
++        LocalDate today = sheets.today(sheetId, user);
+         return plans.findBySheetIdOrderByIdAsc(sheetId).stream()
+-                .map(p -> new PlanWithCount(p, counts.getOrDefault(p.getId(), 0L)))
++                .map(p -> new PlanWithCount(p, counts.getOrDefault(p.getId(), 0L), p.nextDates(today, NEXT_DATES)))
+                 .toList();
+     }
+ 
+@@ -74,7 +78,7 @@ public class PlanService {
+      * month not from 1 to 31, neither or both of an interval and a day, or an end before the start.
+      */
+     @Transactional
+-    public Plan add(String sheetId, String user, long personId, BigDecimal amount, LocalDate start, Integer every,
++    public PlanWithCount add(String sheetId, String user, long personId, BigDecimal amount, LocalDate start, Integer every,
+             Integer day, LocalDate end) {
+         if (amount == null || amount.signum() < 0 || amount.stripTrailingZeros().scale() > 2) {
+             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+@@ -109,7 +113,7 @@ public class PlanService {
+                 "amount=" + saved.getAmount().toPlainString(), "start=" + saved.getStart(),
+                 saved.getDay() != null ? "day=" + saved.getDay() : "every=" + saved.getEvery(),
+                 "end=" + saved.getEnd());
+-        return saved;
++        return new PlanWithCount(saved, 0, saved.nextDates(sheets.today(sheetId, user), NEXT_DATES));
+     }
+ 
+     /** Generate the plans' claims: how many were made. */
