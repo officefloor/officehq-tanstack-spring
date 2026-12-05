@@ -1,0 +1,64 @@
+{
+  "checkpoint": 197,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp197_activity-counts",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show the activity of the sheet: for every user and every event in the sheet's audit file, one\nline <user> <EVENT> <count>, sorted by user then event.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow the activity of the sheet: for every user and every event in the sheet's audit file, one\nline <user> <EVENT> <count>, sorted by user then event.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "bef7ef8642afe6ffc906c3e8eff6c11a8e5cd0a4",
+  "reset_sha": "",
+  "preagent_sha": "da513ce55286c882f4836c2e3b6cf2e263be980e",
+  "prev_sha": "da513ce55286c882f4836c2e3b6cf2e263be980e",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.3974512,
+    "input_tokens": 24,
+    "output_tokens": 4157,
+    "cache_read_tokens": 343756,
+    "cache_creation_tokens": 30683,
+    "num_turns": 12,
+    "duration_ms": 323351,
+    "duration_api_ms": 43758,
+    "model": "claude-opus-5-5",
+    "session_id": "6c0f10a1-f71a-4e43-a8c2-bda73d9e5135",
+    "stop_reason": "success",
+    "result_text": "The sheet now has an Activity panel. Pressing its Show button lists one line per user and event, `<user> <EVENT> <count>`, sorted by user then event. All 4 tests in `bin/e2e` pass. After that run I swapped the fully-qualified `java.util.TreeMap` names for an import and confirmed it still compiles, but I didn't re-run the e2e tests after that last change.\n\n**Server:** I added `GET /api/sheets/{sheetId}/activity` to `AuditViewController.java`. It reads the sheet's lines from the audit file using the existing `Audit.linesOf`. For each line it takes the event (the first word) and the user (the `by=` field), counts them, and returns the lines sorted by user then event. The count is worked out from the file each time, so nothing new is stored and no database migration was needed. Viewing the activity doesn't write anything to the audit file.\n\n**Front end:**\n- `fetchActivity` is added to `features/audit/auditQuery.ts`.\n- The new panel is `features/audit/activity.slot.tsx`, and the app picks it up automatically. It works like the existing audit viewer:\n  - Show is `activity-show` and each line is `activity-line`.\n  - The old list clears while a new one loads.\n  - If the server can't be read, an `activity-error` message appears.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.3974512,
+        "num_turns": 12,
+        "duration_ms": 323351,
+        "duration_api_ms": 43758,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp197.agent.jsonl",
+  "agent_diff_file": "cp197.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
