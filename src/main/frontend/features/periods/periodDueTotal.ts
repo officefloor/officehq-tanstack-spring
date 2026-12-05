@@ -36,7 +36,7 @@ function personLiveCents(period: Period, person: Person, claims: Claim[], rates:
  *  that belong to a period ending before this one starts (a claim's period is the one containing its
  *  due-by) and were still OPEN or PENDING at the end of this period's last day by their status log,
  *  counted as the period figures count them (skipping n/a, deferred claims and open claims dated
- *  within one of their holds); 0.00 with nothing carried. Once the period is closed (or soft-closed),
+ *  within one of their holds), plus their opening balance for the period; 0.00 with nothing carried. Once the period is closed (or soft-closed),
  *  the figure fixed for them when it was closed. */
 export function personPeriodCarried(period: Period, periods: Period[], person: Person, claims: Claim[], rates: Rate[], floor: string, late: Late): string {
   if (period.closed) return closedPersonCarried(period, person);
@@ -52,6 +52,7 @@ export function personPeriodCarried(period: Period, periods: Period[], person: P
     const d = claimDue(c, claimRate(rates, gradeOn(person, c.date), c), floor, late);
     if (d !== NA) cents += toCents(d);
   }
+  cents += toCents(period.openings?.[String(person.id)] ?? '0.00');
   return formatCents(cents);
 }
 

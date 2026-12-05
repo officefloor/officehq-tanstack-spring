@@ -6,6 +6,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.settings.SettingsService;
 import net.officefloor.hq.app.sheet.SheetRepository;
@@ -25,9 +27,11 @@ public class PeriodService {
     private final Audit audit;
     private final RollupService rollup;
     private final SettingsService settings;
+    private final PersonRepository people;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, SheetRepository sheetRows, Audit audit,
-            RollupService rollup, SettingsService settings) {
+            RollupService rollup, SettingsService settings, PersonRepository people) {
+        this.people = people;
         this.rollup = rollup;
         this.settings = settings;
         this.periods = periods;
@@ -202,6 +206,67 @@ public class PeriodService {
             audit.change("PERIOD_CLOSED", sheetId, user, "period=" + saved.getName(), "total=" + total);
         }
         return saved;
+    }
+
+    /** One checked line of pasted openings. */
+    private record OpeningLine(Person person, Period period, BigDecimal amount) {
+    }
+
+    /**
+     * Paste opening balances: each non-blank line is name,period,amount — a person on the sheet (by
+     * name or alias, as names are compared), a period on the sheet (by name, ignoring case) and an
+     * amount of two decimals, 0.00 or more. Every line is checked first; any refused line (422)
+     * refuses the whole paste, changing and writing nothing. Otherwise each line, in order, adds its
+     * amount to the person's opening balance for the period (part of their carried figure; a closed
+     * period keeps the figure fixed when it closed), written as OPENING_SET. Returns how many lines
+     * went through.
+     */
+    @Transactional
+    public int importOpenings(String sheetId, String user, String text) {
+        sheets.load(sheetId, user);
+        sheetRows.lockById(sheetId);
+        List<String> lines = text == null ? List.of() : text.lines().filter(l -> !l.isBlank()).toList();
+        if (lines.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Paste at least one line");
+        }
+        List<Period> sheetPeriods = periods.findBySheetIdOrderByFromAscIdAsc(sheetId);
+        List<OpeningLine> parsed = new java.util.ArrayList<>();
+        int n = 0;
+        for (String line : lines) {
+            n++;
+            String[] parts = line.split(",", -1);
+            if (parts.length != 3) {
+                throw invalidOpening(n, "needs name,period,amount");
+            }
+            String name = parts[0];
+            Person person = name.isBlank() ? null
+                    : people.findOneGoingBy(sheetId, Person.keyOf(name)).orElse(null);
+            if (person == null) {
+                throw invalidOpening(n, "no person on the sheet goes by this name");
+            }
+            String periodName = parts[1].trim();
+            Period period = sheetPeriods.stream().filter(p -> p.getName().equalsIgnoreCase(periodName)).findFirst()
+                    .orElse(null);
+            if (period == null) {
+                throw invalidOpening(n, "no period on the sheet has this name");
+            }
+            String amount = parts[2].trim();
+            if (!amount.matches("\\d{1,13}\\.\\d{2}")) {
+                throw invalidOpening(n, "the amount must have two decimals, 0.00 or more");
+            }
+            parsed.add(new OpeningLine(person, period, new BigDecimal(amount)));
+        }
+        for (OpeningLine l : parsed) {
+            l.period().addOpening(l.person().getId(), l.amount());
+            periods.saveAndFlush(l.period());
+            audit.change("OPENING_SET", sheetId, user, "name=" + l.person().getName(),
+                    "period=" + l.period().getName(), "amount=" + l.amount().toPlainString());
+        }
+        return parsed.size();
+    }
+
+    private static ResponseStatusException invalidOpening(int n, String why) {
+        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Line " + n + ": " + why);
     }
 
     /**

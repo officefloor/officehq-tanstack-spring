@@ -30,15 +30,18 @@ public class PeriodController {
 
     /** A period as the screen shows it; dates are yyyy-MM-dd, both inclusive. */
     public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
-            Map<Long, String> closedPersonTotals, boolean soft, Integer cap, Map<Long, String> closedPersonCarried) {
+            Map<Long, String> closedPersonTotals, boolean soft, Integer cap, Map<Long, String> closedPersonCarried,
+            Map<Long, String> openings) {
         static PeriodView of(Period p) {
             Map<Long, String> personTotals = new LinkedHashMap<>();
             p.getClosedPersonTotals().forEach((person, total) -> personTotals.put(person, total.toPlainString()));
             Map<Long, String> personCarried = new LinkedHashMap<>();
             p.getClosedPersonCarried().forEach((person, carried) -> personCarried.put(person, carried.toPlainString()));
+            Map<Long, String> openings = new LinkedHashMap<>();
+            p.getOpenings().forEach((person, amount) -> openings.put(person, amount.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom().toString(), p.getTo().toString(),
                     p.isClosed(), p.getClosedTotal() == null ? null : p.getClosedTotal().toPlainString(),
-                    personTotals, p.isSoft(), p.getCap(), personCarried);
+                    personTotals, p.isSoft(), p.getCap(), personCarried, openings);
         }
     }
 
@@ -96,6 +99,22 @@ public class PeriodController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid @NotNull GenerateFiscalYearRequest request) {
         return new GenerateResult(service.generateFiscalYear(sheetId, userOf(user), request.year()));
+    }
+
+    /** Pasted opening balances: lines of name,period,amount. */
+    public record OpeningsRequest(@NotNull @Size(max = 100_000) String text) {
+    }
+
+    /** How many pasted opening lines went through. */
+    public record OpeningsResult(int added) {
+    }
+
+    @PostMapping("/openings")
+    public OpeningsResult importOpenings(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid OpeningsRequest request) {
+        return new OpeningsResult(service.importOpenings(sheetId, userOf(user), request.text()));
     }
 
     @PostMapping("/{id}/close")

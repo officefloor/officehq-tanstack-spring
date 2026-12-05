@@ -62,6 +62,13 @@ public class Period {
     @Column(name = "carried", nullable = false)
     private Map<Long, BigDecimal> closedPersonCarried = new LinkedHashMap<>();
 
+    /** Each person's opening balance for the period (by person id), added to their carried figure; none is 0.00. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_person_opening", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "person_id")
+    @Column(name = "amount", nullable = false)
+    private Map<Long, BigDecimal> openings = new LinkedHashMap<>();
+
     /** The most OPEN or PENDING claims each person may have in the period; null for no cap. */
     @Column(name = "claim_cap")
     private Integer cap;
@@ -133,6 +140,20 @@ public class Period {
 
     public Map<Long, BigDecimal> getClosedPersonCarried() {
         return closedPersonCarried;
+    }
+
+    public Map<Long, BigDecimal> getOpenings() {
+        return openings;
+    }
+
+    /** A person's opening balance for the period; 0.00 when none was set. */
+    public BigDecimal openingOf(Long personId) {
+        return openings.getOrDefault(personId, BigDecimal.ZERO.setScale(2));
+    }
+
+    /** Add an amount to a person's opening balance for the period. */
+    public void addOpening(Long personId, BigDecimal amount) {
+        openings.put(personId, openingOf(personId).add(amount).setScale(2));
     }
 
     /**

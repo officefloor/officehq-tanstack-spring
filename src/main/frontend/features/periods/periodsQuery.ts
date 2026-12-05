@@ -18,6 +18,9 @@ export type Period = {
   /** Each person's carried figure for the period, fixed when it was closed (by person id); empty
    *  while open. A person added since has none (0.00). */
   closedPersonCarried: Record<string, string>;
+  /** Each person's opening balance for the period (by person id), part of their carried figure;
+   *  a person with none has 0.00. */
+  openings: Record<string, string>;
   /** A soft-closed period is closed (its figures fixed), yet claims whose due-by is in it may still change. */
   soft: boolean;
   /** The most OPEN or PENDING claims each person may have in the period; null for no cap. */
@@ -59,6 +62,14 @@ export function generatePeriods(sheetId: string, input: { from: string | null; t
  *  year of the sheet's today. The server refuses (400) a year that is not one. Resolves to how many were made. */
 export function generateFiscalYear(sheetId: string, year: number | null, user: string) {
   return postJson<{ made: number }>(`${base(sheetId)}/generate-fiscal-year`, { year }, user);
+}
+
+/** Paste opening balances: lines of name,period,amount (a person by name or alias, a period on the
+ *  sheet, an amount of two decimals, 0.00 or more), each added to the person's opening balance for
+ *  the period. The server checks every line first and refuses (422) the whole paste on any bad
+ *  line. Resolves to how many lines went through. */
+export function importOpenings(sheetId: string, text: string, user: string) {
+  return postJson<{ added: number }>(`${base(sheetId)}/openings`, { text }, user);
 }
 
 /** Close a period, fixing its due-total; the server refuses (403) a role the permission matrix does

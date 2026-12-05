@@ -193,7 +193,8 @@ public class RollupService {
      * Each person's carried figure for a period, by person id in the order added: the figures (as
      * {@link #dueTotals} takes them) of their claims that belong to a period ending before this one
      * starts (a claim's period is the one containing its due-by) and were still OPEN or PENDING at the
-     * end of this period's last day by their status log; 0.00 with nothing carried.
+     * end of this period's last day by their status log, plus their opening balance for the period;
+     * 0.00 with nothing carried.
      */
     public Map<Long, String> carried(String sheetId, net.officefloor.hq.app.period.Period period,
             List<net.officefloor.hq.app.period.Period> sheetPeriods) {
@@ -223,6 +224,7 @@ public class RollupService {
                     due += cents(figure);
                 }
             }
+            due += cents(period.openingOf(p.getId()));
             carried.put(p.getId(), format(due));
         }
         return carried;
