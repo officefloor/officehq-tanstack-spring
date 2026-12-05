@@ -12,16 +12,20 @@ import type { Rate } from './ratesQuery';
  * claim's date), skipping n/a; 0.00 with nothing that counts. When the grade has no rate on the
  * sheet's today it is n/a, unless a settled or stated claim, one priced at another grade, or one dated by today (priced at a rate since ended) keeps a figure: then it is the sum of
  * the figures there are. The floor in force on a claim's date is applied to its figure first, and an OPEN, overdue claim's late charge is worked out on that floored figure and added. Their open (OPEN or PENDING) claims dated within one of their holds count for nothing, unless a statement binds them.
+ * Given the sheet's people, a claim shared with others counts its due less the holders' parts for its
+ * own person, and each holder's part (the due times their share / 100, rounded half to even) for them.
  * It is at most the sheet's cap (when there is one); n/a is not capped.
  */
-export function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): string {
-  return capped(sumOfFigures(person, claims, rates, today, floor, late), late.cap).total;
+export function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late,
+  people?: Person[]): string {
+  return capped(sumOfFigures(person, claims, rates, today, floor, late, people), late.cap).total;
 }
 
 /** A person's excess: by how much the sum of their figures is above the sheet's cap; 0.00 when it
  *  is not (or there is no cap, or their due-total is n/a). */
-export function excess(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): string {
-  return capped(sumOfFigures(person, claims, rates, today, floor, late), late.cap).excess;
+export function excess(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late,
+  people?: Person[]): string {
+  return capped(sumOfFigures(person, claims, rates, today, floor, late, people), late.cap).excess;
 }
 
 /** A sum of figures held to the cap (null/absent: none): the capped total, and the excess above
@@ -33,18 +37,62 @@ function capped(sum: string, cap: string | null | undefined): { total: string; e
   return s > c ? { total: formatCents(c), excess: formatCents(s - c) } : { total: sum, excess: '0.00' };
 }
 
+/** Integer division rounded half to even (d > 0). */
+function divHalfEven(n: number, d: number): number {
+  const q = Math.floor(n / d);
+  const r = n - q * d;
+  if (2 * r > d || (2 * r === d && q % 2 !== 0)) return q + 1;
+  return q;
+}
+
+/** A holder's part of a due (cents): the due times their share divided by 100, rounded half to even. */
+export function shareOf(dueCents: number, share: string): number {
+  return divHalfEven(dueCents * toCents(share), 10000);
+}
+
+/** A figure a person takes: of one of their own claims, its due less the parts of those holding a
+ *  share of it; of a claim shared with them, their part. */
+type Taken = { claim: Claim; cents: number; own: boolean };
+
+/**
+ * The counting figures (cents, skipping n/a) a person takes: their own claims' (less the parts of
+ * the claim's holders), and — given the sheet's people — their part of each claim shared with them.
+ * Without the sheet's people, shares are left out (each claim counts whole for its own person).
+ */
+function takenFigures(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late,
+  people?: Person[]): Taken[] {
+  const held = holdsOf(people ?? [person]);
+  const byId = new Map((people ?? [person]).map((p) => [p.id, p]));
+  const out: Taken[] = [];
+  for (const c of claims) {
+    const own = c.personId === person.id;
+    const mine = people ? (c.shares ?? []).find((s) => s.personId === person.id) : undefined;
+    if (!own && !mine) continue;
+    const owner = own ? person : byId.get(c.personId);
+    if (!owner || !countsLive(c, held, today)) continue;
+    const d = claimDue(c, claimRate(rates, gradeOn(owner, c.date), c), floor, late);
+    if (d === NA) continue;
+    const whole = toCents(d);
+    if (own) {
+      let rest = whole;
+      if (people) for (const s of c.shares ?? []) if (byId.has(s.personId)) rest -= shareOf(whole, s.share);
+      out.push({ claim: c, cents: rest, own: true });
+    } else if (mine) {
+      out.push({ claim: c, cents: shareOf(whole, mine.share), own: false });
+    }
+  }
+  return out;
+}
+
 /** The sum of a person's figures, before the cap (see {@link dueTotal}). */
-function sumOfFigures(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): string {
-  const held = holdsOf([person]);
+function sumOfFigures(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late,
+  people?: Person[]): string {
   let cents = 0;
   let keptSettled = false;
-  for (const c of claims) {
-    if (c.personId !== person.id || !countsLive(c, held, today)) continue;
-    const d = claimDue(c, claimRate(rates, gradeOn(person, c.date), c), floor, late);
-    if (d === NA) continue;
-    cents += toCents(d);
-    // a settled or stated figure is kept; so is one priced at a grade other than today's
-    if ((c.status === 'SETTLED' && c.settledDue !== null) || isBound(c) || gradeOn(person, c.date) !== gradeOn(person, today)
+  for (const { claim: c, cents: f, own } of takenFigures(person, claims, rates, today, floor, late, people)) {
+    cents += f;
+    // a part of a claim shared with them is kept; so is a settled or stated figure, one priced at a grade other than today's
+    if (!own || (c.status === 'SETTLED' && c.settledDue !== null) || isBound(c) || gradeOn(person, c.date) !== gradeOn(person, today)
       // so is one priced at a rate in force on its date, though none is today (it has ended)
       || c.date <= today) {
       keptSettled = true;
@@ -55,20 +103,17 @@ function sumOfFigures(person: Person, claims: Claim[], rates: Rate[], today: str
 }
 
 /** A person's settled-total and open-total: the figures (as their due-total takes them, before the
- *  cap, skipping n/a) of their counting SETTLED claims, and of their counting OPEN and PENDING
- *  claims. The two add up to the untrimmed, uncapped sum of their figures; 0.00 with none. */
+ *  cap, skipping n/a — given the sheet's people, their parts of shared claims too) of their counting
+ *  SETTLED claims, and of their counting OPEN and PENDING claims. The two add up to the untrimmed,
+ *  uncapped sum of their figures; 0.00 with none. */
 export function splitDue(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late,
-  skipCorrections = false): { settled: number; open: number } {
-  const held = holdsOf([person]);
+  skipCorrections = false, people?: Person[]): { settled: number; open: number } {
   let settled = 0;
   let open = 0;
-  for (const c of claims) {
-    if (c.personId !== person.id || !countsLive(c, held, today)) continue;
+  for (const { claim: c, cents } of takenFigures(person, claims, rates, today, floor, late, people)) {
     if (skipCorrections && isCorrection(c)) continue;
-    const d = claimDue(c, claimRate(rates, gradeOn(person, c.date), c), floor, late);
-    if (d === NA) continue;
-    if (c.status === 'SETTLED') settled += toCents(d);
-    else if (isOpen(c)) open += toCents(d);
+    if (c.status === 'SETTLED') settled += cents;
+    else if (isOpen(c)) open += cents;
   }
   return { settled, open };
 }

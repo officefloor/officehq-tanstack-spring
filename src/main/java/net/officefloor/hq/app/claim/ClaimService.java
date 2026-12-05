@@ -54,12 +54,15 @@ public class ClaimService {
     private final VoidReasonService voidReasons;
     private final ClaimCommentRepository comments;
     private final ClaimLineRepository lines;
+    private final ClaimShareRepository shares;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateChain rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, PersonService personService,
             SettingsService settings, TransactionTemplate transactions, ClaimLogRepository log,
             WatchService watches, RetiredNumberRepository retiredNumbers, HolidayService holidays,
-            VoidReasonService voidReasons, ClaimCommentRepository comments, ClaimLineRepository lines) {
+            VoidReasonService voidReasons, ClaimCommentRepository comments, ClaimLineRepository lines,
+            ClaimShareRepository shares) {
+        this.shares = shares;
         this.lines = lines;
         this.comments = comments;
         this.voidReasons = voidReasons;
@@ -1097,6 +1100,70 @@ public class ClaimService {
         comments.save(new ClaimComment(sheetId, claim.getId(), trimmed, user, today));
         record("COMMENT_ADDED", user, person, claim, claim.getNumber(), "text=" + trimmed);
         return claim;
+    }
+
+    /**
+     * Share a claim with another person on the sheet: they hold a share (two decimals, more than 0.00)
+     * of its due (CLAIM_SHARED, then how the figures moved). Refused (409) for a SETTLED, VOID or DELETED
+     * claim; (422) for the claim's own person, a person already holding a share of it, a share not more
+     * than 0.00, or shares that would total more than 100.00.
+     */
+    @Transactional
+    public Claim share(String sheetId, String user, long id, long personId, BigDecimal share) {
+        sheets.load(sheetId, user);
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
+                || claim.getStatus() == ClaimStatus.DELETED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A " + claim.getStatus() + " claim cannot be shared");
+        }
+        Person owner = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        Person holder = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "No such person on this sheet"));
+        if (holder.getId().equals(owner.getId())) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                    "A claim cannot be shared with its own person");
+        }
+        if (share == null || share.signum() <= 0 || share.stripTrailingZeros().scale() > 2) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "A share is more than 0.00, with two decimals");
+        }
+        List<ClaimShare> held = shares.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claim.getId());
+        BigDecimal total = share;
+        for (ClaimShare s : held) {
+            if (s.getPersonId().equals(holder.getId())) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                        holder.getName() + " already holds a share of this claim");
+            }
+            total = total.add(s.getShare());
+        }
+        if (total.compareTo(BigDecimal.valueOf(100)) > 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                    "A claim's shares cannot total more than 100.00");
+        }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        ClaimShare added = shares.saveAndFlush(new ClaimShare(sheetId, claim.getId(), holder.getId(), share));
+        record("CLAIM_SHARED", user, owner, claim, claim.getNumber(), "with=" + holder.getName(),
+                "share=" + added.getShare().toPlainString());
+        rollup.audit(sheetId, user, before);
+        return claim;
+    }
+
+    /** The sheet's claim shares, by claim id, each in the order added. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<ClaimShare>> shares(String sheetId) {
+        Map<Long, List<ClaimShare>> byClaim = new HashMap<>();
+        for (ClaimShare s : shares.findBySheetIdOrderByIdAsc(sheetId)) {
+            byClaim.computeIfAbsent(s.getClaimId(), k -> new ArrayList<>()).add(s);
+        }
+        return byClaim;
+    }
+
+    /** One claim's shares, in the order added. */
+    @Transactional(readOnly = true)
+    public List<ClaimShare> sharesOf(Claim claim) {
+        return shares.findBySheetIdAndClaimIdOrderByIdAsc(claim.getSheetId(), claim.getId());
     }
 
     /** The sheet's claim comments, by claim id, each oldest first. */

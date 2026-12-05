@@ -18,7 +18,7 @@ import { useSheet } from '../sheet/sheetQuery';
 export function peopleCsv(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): string {
   const lines = [['name', 'grade', 'retired-from', 'due-total']];
   for (const p of people) {
-    lines.push([p.name, gradeOn(p, today), p.retiredFrom ?? '', dueTotal(p, claims, rates, today, floor, late)]);
+    lines.push([p.name, gradeOn(p, today), p.retiredFrom ?? '', dueTotal(p, claims, rates, today, floor, late, people)]);
   }
   return lines.map((l) => l.map(csvField).join(',') + '\n').join('');
 }

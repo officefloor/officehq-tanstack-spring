@@ -42,6 +42,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class MergeService {
 
+    private final net.officefloor.hq.app.claim.ClaimShareRepository shares;
+
     private static final BigDecimal HUNDRED = new BigDecimal("100.00");
 
     private final PersonRepository people;
@@ -61,7 +63,9 @@ public class MergeService {
     public MergeService(PersonRepository people, ClaimRepository claims, PatronageRepository patronages,
             PoolMemberRepository members, StatementRepository statements, WatchRepository watches,
             SheetService sheets, SheetRepository sheetRows, SettingsService settings, RollupService rollup,
-            Audit audit, CrewRepository crews, CrewMemberRepository crewMembers) {
+            Audit audit, CrewRepository crews, CrewMemberRepository crewMembers,
+            net.officefloor.hq.app.claim.ClaimShareRepository shares) {
+        this.shares = shares;
         this.crews = crews;
         this.crewMembers = crewMembers;
         this.people = people;
@@ -131,6 +135,28 @@ public class MergeService {
             claims.save(c);
         }
         claims.flush();
+
+        // Claim shares: the other no longer holds a share of a claim now theirs; the merged person's shares
+        // go to the other, dropped where it is the other's own claim or the other already holds a share of it.
+        java.util.Set<Long> movedClaims = theirClaims.stream().map(Claim::getId).collect(java.util.stream.Collectors.toSet());
+        for (net.officefloor.hq.app.claim.ClaimShare s : shares.findBySheetIdAndPersonId(sheetId, into.getId())) {
+            if (movedClaims.contains(s.getClaimId())) {
+                shares.delete(s);
+            }
+        }
+        shares.flush();
+        java.util.Set<Long> intoHolds = new java.util.HashSet<>();
+        shares.findBySheetIdAndPersonId(sheetId, into.getId()).forEach(s -> intoHolds.add(s.getClaimId()));
+        for (net.officefloor.hq.app.claim.ClaimShare s : shares.findBySheetIdAndPersonId(sheetId, from.getId())) {
+            boolean intoOwns = claims.findById(s.getClaimId()).map(c -> c.getPersonId().equals(into.getId())).orElse(false);
+            if (intoOwns || !intoHolds.add(s.getClaimId())) {
+                shares.delete(s);
+            } else {
+                s.moveTo(into.getId());
+                shares.save(s);
+            }
+        }
+        shares.flush();
 
         // Anyone naming the merged person as patron names the other instead (no repeats, not themselves).
         for (Patronage link : patronages.findByPatronIdOrderByIdAsc(from.getId())) {

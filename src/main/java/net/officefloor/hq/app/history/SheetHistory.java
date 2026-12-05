@@ -52,6 +52,7 @@ public class SheetHistory {
     private static final Table CLAIM_LOG = new Table("CLAIM_LOG", List.of("ID"));
     private static final Table CLAIM_COMMENT = new Table("CLAIM_COMMENT", List.of("ID"));
     private static final Table CLAIM_LINE = new Table("CLAIM_LINE", List.of("ID"));
+    private static final Table CLAIM_SHARE = new Table("CLAIM_SHARE", List.of("ID"));
     private static final Table PATRON = new Table("PERSON_PATRON", List.of("ID"));
     private static final Table WATCH = new Table("PERSON_WATCH", List.of("ID"));
     private static final Table ROLE = new Table("SHEET_ROLE", List.of("SHEET_ID", "USER_NAME"));
@@ -62,12 +63,12 @@ public class SheetHistory {
     private static final Table SNAPSHOT = new Table("PERSON_SNAPSHOT", List.of("ID"));
 
     private static final List<Table> TABLES = List.of(SHEET, PERSON, CLAIM, PERIOD, RATE, SETTING, GRADE, TERMS, HOLD,
-            PAST_RETIREMENT, ALIAS, PERIOD_TOTAL, PERIOD_CARRIED, PERIOD_POOL_CUT, PERIOD_OPENING, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, CLAIM_LINE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER,
+            PAST_RETIREMENT, ALIAS, PERIOD_TOTAL, PERIOD_CARRIED, PERIOD_POOL_CUT, PERIOD_OPENING, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, CLAIM_LINE, CLAIM_SHARE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER,
             POOL, POOL_MEMBER, SNAPSHOT);
 
     /** The tables nothing else refers to: replaced outright by their rows as of the date. */
     private static final List<Table> LEAVES = List.of(RATE, SETTING, GRADE, TERMS, HOLD, PAST_RETIREMENT, ALIAS, PERIOD_TOTAL, PERIOD_CARRIED, PERIOD_POOL_CUT, PERIOD_OPENING, STATEMENT, CLAIM_LOG,
-            CLAIM_COMMENT, CLAIM_LINE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER, SNAPSHOT);
+            CLAIM_COMMENT, CLAIM_LINE, CLAIM_SHARE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER, SNAPSHOT);
 
     /** The setting key of the parent sheet, kept as it is now in every as-of view. */
     private static final String PARENT_KEY = net.officefloor.hq.app.sheet.Sheet.PARENT;
@@ -124,7 +125,7 @@ public class SheetHistory {
         jdbc.update("DELETE FROM person_grade WHERE person_id IN (SELECT id FROM person WHERE sheet_id = ?)", sheetId);
         // The parent sheet is not dated: the sheet keeps the parent it names now, whatever the date.
         jdbc.update("DELETE FROM sheet_setting WHERE sheet_id = ? AND setting_key <> ?", sheetId, PARENT_KEY);
-        for (Table t : List.of(RATE, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, CLAIM_LINE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER, SNAPSHOT)) {
+        for (Table t : List.of(RATE, STATEMENT, CLAIM_LOG, CLAIM_COMMENT, CLAIM_LINE, CLAIM_SHARE, PATRON, WATCH, ROLE, DELEGATION, RETIRED_NUMBER, POOL_MEMBER, SNAPSHOT)) {
             jdbc.update("DELETE FROM " + t.name() + " WHERE sheet_id = ?", sheetId);
         }
 

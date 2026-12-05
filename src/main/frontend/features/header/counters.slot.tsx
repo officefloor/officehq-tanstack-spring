@@ -54,7 +54,7 @@ function HeaderCounters() {
   // the signed-in user's own figures: those of the person on the sheet with the user's name
   const me = people.data ? personOf(people.data, user) : undefined;
   const myDue =
-    me && claims.data && rates.data && today && floor && late ? dueTotal(me, claims.data, rates.data, today, floor, late) : '';
+    me && claims.data && rates.data && today && floor && late ? dueTotal(me, claims.data, rates.data, today, floor, late, people.data) : '';
   const myOverdue =
     me && overdueInputs
       ? formatCents(overdueOf(me, overdueInputs.claims, overdueInputs.rates, overdueInputs.floor, overdueInputs.late).cents)

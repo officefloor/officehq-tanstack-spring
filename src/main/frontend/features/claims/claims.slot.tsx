@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, useRates, claimRate } from '../rates/ratesQuery';
-import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, type ProofKind, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, waiveClaim, holdClaim, splitClaim, settlePartClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
+import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, type ProofKind, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, shareClaim, redateClaim, remindClaim, waiveClaim, holdClaim, splitClaim, settlePartClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
@@ -20,6 +20,13 @@ import { useVoidReasons } from '../voidReasons/voidReasonsQuery';
 import { useDelegations } from '../delegation/delegationQuery';
 import { claimFromTemplate, useTemplates } from '../templates/templatesQuery';
 import { ClaimTimeline } from '../audit/claimTimeline';
+
+/** A claim's holders as the row shows them: <name> <share>, comma and space separated ('' for none). */
+function sharesShown(claim: Claim, people: Person[]): string {
+  return (claim.shares ?? [])
+    .map((s) => `${people.find((p) => p.id === s.personId)?.name ?? ''} ${s.share}`)
+    .join(', ');
+}
 
 // The "Claims" column of the people table: a person's claims, newest first, and the form that
 // adds one (or saves the claim being edited — URL search param `editClaim`). The edit button asks the
@@ -43,6 +50,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
     (roles.data ?? []).some((r) => r.user === user && r.role === 'viewer') &&
     !(delegations.data ?? []).some((d) => d.user === user && d.from <= today && today <= d.to);
   const selected = useSelectedClaims();
+  const people = usePeople(sheetId, user, true);
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
   const editing = mine.find((c) => c.id === editingId);
   // The claim whose edit the server refused (at the edit button, or its save), shown on that claim's row.
@@ -209,6 +217,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-batch">{c.batch ?? ''}</span>{' '}
             <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
             <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
+            <span data-testid="claim-shares">{sharesShown(c, people.data ?? [])}</span>{' '}
             <span data-testid="claim-review-late">{today && reviewSla !== undefined ? (isReviewLate(c, today, reviewSla) ? 'yes' : 'no') : ''}</span>{' '}
             <ClaimStatusActions
               sheetId={sheetId}
@@ -324,6 +333,8 @@ function ClaimStatusActions({
   const voidReasons = useVoidReasons(sheetId, user);
   const people = usePeople(sheetId, user, true);
   const [reassignTo, setReassignTo] = useState('');
+  const [shareWith, setShareWith] = useState('');
+  const [sharePct, setSharePct] = useState('');
   const [deferTo, setDeferTo] = useState('');
   const [splitAmount, setSplitAmount] = useState('');
   const [partAmount, setPartAmount] = useState('');
@@ -402,6 +413,23 @@ function ClaimStatusActions({
         e instanceof HttpError && e.status === 403
           ? 'Your role may not reassign a claim.'
           : `This ${claim.status} claim cannot be moved to that person.`,
+      ),
+  });
+
+  const share = useSingleMutation({
+    mutationFn: ({ personId, pct }: { personId: number; pct: string }) => shareClaim(sheetId, claim.id, personId, pct, user),
+    onSuccess: () => {
+      setShareWith('');
+      setSharePct('');
+      return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'Your role may not share a claim.'
+          : e instanceof HttpError && e.status === 409
+            ? `A ${claim.status} claim cannot be shared.`
+            : 'This claim cannot be shared that way: not with its own person or someone already holding a share, and its shares may not total more than 100.00.',
       ),
   });
 
@@ -675,6 +703,54 @@ function ClaimStatusActions({
         }}
       >
         Reassign
+      </button>{' '}
+      <select
+        data-testid="claim-share-select"
+        aria-label="Share with"
+        value={shareWith}
+        onChange={(e) => {
+          setShareWith(e.target.value);
+          setError('');
+        }}
+      >
+        <option value="">Share with…</option>
+        {(people.data ?? []).map((p) => (
+          <option key={p.id} value={String(p.id)}>
+            {p.name}
+          </option>
+        ))}
+      </select>{' '}
+      <input
+        data-testid="claim-share-pct"
+        aria-label="Share percent"
+        placeholder="Share %"
+        inputMode="decimal"
+        value={sharePct}
+        onChange={(e) => {
+          setSharePct(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-share-add"
+        disabled={share.isPending}
+        onClick={() => {
+          setError('');
+          onAct();
+          const pct = sharePct.trim();
+          if (shareWith === '') {
+            setError('Choose the person to share the claim with.');
+            return;
+          }
+          if (!AMOUNT.test(pct) || toCents(pct) <= 0) {
+            setError('A share is more than 0.00, with up to two decimals.');
+            return;
+          }
+          share.mutate({ personId: Number(shareWith), pct });
+        }}
+      >
+        Share
       </button>{' '}
       <select
         data-testid="claim-proof-kind"

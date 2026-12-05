@@ -74,7 +74,7 @@ function SnapshotCompare() {
     setLines(
       people.data.map((p) => {
         const then = snapshotOn(snapshots, p.id, f);
-        const now = t === '' ? dueTotal(p, claims.data!, rates.data!, today, floor!, late!) : snapshotOn(snapshots, p.id, t);
+        const now = t === '' ? dueTotal(p, claims.data!, rates.data!, today, floor!, late!, people.data!) : snapshotOn(snapshots, p.id, t);
         return [p.name, then, now].filter((x) => x !== '').join(' ');
       }),
     );

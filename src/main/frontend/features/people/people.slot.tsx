@@ -53,7 +53,7 @@ function sortPeople(
   const { claims, rates, today, floor, late } = due;
   if (!claims || !rates || !today || !floor || !late) return people;
   const totals = new Map(people.map((p) => {
-    const t = dueTotal(p, claims, rates, today, floor, late);
+    const t = dueTotal(p, claims, rates, today, floor, late, people);
     return [p.id, t === NA ? Number.POSITIVE_INFINITY : Number(t)] as const;
   }));
   return [...people].sort((a, b) => (totals.get(a.id) ?? 0) - (totals.get(b.id) ?? 0));

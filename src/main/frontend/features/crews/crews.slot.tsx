@@ -27,7 +27,7 @@ export function crewDueTotal(crew: Crew, people: Person[], claims: Claim[], rate
   for (const id of [crew.leadId, ...crew.members.map((m) => m.personId)]) {
     const p = id === null ? undefined : byId.get(id);
     if (!p) continue;
-    const d = dueTotal(p, claims, rates, today, floor, late);
+    const d = dueTotal(p, claims, rates, today, floor, late, people);
     if (d !== NA) cents += toCents(d);
   }
   return formatCents(cents);

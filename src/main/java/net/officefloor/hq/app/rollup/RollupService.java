@@ -12,6 +12,8 @@ import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimLogEntry;
 import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimShare;
+import net.officefloor.hq.app.claim.ClaimShareRepository;
 import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
@@ -52,9 +54,11 @@ public class RollupService {
     private final SheetRepository sheets;
     private final Audit audit;
     private final ClaimLogRepository log;
+    private final ClaimShareRepository shares;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateChain rateChain,
-            SheetRepository sheets, Audit audit, ClaimLogRepository log) {
+            SheetRepository sheets, Audit audit, ClaimLogRepository log, ClaimShareRepository shares) {
+        this.shares = shares;
         this.log = log;
         this.people = people;
         this.claims = claims;
@@ -73,18 +77,25 @@ public class RollupService {
         long claimedTotal = 0;
         List<Long> dueFigures = new java.util.ArrayList<>();
         List<Long> overdueFigures = new java.util.ArrayList<>();
-        for (Person p : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
-            long claimed = 0;
-            long due = 0;
-            long overdue = 0;
-            boolean kept = false;
+        List<Person> listed = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId);
+        Map<Long, List<ClaimShare>> sharesOf = new java.util.HashMap<>();
+        for (ClaimShare s : shares.findBySheetIdOrderByIdAsc(sheetId)) {
+            sharesOf.computeIfAbsent(s.getClaimId(), k -> new java.util.ArrayList<>()).add(s);
+        }
+        // Each person's claimed, due and overdue (cents) and whether a figure is kept, by person id.
+        Map<Long, long[]> acc = new LinkedHashMap<>();
+        for (Person p : listed) {
+            acc.put(p.getId(), new long[4]);
+        }
+        for (Person p : listed) {
+            long[] mine = acc.get(p.getId());
             for (Claim c : sheetClaims) {
                 if (!c.getPersonId().equals(p.getId())) {
                     continue;
                 }
                 if (!c.isCorrection() && p.countsClaimed(c, today)) {
                     // claimed leaves out the claims that correct another; a hold does not take a claim out
-                    claimed += cents(c.getAmount());
+                    mine[0] += cents(c.getAmount());
                 }
                 if (!p.counts(c, today)) {
                     continue;
@@ -93,17 +104,37 @@ public class RollupService {
                 if (figure == null) {
                     continue;
                 }
-                due += cents(figure);
+                long whole = cents(figure);
+                long rest = whole;
+                // each holder of a share takes their part; the claim's own person the rest
+                for (ClaimShare s : sharesOf.getOrDefault(c.getId(), List.of())) {
+                    long[] theirs = acc.get(s.getPersonId());
+                    if (theirs == null) {
+                        continue;
+                    }
+                    long part = s.partOf(whole);
+                    rest -= part;
+                    theirs[1] += part;
+                    theirs[3] = 1;
+                }
+                mine[1] += rest;
                 if (isOverdue(c, today, sheet == null ? c.getDueBy() : sheet.lateFrom(c.getDueBy(), p.gradeOn(c.getDate()), c.getDate()))) {
-                    overdue += cents(figure);
+                    mine[2] += whole;
                 }
                 if ((c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null) || (c.isStated() && c.getStatus().isBound())
                         || !Objects.equals(p.gradeOn(c.getDate()), p.gradeOn(today))
                         // priced at a rate that was in force on its date, though none is today (it has ended)
                         || (today != null && !c.getDate().isAfter(today))) {
-                    kept = true;
+                    mine[3] = 1;
                 }
             }
+        }
+        for (Person p : listed) {
+            long[] mine = acc.get(p.getId());
+            long claimed = mine[0];
+            long due = mine[1];
+            long overdue = mine[2];
+            boolean kept = mine[3] != 0;
             boolean rateToday = today != null && Rate.inForce(sheetRates, p.gradeOn(today), today).isPresent();
             if (sheet != null) {
                 due = sheet.capped(due);

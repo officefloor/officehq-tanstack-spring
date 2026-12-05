@@ -45,8 +45,10 @@ public class ClaimController {
             String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil,
             int proofs, int proofReceipts, int proofPhotos, String splitFrom, String lockedBy, boolean lateEntry,
             LocalDate remindedOn, String ref, String tags, String voidReason, List<CommentLine> comments,
-            Integer batch, List<LineView> lines, Long seq, LocalDate reviewDay, boolean waived, boolean held) {
-        static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines) {
+            Integer batch, List<LineView> lines, Long seq, LocalDate reviewDay, boolean waived, boolean held,
+            List<ShareView> shares) {
+        static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines,
+                List<ClaimShare> shares) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(), c.getOpenedBy(),
@@ -57,8 +59,31 @@ public class ClaimController {
                     c.getTags() == null ? "" : c.getTags(), c.getVoidReason(),
                     comments.stream().map(CommentLine::of).toList(), c.getSettleBatch(),
                     lines.stream().map(LineView::of).toList(), c.getAddedSeq(),
-                    c.getReviewDay(), c.isWaived(), c.isHeld());
+                    c.getReviewDay(), c.isWaived(), c.isHeld(), shares.stream().map(ShareView::of).toList());
         }
+    }
+
+    /** A share of a claim: the person holding it and their share (two decimals). */
+    public record ShareView(long personId, String share) {
+        static ShareView of(ClaimShare s) {
+            return new ShareView(s.getPersonId(), s.getShare().toPlainString());
+        }
+    }
+
+    /** A share as the claim's row submits it: the person and their share (two decimals, more than 0.00). */
+    public record ShareRequest(
+            @NotNull Long personId,
+            @NotNull @DecimalMin(value = "0.00", inclusive = false) @Digits(integer = 3, fraction = 2) BigDecimal share) {
+    }
+
+    /** Share a claim with another person on the sheet. */
+    @PostMapping("/claims/{id}/shares")
+    public ClaimView share(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid ShareRequest request) {
+        return view(service.share(sheetId, userOf(user), id, request.personId(), request.share()));
     }
 
     /** One line of a claim's status log: the status, who moved it there, the sheet's today then and the due then (or n/a). */
@@ -138,8 +163,10 @@ public class ClaimController {
         Map<Long, List<ClaimLogEntry>> logs = service.logs(sheetId);
         Map<Long, List<ClaimComment>> comments = service.comments(sheetId);
         Map<Long, List<ClaimLine>> lines = service.lines(sheetId);
+        Map<Long, List<ClaimShare>> shares = service.shares(sheetId);
         return claims.stream().map(c -> ClaimView.of(c, logs.getOrDefault(c.getId(), List.of()),
-                comments.getOrDefault(c.getId(), List.of()), lines.getOrDefault(c.getId(), List.of()))).toList();
+                comments.getOrDefault(c.getId(), List.of()), lines.getOrDefault(c.getId(), List.of()),
+                shares.getOrDefault(c.getId(), List.of()))).toList();
     }
 
     @PostMapping("/people/{personId}/claims")
@@ -554,6 +581,7 @@ public class ClaimController {
 
     /** A claim as the screen shows it, with its status log. */
     private ClaimView view(Claim claim) {
-        return ClaimView.of(claim, service.logOf(claim), service.commentsOf(claim), service.linesOf(claim));
+        return ClaimView.of(claim, service.logOf(claim), service.commentsOf(claim), service.linesOf(claim),
+                service.sharesOf(claim));
     }
 }

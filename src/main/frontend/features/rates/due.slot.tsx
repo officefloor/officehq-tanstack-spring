@@ -78,10 +78,12 @@ function DueCell({ person, sheetId, user }: { person: Person; sheetId: string; u
   const today = useSheetToday(sheetId, user);
   const floor = useFloor(sheetId, user);
   const late = useLate(sheetId, user);
+  const people = usePeople(sheetId, user, true);
   return (
     <Col id="due-total">
       <td data-testid="person-due-total">
-        {claims.data && rates.data && today && floor && late ? dueTotal(person, claims.data, rates.data, today, floor, late) : ''}
+        {claims.data && rates.data && today && floor && late && people.data
+          ? dueTotal(person, claims.data, rates.data, today, floor, late, people.data) : ''}
       </td>
     </Col>
   );
@@ -94,10 +96,12 @@ function ExcessCell({ person, sheetId, user }: { person: Person; sheetId: string
   const today = useSheetToday(sheetId, user);
   const floor = useFloor(sheetId, user);
   const late = useLate(sheetId, user);
+  const people = usePeople(sheetId, user, true);
   return (
     <Col id="excess">
       <td data-testid="person-excess">
-        {claims.data && rates.data && today && floor && late ? excess(person, claims.data, rates.data, today, floor, late) : ''}
+        {claims.data && rates.data && today && floor && late && people.data
+          ? excess(person, claims.data, rates.data, today, floor, late, people.data) : ''}
       </td>
     </Col>
   );
@@ -130,8 +134,9 @@ function SplitCells({ person, sheetId, user }: { person: Person; sheetId: string
   const today = useSheetToday(sheetId, user);
   const floor = useFloor(sheetId, user);
   const late = useLate(sheetId, user);
-  const s = claims.data && rates.data && today && floor && late
-    ? splitDue(person, claims.data, rates.data, today, floor, late) : null;
+  const people = usePeople(sheetId, user, true);
+  const s = claims.data && rates.data && today && floor && late && people.data
+    ? splitDue(person, claims.data, rates.data, today, floor, late, false, people.data) : null;
   return (
     <>
       <td data-testid="person-settled-total">{s ? formatCents(s.settled) : ''}</td>
@@ -160,7 +165,7 @@ function SplitTotals() {
     let s = 0;
     let o = 0;
     for (const p of people.data) {
-      const f = splitDue(p, claims.data, rates.data, today, floor, late);
+      const f = splitDue(p, claims.data, rates.data, today, floor, late, false, people.data);
       s += f.settled;
       o += f.open;
     }
@@ -215,7 +220,7 @@ function AgedTotals() {
 export function sheetDueFigures(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): number[] {
   const figures: number[] = [];
   for (const p of people) {
-    const d = dueTotal(p, claims, rates, today, floor, late);
+    const d = dueTotal(p, claims, rates, today, floor, late, people);
     if (d !== NA) figures.push(toCents(d));
   }
   return figures;

@@ -87,7 +87,12 @@ export type Claim = {
   /** Its lines, oldest first: a label, a whole quantity and a unit amount (two decimals). A claim with
    *  lines has the amount of its lines. */
   lines?: ClaimLine[];
+  /** The people it is shared with, in the order the shares were added: each holds a share (two
+   *  decimals) of its due. */
+  shares?: ClaimShare[];
 };
+/** A share of a claim: the person holding it and their share (two decimals, more than 0.00). */
+export type ClaimShare = { personId: number; share: string };
 /** One line of a claim. */
 export type ClaimLine = { label: string; qty: number; unit: string };
 /** One comment on a claim. */
@@ -229,6 +234,10 @@ export function claimAction(sheetId: string, id: number, action: ClaimAction, us
 }
 
 /** Move a DRAFT, OPEN or PENDING claim to another person; refused (403) for a role the permission matrix does not allow (by the standing rule, a clerk), (409) for a SETTLED or VOID claim. */
+export function shareClaim(sheetId: string, id: number, personId: number, share: string, user: string) {
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/shares`, { personId, share }, user);
+}
+
 export function reassignClaim(sheetId: string, id: number, personId: number, user: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/reassign`, { personId }, user);
 }

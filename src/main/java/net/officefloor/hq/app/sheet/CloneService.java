@@ -82,6 +82,7 @@ public class CloneService {
     private final ClaimLogRepository logs;
     private final ClaimCommentRepository comments;
     private final ClaimLineRepository lines;
+    private final net.officefloor.hq.app.claim.ClaimShareRepository shares;
     private final ClaimService claimService;
     private final RollupService rollup;
     private final Audit audit;
@@ -92,7 +93,8 @@ public class CloneService {
             PatronageRepository patronages, PoolRepository pools, PoolMemberRepository members,
             PeriodRepository periods, ClaimRepository claims, ClaimLogRepository logs,
             ClaimCommentRepository comments, ClaimLineRepository lines, ClaimService claimService, RollupService rollup, Audit audit,
-            RateVersionRepository rateVersions) {
+            RateVersionRepository rateVersions, net.officefloor.hq.app.claim.ClaimShareRepository shares) {
+        this.shares = shares;
         this.rateVersions = rateVersions;
         this.sheets = sheets;
         this.sheetRows = sheetRows;
@@ -264,10 +266,17 @@ public class CloneService {
             for (ClaimLine l : lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId())) {
                 lines.save(new ClaimLine(target, copyId, l.getLabel(), l.getQty(), l.getUnit()));
             }
+            for (net.officefloor.hq.app.claim.ClaimShare k : shares.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId())) {
+                Long holder = personIds.get(k.getPersonId());
+                if (holder != null) {
+                    shares.save(new net.officefloor.hq.app.claim.ClaimShare(target, copyId, holder, k.getShare()));
+                }
+            }
         }
         logs.flush();
         comments.flush();
         lines.flush();
+        shares.flush();
 
         audit.change("SHEET_CLONE_MADE", sheetId, user, "to=" + target);
         audit.change("SHEET_CLONED", target, user, "from=" + sheetId);

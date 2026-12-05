@@ -34,7 +34,7 @@ export function gradeDueCents(people: Person[], claims: Claim[], rates: Rate[], 
   let cents = 0;
   for (const p of people) {
     if (p.retired || gradeOn(p, today) !== g) continue;
-    const d = dueTotal(p, claims, rates, today, floor, late);
+    const d = dueTotal(p, claims, rates, today, floor, late, people);
     if (d !== NA) cents += toCents(d);
   }
   return cents;
@@ -99,7 +99,7 @@ function Summary() {
   if (ready) {
     let cents = 0;
     for (const p of people.data!) {
-      const d = dueTotal(p, claims.data!, rates.data!, today, floor!, late!);
+      const d = dueTotal(p, claims.data!, rates.data!, today, floor!, late!, people.data!);
       if (d !== NA) cents += toCents(d);
     }
     classicTotal = formatCents(cents);

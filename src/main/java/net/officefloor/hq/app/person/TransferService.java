@@ -58,6 +58,7 @@ public class TransferService {
     private final ClaimLogRepository logs;
     private final ClaimCommentRepository comments;
     private final ClaimLineRepository lines;
+    private final net.officefloor.hq.app.claim.ClaimShareRepository shares;
     private final ClaimService claimService;
     private final RetiredNumberRepository retiredNumbers;
     private final PatronageRepository patronages;
@@ -74,7 +75,8 @@ public class TransferService {
             ClaimCommentRepository comments, ClaimLineRepository lines, ClaimService claimService, RetiredNumberRepository retiredNumbers,
             PatronageRepository patronages, PoolMemberRepository members, StatementRepository statements,
             WatchRepository watches, SheetService sheets, SheetRepository sheetRows, SettingsService settings,
-            RollupService rollup, Audit audit) {
+            RollupService rollup, Audit audit, net.officefloor.hq.app.claim.ClaimShareRepository shares) {
+        this.shares = shares;
         this.people = people;
         this.claims = claims;
         this.logs = logs;
@@ -218,7 +220,12 @@ public class TransferService {
             logs.deleteAll(logsOf.get(c.getId()));
             comments.deleteAll(comments.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId()));
             lines.deleteAll(lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId()));
+            // the shares of their claims stay behind with no one to hold them
+            shares.deleteAll(shares.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId()));
         }
+        // so do the shares they hold of others' claims
+        shares.deleteAll(shares.findBySheetIdAndPersonId(sheetId, from.getId()));
+        shares.flush();
         logs.flush();
         comments.flush();
         lines.flush();
