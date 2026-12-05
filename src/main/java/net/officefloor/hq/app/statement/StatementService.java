@@ -34,8 +34,15 @@ public class StatementService {
     /** Shown for a due-total whose grade has no rate. */
     public static final String NA = "n/a";
 
-    /** A person's statements: how many were taken, and the last one's due-total and date. */
-    public record Summary(long personId, int count, String dueTotal, LocalDate date) {
+    /**
+     * A person's statements: how many were taken, the last one's due-total and date, and each one
+     * still standing as a line, oldest first (by date; carried ones sit among them by date).
+     */
+    public record Summary(long personId, int count, String dueTotal, LocalDate date, List<Line> lines) {
+    }
+
+    /** One statement still standing: its date and due-total (two decimals, or n/a). */
+    public record Line(LocalDate date, String dueTotal) {
     }
 
     private final StatementRepository statements;
@@ -66,13 +73,20 @@ public class StatementService {
     @Transactional
     public List<Summary> list(String sheetId, String user) {
         sheets.load(sheetId, user);
-        Map<Long, Summary> byPerson = new LinkedHashMap<>();
+        Map<Long, List<Statement>> byPerson = new LinkedHashMap<>();
         for (Statement s : statements.findBySheetIdOrderByIdAsc(sheetId)) {
-            Summary was = byPerson.get(s.getPersonId());
-            byPerson.put(s.getPersonId(),
-                    new Summary(s.getPersonId(), was == null ? 1 : was.count() + 1, s.getDueTotal(), s.getTakenOn()));
+            byPerson.computeIfAbsent(s.getPersonId(), k -> new ArrayList<>()).add(s);
         }
-        return List.copyOf(byPerson.values());
+        List<Summary> summaries = new ArrayList<>();
+        byPerson.forEach((personId, theirs) -> {
+            Statement last = theirs.get(theirs.size() - 1);
+            List<Line> lines = theirs.stream()
+                    .sorted(java.util.Comparator.comparing(Statement::getTakenOn).thenComparing(Statement::getId))
+                    .map(s -> new Line(s.getTakenOn(), s.getDueTotal()))
+                    .toList();
+            summaries.add(new Summary(personId, theirs.size(), last.getDueTotal(), last.getTakenOn(), lines));
+        });
+        return summaries;
     }
 
     /**

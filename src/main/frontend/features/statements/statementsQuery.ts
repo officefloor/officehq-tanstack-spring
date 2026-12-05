@@ -4,7 +4,14 @@ import { sheetKey } from '../sheet/sheetQuery';
 
 /** A person's statements: how many were taken, and the last one's due-total (two decimals, or
  *  n/a) and date (yyyy-MM-dd, the sheet's today when it was taken). A person with none is absent. */
-export type StatementSummary = { personId: number; count: number; dueTotal: string; date: string };
+export type StatementSummary = {
+  personId: number;
+  count: number;
+  dueTotal: string;
+  date: string;
+  /** Each statement still standing, oldest first by date: its date and due-total. */
+  lines: { date: string; dueTotal: string }[];
+};
 
 // Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
 export const statementsKey = (sheetId: string) => [...sheetKey(sheetId), 'statements'] as const;

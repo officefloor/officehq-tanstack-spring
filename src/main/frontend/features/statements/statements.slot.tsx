@@ -10,7 +10,7 @@ import { cancelStatement, statementsKey, takeStatement, useStatements } from './
 
 // The "Statements" column of the people table: the button that takes a statement, how many have
 // been taken, and the last one's due-total and date. A date beside the button takes the statement
-// as of that date (blank: now).
+// as of that date (blank: now). Below them, one line per statement still standing, oldest first.
 function StatementCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const statements = useStatements(sheetId, user);
@@ -80,6 +80,11 @@ function StatementCell({ person, sheetId, user }: { person: Person; sheetId: str
       <Col id="statement-count"><span data-testid="person-statement-count">{statements.data ? (mine?.count ?? 0) : ''}</span>{' '}</Col>
       <Col id="stated-total"><span data-testid="person-stated-total">{mine?.dueTotal ?? ''}</span>{' '}</Col>
       <Col id="statement-date"><span data-testid="person-statement-date">{mine?.date ?? ''}</span></Col>
+      {mine?.lines.map((l, i) => (
+        <div key={i} data-testid="person-statement-line-line">
+          {l.date} {l.dueTotal}
+        </div>
+      ))}
       {error && (
         <span data-testid="person-error" role="alert">
           {error}
