@@ -1,0 +1,82 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+index 4c545b56f..b04f82d03 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+@@ -33,6 +33,10 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
+     @Query("select max(c.numberSeqN) from Claim c where c.sheetId = :sheetId and c.numberSeq = :seq")
+     Long lastInSequence(String sheetId, String seq);
+ 
++    /** The last place taken in a sequence on any of these sheets; null when none yet. */
++    @Query("select max(c.numberSeqN) from Claim c where c.sheetId in :sheetIds and c.numberSeq = :seq")
++    Long lastInSequenceAcross(java.util.Collection<String> sheetIds, String seq);
++
+     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
+ 
+     /** The claim, locked until the transaction ends, so two changes to it (a status move, an edit) run one after the other. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index c34f1d550..eb821d773 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -949,7 +949,15 @@ public class ClaimService {
+         Sheet sheet = sheets.load(sheetId, user);
+         LocalDate from = sheet.getPeriodNumberingFrom();
+         if (from == null || sheet.getToday().isBefore(from)) {
+-            claim.number(sheets.nextClaimNumber(sheetId, user));
++            // Sheet-wide numbering restarts each fiscal year (of the due-by, which places the claim in
++            // a period): FY<yyyy>-<n>, the sequence shared by every sheet of the tree.
++            int fy = sheet.fiscalYearOf(claim.getDueBy() != null ? claim.getDueBy() : claim.getDate());
++            String seq = "FY" + fy;
++            java.util.Set<String> tree = sheets.lockTree(sheetId);
++            Long held = claims.lastInSequenceAcross(tree, seq);
++            Long retired = retiredNumbers.lastInSequenceAcross(tree, seq);
++            long n = Math.max(held == null ? 0 : held, retired == null ? 0 : retired) + 1;
++            claim.number(seq + "-" + n, seq, n);
+             return;
+         }
+         sheets.lock(sheetId);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/RetiredNumberRepository.java b/src/main/java/net/officefloor/hq/app/claim/RetiredNumberRepository.java
+index 4068362f4..b3e4bb959 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/RetiredNumberRepository.java
++++ b/src/main/java/net/officefloor/hq/app/claim/RetiredNumberRepository.java
+@@ -8,4 +8,8 @@ public interface RetiredNumberRepository extends JpaRepository<RetiredNumber, Lo
+     /** The last place given up in a per-period numbering sequence on the sheet; null when none. */
+     @Query("select max(r.numberSeqN) from RetiredNumber r where r.sheetId = :sheetId and r.numberSeq = :seq")
+     Long lastInSequence(String sheetId, String seq);
++
++    /** The last place given up in a sequence on any of these sheets; null when none. */
++    @Query("select max(r.numberSeqN) from RetiredNumber r where r.sheetId in :sheetIds and r.numberSeq = :seq")
++    Long lastInSequenceAcross(java.util.Collection<String> sheetIds, String seq);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index f1cdbefcb..00bfb12e7 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -174,24 +174,17 @@ public class SheetService {
+     }
+ 
+     /**
+-     * The sheet's next claim number: the next after the last number given on any sheet of its tree
+-     * (its ancestors and every descendant of its topmost ancestor), 1 for the first. Taken under the
+-     * locks of the tree's sheet rows, so two claims opened at the same moment get different numbers, and a number taken by a
+-     * change that is rolled back is handed out again (no gaps).
++     * Lock every sheet of the sheet's tree (in id order, so two sheets of the tree numbering at once
++     * never deadlock) until the transaction ends; returns the tree's sheet ids.
+      */
+     @Transactional
+-    public long nextClaimNumber(String id, String user) {
+-        load(id, user);
+-        // The sheets of a tree share one sequence: lock every sheet of the tree (in id order, so two
+-        // sheets of the tree numbering at once never deadlock), then take the next after the last given anywhere.
++    public Set<String> lockTree(String id) {
+         java.util.TreeSet<String> tree = new java.util.TreeSet<>(treeOthers(id));
+         tree.add(id);
+         for (String at : tree) {
+             sheets.lockById(at);
+         }
+-        long next = sheets.maxLastClaimNumber(tree) + 1;
+-        sheets.setLastClaimNumber(id, next);
+-        return next;
++        return tree;
+     }
+ 
+     /** Change the sheet's period numbering from-date (null: off). */
