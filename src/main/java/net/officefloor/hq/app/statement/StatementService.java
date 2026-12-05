@@ -168,6 +168,42 @@ public class StatementService {
             }
             bound.put(c.getId(), shown);
         }
+        // As the person's due-total on the screen: each holder of a share of a claim takes their part
+        // of what it shows, the claim's own person the rest.
+        Map<Long, List<net.officefloor.hq.app.claim.ClaimShare>> sharesOf = claimService.shares(sheetId);
+        for (Long claimId : bound.keySet()) {
+            BigDecimal shown = bound.get(claimId);
+            if (shown == null) {
+                continue;
+            }
+            long whole = shown.movePointRight(2).longValueExact();
+            for (net.officefloor.hq.app.claim.ClaimShare s : sharesOf.getOrDefault(claimId, List.of())) {
+                if (people.findByIdAndSheetId(s.getPersonId(), sheetId).isPresent()) {
+                    cents -= s.partOf(whole);
+                }
+            }
+        }
+        if (!sharesOf.isEmpty()) {
+            for (Claim c : claims.listBySheetId(sheetId)) {
+                if (c.getPersonId().equals(person.getId())) {
+                    continue;
+                }
+                for (net.officefloor.hq.app.claim.ClaimShare s : sharesOf.getOrDefault(c.getId(), List.of())) {
+                    if (!s.getPersonId().equals(person.getId())) {
+                        continue;
+                    }
+                    Person owner = people.findByIdAndSheetId(c.getPersonId(), sheetId).orElse(null);
+                    if (owner == null || !owner.counts(c, today)) {
+                        continue;
+                    }
+                    BigDecimal shown = claimService.shown(sheetId, user, owner, c);
+                    if (shown != null) {
+                        cents += s.partOf(shown.movePointRight(2).longValueExact());
+                        kept = true;
+                    }
+                }
+            }
+        }
         boolean rateToday = Rate.inForce(rates.of(sheetId),
                 person.gradeOn(today), today).isPresent();
         Sheet sheet = sheets.load(sheetId, user);

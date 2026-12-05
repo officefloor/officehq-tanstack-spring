@@ -24,11 +24,33 @@ export function setRequestAsOf(date: string): void {
   asOfDate = date;
 }
 
+// The preview date this screen shows the sheet's figures as of ('' for none). It travels with every
+// read in the X-Preview header: the server answers it over the sheet's current records as if the
+// sheet's today were that date. Changes still use the sheet's real today. Set by the preview
+// control (features/preview) from the URL search param `preview`.
+let previewDate = '';
+
+export function setRequestPreview(date: string): void {
+  previewDate = date;
+}
+
+export function requestPreview(): string {
+  return previewDate;
+}
+
 // The signed-in name travels with every request in the X-User header (there is no password).
 function userHeader(user?: string): Record<string, string> {
   const headers: Record<string, string> = user ? { 'X-User': user } : {};
   if (asOfDate) headers['X-As-Of'] = asOfDate;
+  if (previewDate) headers['X-Preview'] = previewDate;
   return headers;
+}
+
+/** A read as this screen shows the sheet, but with its real today (no preview date). */
+export function getJsonUnpreviewed<T>(path: string, user?: string): Promise<T> {
+  const headers: Record<string, string> = user ? { 'X-User': user } : {};
+  if (asOfDate) headers['X-As-Of'] = asOfDate;
+  return send<T>(path, { headers });
 }
 
 export function getJson<T>(path: string, user?: string): Promise<T> {

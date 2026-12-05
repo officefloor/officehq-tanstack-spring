@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { getJson, postJson, putJson } from '../../api/http';
+import { getJson, getJsonUnpreviewed, postJson, putJson } from '../../api/http';
 
 /** A sheet as the store holds it. `today` (yyyy-MM-dd) is the sheet's own today: every date
  *  decision and default date on the sheet uses it, never the real clock. */
@@ -15,6 +15,15 @@ export function useSheet(id: string, user: string) {
     queryKey: sheetKey(id),
     queryFn: () => getJson<Sheet>(`/api/sheets/${encodeURIComponent(id)}`, user),
     enabled: id !== '' && user !== '',
+  });
+}
+
+/** The sheet's own today, whatever preview date this screen shows (the as-of date under one). */
+export function useSheetRealToday(id: string, user: string, preview: string) {
+  return useQuery({
+    queryKey: [...sheetKey(id), 'real-today', preview],
+    queryFn: () => getJsonUnpreviewed<Sheet>(`/api/sheets/${encodeURIComponent(id)}`, user).then((s) => s.today),
+    enabled: id !== '' && user !== '' && preview !== '',
   });
 }
 

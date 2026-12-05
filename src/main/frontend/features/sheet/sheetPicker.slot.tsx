@@ -7,7 +7,10 @@ import { useCurrentUser, useSheetId } from '../session/session';
 import { useClaims } from '../claims/claimsQuery';
 import { usePeople } from '../people/peopleQuery';
 import { useSettings } from '../settings/settingsQuery';
-import { postArchive, postClone, putToday, sheetKey, useSheet } from './sheetQuery';
+import { requestPreview } from '../../api/http';
+import { asString, useSearchParam } from '../../url/useSearchParam';
+import { postArchive, postClone, putToday, sheetKey, useSheet, useSheetRealToday } from './sheetQuery';
+import type { Sheet } from './sheetQuery';
 
 // Sheet picker: type a sheet id and load it. Loading an id again re-reads it from the store.
 function SheetPicker() {
@@ -17,6 +20,18 @@ function SheetPicker() {
   const [input, setInput] = useState('');
   const [formError, setFormError] = useState('');
   const sheet = useSheet(sheetId, user);
+  // Under a preview date the sheet's figures are read as if its today were that date; the today
+  // shown here is still the sheet's own.
+  const [preview] = useSearchParam('preview', asString);
+  const realToday = useSheetRealToday(sheetId, user, preview);
+  // A change answers with the sheet at its real today: under a preview date it is re-read instead.
+  const storeSheet = (saved: Sheet) => {
+    if (requestPreview()) {
+      void queryClient.invalidateQueries({ queryKey: sheetKey(saved.id) });
+    } else {
+      queryClient.setQueryData(sheetKey(saved.id), saved);
+    }
+  };
   // The sheet counts as loaded once its people and claims are on screen too, not only its record.
   const people = usePeople(sheetId, user, sheet.isSuccess);
   const claims = useClaims(sheetId, user, sheet.isSuccess);
@@ -29,7 +44,7 @@ function SheetPicker() {
     mutationFn: (today: string) => putToday(sheetId, today, user),
     onSuccess: (saved) => {
       // Everything on the sheet that depends on the date is re-read against the new today.
-      queryClient.setQueryData(sheetKey(saved.id), saved);
+      storeSheet(saved);
       void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'sheet' });
       // The settings shown are those in force on the sheet's today.
       void queryClient.invalidateQueries({ queryKey: [...sheetKey(saved.id), 'settings'] });
@@ -46,7 +61,7 @@ function SheetPicker() {
   const [archiveError, setArchiveError] = useState('');
   const archive = useSingleMutation({
     mutationFn: () => postArchive(sheetId, user),
-    onSuccess: (saved) => queryClient.setQueryData(sheetKey(saved.id), saved),
+    onSuccess: (saved) => storeSheet(saved),
     onError: () => setArchiveError('The sheet could not be archived.'),
   });
 
@@ -141,7 +156,7 @@ function SheetPicker() {
     </form>
     {sheet.data && (
       <form onSubmit={submitToday}>
-        Today: <strong data-testid="sheet-today">{sheet.data.today}</strong>{' '}
+        Today: <strong data-testid="sheet-today">{preview ? (realToday.data ?? '') : sheet.data.today}</strong>{' '}
         <input
           type="date"
           data-testid="sheet-today-input"
