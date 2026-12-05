@@ -1,0 +1,88 @@
+diff --git a/src/main/frontend/features/dashboard/dashboard.slot.tsx b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+index 100b5affb..bcfef71b8 100644
+--- a/src/main/frontend/features/dashboard/dashboard.slot.tsx
++++ b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+@@ -20,7 +20,7 @@ function useDashboard(sheetId: string, user: string, enabled: boolean) {
+ 
+ const shown = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(n));
+ 
+-// The steward's dashboard: the sheet's PENDING, REVIEW and overdue counts. Empty cells for anyone
++// The steward's dashboard: PENDING, REVIEW and overdue counts over the sheet and all its descendants. Empty cells for anyone
+ // who is not a steward (under an as-of date: who was not one then).
+ function StewardDashboard() {
+   const [user] = useCurrentUser();
+diff --git a/src/main/java/net/officefloor/hq/app/dashboard/DashboardController.java b/src/main/java/net/officefloor/hq/app/dashboard/DashboardController.java
+index 32b2a6e53..fad646cda 100644
+--- a/src/main/java/net/officefloor/hq/app/dashboard/DashboardController.java
++++ b/src/main/java/net/officefloor/hq/app/dashboard/DashboardController.java
+@@ -23,7 +23,7 @@ public class DashboardController {
+     }
+ 
+     /**
+-     * The sheet's PENDING, REVIEW and overdue counts for a steward; all null for anyone else. Under an
++     * The PENDING, REVIEW and overdue counts over the sheet and all its descendants, for a steward; all null for anyone else. Under an
+      * as-of date (see AsOfFilter) the counts and the role are those of that date.
+      */
+     @GetMapping("/{id}/dashboard")
+diff --git a/src/main/java/net/officefloor/hq/app/dashboard/DashboardService.java b/src/main/java/net/officefloor/hq/app/dashboard/DashboardService.java
+index 4ea1fe577..8a9d491d1 100644
+--- a/src/main/java/net/officefloor/hq/app/dashboard/DashboardService.java
++++ b/src/main/java/net/officefloor/hq/app/dashboard/DashboardService.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.dashboard;
+ 
++import java.util.ArrayList;
+ import java.util.List;
+ import net.officefloor.hq.app.claim.Claim;
+ import net.officefloor.hq.app.claim.ClaimRepository;
+@@ -8,12 +9,13 @@ import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.settings.Role;
+ import net.officefloor.hq.app.settings.SettingsService;
+ import net.officefloor.hq.app.sheet.SheetRepository;
++import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+  * The steward's dashboard: how many of the sheet's claims are PENDING, how many in REVIEW, and how
+- * many counting claims are overdue. Shown only to a user who is a steward (by role or delegation).
++ * many counting claims are overdue, over the sheet and all its descendants. Shown only to a user who is a steward (by role or delegation).
+  */
+ @Service
+ public class DashboardService {
+@@ -27,9 +29,11 @@ public class DashboardService {
+     private final SheetRepository sheets;
+     private final ClaimRepository claims;
+     private final RollupService rollup;
++    private final SheetService sheetService;
+ 
+     public DashboardService(SettingsService settings, SheetRepository sheets, ClaimRepository claims,
+-            RollupService rollup) {
++            RollupService rollup, SheetService sheetService) {
++        this.sheetService = sheetService;
+         this.settings = settings;
+         this.sheets = sheets;
+         this.claims = claims;
+@@ -41,9 +45,18 @@ public class DashboardService {
+         if (sheets.findById(sheetId).isEmpty() || settings.roleOf(sheetId, user) != Role.STEWARD) {
+             return Dashboard.NONE;
+         }
+-        List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+-        long pending = sheetClaims.stream().filter(c -> c.getStatus() == ClaimStatus.PENDING).count();
+-        long review = sheetClaims.stream().filter(c -> c.getStatus() == ClaimStatus.REVIEW).count();
+-        return new Dashboard(pending, review, rollup.overdueCount(sheetId));
++        List<String> tree = new ArrayList<>();
++        tree.add(sheetId);
++        tree.addAll(sheetService.descendants(sheetId));
++        long pending = 0;
++        long review = 0;
++        long overdue = 0;
++        for (String id : tree) {
++            List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(id);
++            pending += sheetClaims.stream().filter(c -> c.getStatus() == ClaimStatus.PENDING).count();
++            review += sheetClaims.stream().filter(c -> c.getStatus() == ClaimStatus.REVIEW).count();
++            overdue += rollup.overdueCount(id);
++        }
++        return new Dashboard(pending, review, overdue);
+     }
+ }
