@@ -11,6 +11,7 @@ import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.settings.SettingsService;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -44,10 +45,12 @@ public class PlanService {
     private final ClaimService claims;
     private final TransactionTemplate transactions;
     private final Audit audit;
+    private final SettingsService settings;
 
     public PlanService(PlanRepository plans, PlanClaimRepository planClaims, PersonRepository people,
             SheetService sheets, SheetRepository sheetRows, ClaimService claims, TransactionTemplate transactions,
-            Audit audit) {
+            Audit audit, SettingsService settings) {
+        this.settings = settings;
         this.plans = plans;
         this.planClaims = planClaims;
         this.people = people;
@@ -116,12 +119,15 @@ public class PlanService {
         return new PlanWithCount(saved, 0, saved.nextDates(sheets.today(sheetId, user), NEXT_DATES));
     }
 
-    /** Generate the plans' claims: how many were made. */
+    /** Generate the plans' claims: how many were made (none for a viewer, or on an archived sheet). */
     public int generate(String sheetId, String user) {
         List<Plan> all = transactions.execute(t -> {
             sheets.load(sheetId, user);
             return plans.findBySheetIdOrderByIdAsc(sheetId);
         });
+        if (settings.isViewer(sheetId, user) || sheets.isArchived(sheetId)) {
+            return 0;
+        }
         LocalDate today = transactions.execute(t -> sheets.today(sheetId, user));
         int made = 0;
         for (Plan plan : all) {
