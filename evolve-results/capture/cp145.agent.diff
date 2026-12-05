@@ -1,0 +1,158 @@
+diff --git a/src/main/frontend/features/claims/bulkRedate.slot.tsx b/src/main/frontend/features/claims/bulkRedate.slot.tsx
+new file mode 100644
+index 000000000..c83e5d709
+--- /dev/null
++++ b/src/main/frontend/features/claims/bulkRedate.slot.tsx
+@@ -0,0 +1,85 @@
++import { useEffect, useState } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { useSingleMutation } from '../../query/useSingleMutation';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { useCurrentUser, useSheetId } from '../session/session';
++import { useSheet, sheetKey } from '../sheet/sheetQuery';
++import { bulkRedate } from './claimsQuery';
++import { clearSelectedClaims, useSelectedClaims } from './claimSelection';
++
++// "Re-date selected": re-dates every ticked claim to the chosen date, in list order, by the rules of
++// re-dating one claim, and shows how many were re-dated and how many were refused. The counts are
++// cleared while a new press runs.
++function BulkRedate() {
++  const [user] = useCurrentUser();
++  const [sheetId] = useSheetId();
++  const sheet = useSheet(sheetId, user);
++  const queryClient = useQueryClient();
++  const selected = useSelectedClaims();
++  const [date, setDate] = useState('');
++  const [result, setResult] = useState<{ redated: number; refused: number } | null>(null);
++  const [error, setError] = useState('');
++  useEffect(() => {
++    setDate('');
++    setResult(null);
++    setError('');
++  }, [sheetId]);
++
++  const run = useSingleMutation({
++    mutationFn: ({ ids, date }: { ids: number[]; date: string }) => bulkRedate(sheetId, ids, date, user),
++    onSuccess: async (r) => {
++      // Re-dating claims changes their rows, dues and totals: re-read the sheet's data.
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
++      clearSelectedClaims();
++      setResult(r);
++    },
++    onError: () => setError('The selected claims could not be re-dated.'),
++  });
++
++  if (!user || !sheet.data) return null;
++
++  return (
++    <section data-testid="bulk-redate-panel">
++      <input
++        type="date"
++        data-testid="bulk-redate-date"
++        aria-label="Re-date selected to"
++        value={date}
++        onChange={(e) => {
++          setDate(e.target.value);
++          setError('');
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="bulk-redate"
++        disabled={run.isPending}
++        onClick={() => {
++          setResult(null);
++          setError('');
++          const d = date.trim();
++          if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) {
++            setError('Choose the new date for the claims.');
++            return;
++          }
++          run.mutate({ ids: [...selected], date: d });
++        }}
++      >
++        Re-date selected ({selected.size})
++      </button>{' '}
++      {result && (
++        <>
++          Re-dated <span data-testid="bulk-redated">{result.redated}</span>, refused{' '}
++          <span data-testid="bulk-redate-refused">{result.refused}</span>
++        </>
++      )}
++      {error && (
++        <span data-testid="bulk-redate-error" role="alert">
++          {error}
++        </span>
++      )}
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 17.5, Component: BulkRedate });
+diff --git a/src/main/frontend/features/claims/claimsQuery.ts b/src/main/frontend/features/claims/claimsQuery.ts
+index 1c63d8dc3..260af4cd3 100644
+--- a/src/main/frontend/features/claims/claimsQuery.ts
++++ b/src/main/frontend/features/claims/claimsQuery.ts
+@@ -273,6 +273,12 @@ export function bulkReassign(sheetId: string, ids: number[], personId: number, u
+   return postJson<{ reassigned: number; refused: number }>(`${base(sheetId)}/claims/bulk-reassign`, { ids, personId }, user);
+ }
+ 
++/** Re-date the given claims together, in list order, each as a single re-date would;
++ *  those that cannot be re-dated are left as they are. */
++export function bulkRedate(sheetId: string, ids: number[], date: string, user: string) {
++  return postJson<{ redated: number; refused: number }>(`${base(sheetId)}/claims/bulk-redate`, { ids, date }, user);
++}
++
+ /** Paste lines of name,amount,date,note: a DRAFT claim per line, all or none; how many were added. */
+ export function pasteClaims(sheetId: string, text: string, user: string) {
+   return postJson<{ added: number }>(`${base(sheetId)}/claims/paste`, { text }, user);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 9feea43c7..c6572106e 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -269,6 +269,25 @@ public class ClaimController {
+         return new BulkReassignView(r.done(), r.refused());
+     }
+ 
++    /** A bulk re-date: the claims to re-date and their new date. */
++    public record BulkRedateRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @NotNull LocalDate date) {
++    }
++
++    /** How a bulk re-date went: how many claims were re-dated and how many were refused. */
++    public record BulkRedateView(int redated, int refused) {
++    }
++
++    /** Re-date the selected claims together, in list order; a claim that cannot be re-dated is left as it is. */
++    @ViewerCounts
++    @PostMapping("/claims/bulk-redate")
++    public BulkRedateView bulkRedate(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @RequestHeader(name = "X-User", defaultValue = "") String user,
++            @RequestBody @Valid BulkRedateRequest request) {
++        ClaimService.BulkResult r = service.bulkRedate(sheetId, userOf(user), request.ids(), request.date());
++        return new BulkRedateView(r.done(), r.refused());
++    }
++
+     /** How a bulk settle went (all or nothing): how many claims settled (or went PENDING) and how many were refused. */
+     public record BulkSettleView(int settled, int refused) {
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index eb821d773..721025233 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -1072,6 +1072,15 @@ public class ClaimService {
+         return bulk(sheetId, user, ids, id -> reassign(sheetId, user, id, toPersonId, true));
+     }
+ 
++    /**
++     * Re-date the selected claims together, in list order, each in its own change by exactly the rules
++     * of re-dating one claim (with its CLAIM_REDATED and rollup lines); one that cannot be re-dated is
++     * refused and left as it is, writing nothing.
++     */
++    public BulkResult bulkRedate(String sheetId, String user, List<Long> ids, LocalDate date) {
++        return bulk(sheetId, user, ids, id -> redate(sheetId, user, id, date));
++    }
++
+     /** Move the selected claims, in list order, each in its own change; a refused one is left as it is. */
+     private BulkResult bulkMove(String sheetId, String user, List<Long> ids, ClaimStatus next) {
+         return bulk(sheetId, user, ids, id -> moveTo(sheetId, user, id, next));
