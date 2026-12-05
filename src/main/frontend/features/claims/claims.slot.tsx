@@ -18,6 +18,7 @@ import { selectClaim, useSelectedClaims } from './claimSelection';
 import { useVoidReasons } from '../voidReasons/voidReasonsQuery';
 import { useDelegations } from '../delegation/delegationQuery';
 import { claimFromTemplate, useTemplates } from '../templates/templatesQuery';
+import { ClaimTimeline } from '../audit/claimTimeline';
 
 // The "Claims" column of the people table: a person's claims, newest first, and the form that
 // adds one (or saves the claim being edited — URL search param `editClaim`). The edit button asks the
@@ -244,6 +245,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
                 Edit
               </button>
             )}
+            <ClaimTimeline sheetId={sheetId} user={user} claimId={c.id} />
             <ol data-testid="claim-log">
               {(c.log ?? []).map((l, i) => (
                 <li key={i} data-testid="claim-log-line">

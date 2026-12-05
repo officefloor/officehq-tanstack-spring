@@ -8,3 +8,8 @@ export function fetchAuditLines(sheetId: string, name: string, user: string) {
   const q = name.trim() === '' ? '' : `?name=${encodeURIComponent(name)}`;
   return getJson<string[]>(`${base(sheetId)}/audit${q}`, user);
 }
+
+/** A claim's timeline: the audit lines about it as the audit file holds them, newest first. */
+export function fetchClaimTimeline(sheetId: string, claimId: number, user: string) {
+  return getJson<string[]>(`${base(sheetId)}/claims/${claimId}/timeline`, user);
+}

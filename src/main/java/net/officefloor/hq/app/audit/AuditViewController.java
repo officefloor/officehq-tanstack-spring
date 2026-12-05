@@ -8,15 +8,19 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The audit viewer: a sheet's audit lines read back from the audit file (not a second record),
@@ -30,11 +34,47 @@ public class AuditViewController {
     private final Audit audit;
     private final PersonRepository people;
     private final SheetService sheets;
+    private final ClaimRepository claims;
 
-    public AuditViewController(Audit audit, PersonRepository people, SheetService sheets) {
+    public AuditViewController(Audit audit, PersonRepository people, SheetService sheets, ClaimRepository claims) {
         this.audit = audit;
         this.people = people;
         this.sheets = sheets;
+        this.claims = claims;
+    }
+
+    /**
+     * A claim's timeline: the sheet's audit lines about it, newest first, each as the file holds it.
+     * A numbered claim's lines are those carrying number=&lt;its number&gt;; a claim with no number's
+     * are the lines without a number naming its person, amount and date together
+     * (person=&lt;name&gt; amount=&lt;amount&gt; date=&lt;date&gt;). An unknown claim is 404.
+     */
+    @GetMapping("/claims/{id}/timeline")
+    public List<String> timeline(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        String number = claim.getNumber();
+        String naming = null;
+        if (number == null || number.isBlank()) {
+            Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+            naming = " person=" + person.getName() + " amount=" + claim.getAmount().toPlainString()
+                    + " date=" + claim.getDate();
+        }
+        List<String> out = new ArrayList<>();
+        for (String line : audit.linesOf(sheetId)) {
+            List<String> words = List.of(line.split(" "));
+            boolean about = naming == null
+                    ? words.contains("number=" + number)
+                    : words.stream().noneMatch(w -> w.startsWith("number=")) && (line + " ").contains(naming + " ");
+            if (about) {
+                out.add(line);
+            }
+        }
+        Collections.reverse(out);
+        return out;
     }
 
     /**
