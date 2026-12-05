@@ -1,0 +1,64 @@
+{
+  "checkpoint": 181,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp181_sheet-notes",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has notes: a text and an add button (NOTE_ADDED text=<text>; a blank note is refused with\nan error beside the entry). Show the notes newest first as <sheet's today when added> <user>:\n<text>. Under an as-of date the list shows the notes added while the sheet's today was on or before\nthat date.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has notes: a text and an add button (NOTE_ADDED text=<text>; a blank note is refused with\nan error beside the entry). Show the notes newest first as <sheet's today when added> <user>:\n<text>. Under an as-of date the list shows the notes added while the sheet's today was on or before\nthat date.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "541aa68f01e3f8510946aa603d2fb1aadd450a51",
+  "reset_sha": "",
+  "preagent_sha": "c125be118c6264762b5666b01e19dc4a6ef2ec6d",
+  "prev_sha": "c125be118c6264762b5666b01e19dc4a6ef2ec6d",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6852376,
+    "input_tokens": 30,
+    "output_tokens": 8867,
+    "cache_read_tokens": 570008,
+    "cache_creation_tokens": 49222,
+    "num_turns": 16,
+    "duration_ms": 293675,
+    "duration_api_ms": 78745,
+    "model": "claude-opus-5-5",
+    "session_id": "1587eb8c-5ddc-4816-8f02-56bf635756cd",
+    "stop_reason": "success",
+    "result_text": "Sheet notes are in, and `bin/e2e` passes all 4 tests on the first run.\n\n**What it does**\n- The main screen has a **Notes** section with a text box and an add button. Each note is shown as `<sheet's today when added> <user>: <text>`, newest first.\n- These are refused, with an error shown beside the box: a blank note, any note from a viewer, any note on an archived sheet, and any note while the sheet is shown as of a date. A refused note writes nothing.\n- A successful add writes `NOTE_ADDED sheet=<id> by=<user> text=<text>` to the audit file. When the user is acting for a steward under a delegation, the line also ends with `for=<steward>`; existing audit code adds that on its own.\n- Under an as-of date, the list shows only notes added while the sheet's today was on or before that date.\n\n**How it's built**\n- **Stored data:** a new migration, `V93__sheet_note.sql`, adds a `sheet_note` table holding the sheet, the sheet's today when the note was added, who added it, and the text.\n- **Server:** a new `note` package has the entity, repository, service and controller at `/api/sheets/{sheetId}/notes`. It is modelled on the void-reasons feature, and the existing request guards already handle the viewer, archive and as-of refusals.\n- **Front end:** `features/notes/` follows the same pattern as void reasons.\n\n**Decision for you:** notes aren't added to the history the app uses to rebuild a sheet as of a date. Instead, the server filters the list by the stored date when the as-of date is sent. It works, but if you'd rather notes go through that history like the other tables, it's a small extra change.\n\n**Not checked by the test:** the test only checks the notes list under an as-of date where it should be empty, so the date cut-off itself hasn't been exercised with notes on both sides of it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6852376,
+        "num_turns": 16,
+        "duration_ms": 293675,
+        "duration_api_ms": 78745,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp181.agent.jsonl",
+  "agent_diff_file": "cp181.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
