@@ -1,3 +1,4 @@
+import { Col } from '../columns/columns';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -119,8 +120,8 @@ function People() {
           <tr>
             <th>Name</th>
             <th>Grade</th>
-            <th>Terms</th>
-            <th>Contact</th>
+            <Col id="terms"><th>Terms</th></Col>
+            <Col id="contact"><th>Contact</th></Col>
             <th>Tags</th>
             <th>From sheet</th>
             <PersonColumnHeads.Slot />
@@ -136,8 +137,8 @@ function People() {
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name">{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
-              <td data-testid="person-terms">{p.terms ?? ''}</td>
-              <td data-testid="person-contact">{p.contact ?? ''}</td>
+              <Col id="terms"><td data-testid="person-terms">{p.terms ?? ''}</td></Col>
+              <Col id="contact"><td data-testid="person-contact">{p.contact ?? ''}</td></Col>
               <td data-testid="person-tags">{personTagsShown(p)}</td>
               <td data-testid="person-origin">{p.origin ?? ''}</td>
               <PersonColumnCells.Slot person={p} sheetId={sheetId} user={user} />

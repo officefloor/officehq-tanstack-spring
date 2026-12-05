@@ -1,3 +1,4 @@
+import { Col } from '../columns/columns';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSingleMutation } from '../../query/useSingleMutation';
@@ -76,9 +77,9 @@ function StatementCell({ person, sheetId, user }: { person: Person; sheetId: str
       >
         Cancel statement
       </button>{' '}
-      <span data-testid="person-statement-count">{statements.data ? (mine?.count ?? 0) : ''}</span>{' '}
-      <span data-testid="person-stated-total">{mine?.dueTotal ?? ''}</span>{' '}
-      <span data-testid="person-statement-date">{mine?.date ?? ''}</span>
+      <Col id="statement-count"><span data-testid="person-statement-count">{statements.data ? (mine?.count ?? 0) : ''}</span>{' '}</Col>
+      <Col id="stated-total"><span data-testid="person-stated-total">{mine?.dueTotal ?? ''}</span>{' '}</Col>
+      <Col id="statement-date"><span data-testid="person-statement-date">{mine?.date ?? ''}</span></Col>
       {error && (
         <span data-testid="person-error" role="alert">
           {error}

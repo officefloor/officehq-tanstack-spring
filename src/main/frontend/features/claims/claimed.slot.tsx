@@ -1,3 +1,4 @@
+import { Col } from '../columns/columns';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
 import type { Person } from '../people/peopleQuery';
 import { claimed, holdsOf, useClaims } from './claimsQuery';
@@ -9,10 +10,10 @@ function ClaimedCell({ person, sheetId, user }: { person: Person; sheetId: strin
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
   const held = holdsOf([person]);
   const today = useSheetToday(sheetId, user);
-  return <td data-testid="person-claimed">{claims.data ? claimed(mine, held, today) : ''}</td>;
+  return <Col id="claimed"><td data-testid="person-claimed">{claims.data ? claimed(mine, held, today) : ''}</td></Col>;
 }
 
 export const contributions = [
-  PersonColumnHeads.fill({ order: 10, Component: () => <th>Claimed</th> }),
+  PersonColumnHeads.fill({ order: 10, Component: () => <Col id="claimed"><th>Claimed</th></Col> }),
   PersonColumnCells.fill({ order: 10, Component: ClaimedCell }),
 ];

@@ -1,3 +1,4 @@
+import { Col } from '../columns/columns';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSingleMutation } from '../../query/useSingleMutation';
@@ -43,7 +44,7 @@ function RetireCell({ person, sheetId, user }: { person: Person; sheetId: string
 
   return (
     <td>
-      <span data-testid="person-retired">{person.retired ? 'yes' : 'no'}</span>{' '}
+      <Col id="retired"><span data-testid="person-retired">{person.retired ? 'yes' : 'no'}</span>{' '}</Col>
       <span data-testid="person-retired-from">{person.retiredFrom ?? ''}</span>{' '}
       <input
         data-testid="person-retire-date"

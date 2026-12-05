@@ -1,3 +1,4 @@
+import { Col } from '../columns/columns';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
 import type { Person } from '../people/peopleQuery';
@@ -61,8 +62,8 @@ function OverdueCells({ person, sheetId, user }: { person: Person; sheetId: stri
   const o = inputs ? overdueOf(person, inputs.claims, inputs.rates, inputs.floor, inputs.late) : undefined;
   return (
     <>
-      <td data-testid="person-overdue-count">{o ? String(o.count) : ''}</td>
-      <td data-testid="person-overdue-total">{o ? formatCents(o.cents) : ''}</td>
+      <Col id="overdue-count"><td data-testid="person-overdue-count">{o ? String(o.count) : ''}</td></Col>
+      <Col id="overdue-total"><td data-testid="person-overdue-total">{o ? formatCents(o.cents) : ''}</td></Col>
     </>
   );
 }
@@ -94,7 +95,7 @@ function OverdueTotal() {
 }
 
 export const contributions = [
-  PersonColumnHeads.fill({ order: 16, Component: () => (<><th>Overdue</th><th>Overdue total</th></>) }),
+  PersonColumnHeads.fill({ order: 16, Component: () => (<><Col id="overdue-count"><th>Overdue</th></Col><Col id="overdue-total"><th>Overdue total</th></Col></>) }),
   PersonColumnCells.fill({ order: 16, Component: OverdueCells }),
   HomeMain.fill({ order: 22, Component: OverdueTotal }),
 ];

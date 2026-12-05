@@ -1,3 +1,4 @@
+import { Col } from '../columns/columns';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSingleMutation } from '../../query/useSingleMutation';
@@ -25,7 +26,7 @@ function AliasCell({ person, sheetId, user }: { person: Person; sheetId: string;
 
   return (
     <td>
-      <span data-testid="person-aliases">{(person.aliases ?? []).join(', ')}</span>{' '}
+      <Col id="aliases"><span data-testid="person-aliases">{(person.aliases ?? []).join(', ')}</span>{' '}</Col>
       <input
         data-testid="person-alias-input"
         aria-label="Alias"

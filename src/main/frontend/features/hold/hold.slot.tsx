@@ -1,3 +1,4 @@
+import { Col } from '../columns/columns';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSingleMutation } from '../../query/useSingleMutation';
@@ -30,7 +31,7 @@ function HoldCell({ person, sheetId, user }: { person: Person; sheetId: string; 
 
   return (
     <td>
-      <span data-testid="person-hold">{person.held ? 'yes' : 'no'}</span>
+      <Col id="hold"><span data-testid="person-hold">{person.held ? 'yes' : 'no'}</span></Col>
       <ul>
         {(person.holds ?? []).map((h, i) => (
           <li key={i} data-testid="person-hold-line">

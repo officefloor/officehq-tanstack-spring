@@ -1,3 +1,4 @@
+import { Col } from '../columns/columns';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { HttpError } from '../../api/http';
@@ -103,7 +104,7 @@ function PatronCells({ person, sheetId, user }: { person: Person; sheetId: strin
   return (
     <>
       <td>
-        <span data-testid="person-patrons">{names.join(', ')}</span>{' '}
+        <Col id="patrons"><span data-testid="person-patrons">{names.join(', ')}</span>{' '}</Col>
         <select
           data-testid="person-patron-select"
           aria-label="Patron"
@@ -143,12 +144,12 @@ function PatronCells({ person, sheetId, user }: { person: Person; sheetId: strin
           </span>
         )}
       </td>
-      <td data-testid="person-backing">{backing}</td>
+      <Col id="backing"><td data-testid="person-backing">{backing}</td></Col>
     </>
   );
 }
 
 export const contributions = [
-  PersonColumnHeads.fill({ order: 50, Component: () => (<><th>Patrons</th><th>Backing</th></>) }),
+  PersonColumnHeads.fill({ order: 50, Component: () => (<><th>Patrons</th><Col id="backing"><th>Backing</th></Col></>) }),
   PersonColumnCells.fill({ order: 50, Component: PatronCells }),
 ];

@@ -1,3 +1,4 @@
+import { Col } from '../columns/columns';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
 import { formatCents, toCents, useClaims } from '../claims/claimsQuery';
@@ -20,9 +21,11 @@ function DueCell({ person, sheetId, user }: { person: Person; sheetId: string; u
   const floor = useFloor(sheetId, user);
   const late = useLate(sheetId, user);
   return (
-    <td data-testid="person-due-total">
-      {claims.data && rates.data && today && floor && late ? dueTotal(person, claims.data, rates.data, today, floor, late) : ''}
-    </td>
+    <Col id="due-total">
+      <td data-testid="person-due-total">
+        {claims.data && rates.data && today && floor && late ? dueTotal(person, claims.data, rates.data, today, floor, late) : ''}
+      </td>
+    </Col>
   );
 }
 
@@ -34,9 +37,11 @@ function ExcessCell({ person, sheetId, user }: { person: Person; sheetId: string
   const floor = useFloor(sheetId, user);
   const late = useLate(sheetId, user);
   return (
-    <td data-testid="person-excess">
-      {claims.data && rates.data && today && floor && late ? excess(person, claims.data, rates.data, today, floor, late) : ''}
-    </td>
+    <Col id="excess">
+      <td data-testid="person-excess">
+        {claims.data && rates.data && today && floor && late ? excess(person, claims.data, rates.data, today, floor, late) : ''}
+      </td>
+    </Col>
   );
 }
 
@@ -209,9 +214,9 @@ function MonthTotals() {
 }
 
 export const contributions = [
-  PersonColumnHeads.fill({ order: 15, Component: () => <th>Due</th> }),
+  PersonColumnHeads.fill({ order: 15, Component: () => <Col id="due-total"><th>Due</th></Col> }),
   PersonColumnCells.fill({ order: 15, Component: DueCell }),
-  PersonColumnHeads.fill({ order: 15.5, Component: () => <th>Excess</th> }),
+  PersonColumnHeads.fill({ order: 15.5, Component: () => <Col id="excess"><th>Excess</th></Col> }),
   PersonColumnCells.fill({ order: 15.5, Component: ExcessCell }),
   PersonColumnHeads.fill({
     order: 15.6,
