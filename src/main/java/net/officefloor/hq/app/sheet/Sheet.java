@@ -90,6 +90,14 @@ public class Sheet {
     /** The key of the sheet's high score threshold (a whole number; not dated). */
     public static final String SCORE_HIGH = "score-high";
 
+    /** The key of the sheet's score log switch ("on", or blank for off; not dated). */
+    public static final String SCORE_LOG = "score-log";
+
+    /** Whether the sheet's score log is on. */
+    public boolean isScoreLog() {
+        return inForce(SCORE_LOG, null).map(DatedSetting::getValue).map("on"::equals).orElse(false);
+    }
+
     /** The sheet's mid score threshold, null when blank. */
     public Integer getScoreMid() {
         return inForce(SCORE_MID, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);

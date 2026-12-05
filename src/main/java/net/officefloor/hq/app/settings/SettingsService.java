@@ -191,7 +191,9 @@ public class SettingsService {
      * (null: none; not dated), then the proof kinds when {@code setProofKinds} (blank: none; not dated —
      * a kind other than receipt or photo is refused before anything is saved), then the default grade when
      * {@code setDefaultGrade} (A, B or C; blank: A; not dated — anything else refused before anything is saved), then
-     * the mid and high score thresholds when {@code setScoreMid} / {@code setScoreHigh} (whole numbers; null: blank; not dated). Each
+     * the mid and high score thresholds when {@code setScoreMid} / {@code setScoreHigh} (whole numbers; null: blank; not dated),
+     * then the score log switch when {@code setScoreLog} (on, or blank for off; not dated — anything else refused before
+     * anything is saved). Each
      * dated setting (all but the policy date and the period numbering date) is recorded from its
      * from-date in {@code from}, by key, or from the sheet's today when none is given.
      */
@@ -208,11 +210,12 @@ public class SettingsService {
             BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter, boolean setReviewSla,
             Integer reviewSla, boolean setProofKinds, String proofKinds, boolean setDefaultGrade, String defaultGrade,
             Map<String, BigDecimal> gradeClerkLimit, boolean setScoreMid, Integer scoreMid,
-            boolean setScoreHigh, Integer scoreHigh) {
+            boolean setScoreHigh, Integer scoreHigh, boolean setScoreLog, String scoreLog) {
         Sheet saved = sheets.load(sheetId, user);
         String roundingValue = setRounding ? roundingValue(rounding) : null;
         String proofKindsValue = setProofKinds ? proofKindsValue(proofKinds) : null;
         String defaultGradeValue = setDefaultGrade ? defaultGradeValue(defaultGrade) : null;
+        String scoreLogValue = setScoreLog ? scoreLogValue(scoreLog) : null;
         if (setParent) {
             checkParent(sheetId, parent);
         }
@@ -333,6 +336,9 @@ public class SettingsService {
         }
         if (setScoreHigh) {
             saved = setScoreThreshold(sheetId, user, Sheet.SCORE_HIGH, scoreHigh);
+        }
+        if (setScoreLog) {
+            saved = setScoreLog(sheetId, user, scoreLogValue);
         }
         return saved;
     }
@@ -522,6 +528,26 @@ public class SettingsService {
         String value = threshold == null ? null : String.valueOf(threshold);
         return sheets.record(sheetId, user, key, null, value, false, () -> audit.change(
                 "SETTING_CHANGED", sheetId, user, "key=" + key, "value=" + (value == null ? "" : value)));
+    }
+
+    /**
+     * Switch the sheet's score log ("on"; null or blank: off). Not dated; no figure moves. Anything
+     * else is refused (400) before anything is saved.
+     */
+    @Transactional
+    public Sheet setScoreLog(String sheetId, String user, String scoreLog) {
+        String value = scoreLogValue(scoreLog);
+        return sheets.record(sheetId, user, Sheet.SCORE_LOG, null, value, false, () -> audit.change(
+                "SETTING_CHANGED", sheetId, user, "key=" + Sheet.SCORE_LOG, "value=" + (value == null ? "" : value)));
+    }
+
+    /** The score log switch as it is recorded: "on", or null (off) for blank; anything else refused (400). */
+    private static String scoreLogValue(String scoreLog) {
+        String value = scoreLog == null || scoreLog.isBlank() ? null : scoreLog.trim();
+        if (value != null && !"on".equals(value)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "score-log is on or blank");
+        }
+        return value;
     }
 
     /** Change the sheet's escalation gap in days (null: off). Not dated; no figure moves. */

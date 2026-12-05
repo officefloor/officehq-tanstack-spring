@@ -135,6 +135,11 @@ function SettingsPanel() {
         <span data-testid="setting-score-high-current">{settings.data?.scoreHigh ?? ''}</span>
         {settings.data && (settings.data.scoreHigh ?? null) === null && ' (blank)'}
       </p>
+      <p>
+        Score log:{' '}
+        <span data-testid="setting-score-log-current">{settings.data?.scoreLog ?? ''}</span>
+        {settings.data && (settings.data.scoreLog ?? null) === null && ' (off)'}
+      </p>
       {GRADES.map((g) => (
         <p key={`grace-${g}`}>
           Grace days in force for grade {g}:{' '}
@@ -201,9 +206,9 @@ function SettingsPanel() {
 
 // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
 // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; reviewSla: boolean; scoreMid: boolean; scoreHigh: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean; proofKinds: boolean; defaultGrade: boolean };
+type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; reviewSla: boolean; scoreMid: boolean; scoreHigh: boolean; scoreLog: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean; proofKinds: boolean; defaultGrade: boolean };
 
-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, reviewSla: false, scoreMid: false, scoreHigh: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false, proofKinds: false, defaultGrade: false };
+const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, reviewSla: false, scoreMid: false, scoreHigh: false, scoreLog: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false, proofKinds: false, defaultGrade: false };
 
 function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
@@ -226,6 +231,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [reviewSla, setReviewSla] = useState('');
   const [scoreMid, setScoreMid] = useState('');
   const [scoreHigh, setScoreHigh] = useState('');
+  const [scoreLog, setScoreLog] = useState('');
   const [noteThreshold, setNoteThreshold] = useState('');
   const [reviewThreshold, setReviewThreshold] = useState('');
   const [entryDate, setEntryDate] = useState('');
@@ -264,6 +270,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setReviewSla('');
       setScoreMid('');
       setScoreHigh('');
+      setScoreLog('');
       setNoteThreshold('');
       setReviewThreshold('');
       setEntryDate('');
@@ -434,6 +441,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       change.scoreHigh = sh;
+    }
+    const sl = scoreLog.trim();
+    if (touched.scoreLog) {
+      if (sl !== '' && sl !== 'on') {
+        setError('The score log is on, or blank for off.');
+        return;
+      }
+      change.scoreLog = sl;
     }
     const nt = noteThreshold.trim();
     if (touched.noteThreshold) {
@@ -869,6 +884,20 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setScoreHigh(e.target.value);
             touch('scoreHigh');
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Score log{' '}
+        <input
+          data-testid="setting-score-log"
+          placeholder="off"
+          value={scoreLog}
+          onFocus={() => touch('scoreLog')}
+          onChange={(e) => {
+            setScoreLog(e.target.value);
+            touch('scoreLog');
             setError('');
           }}
         />

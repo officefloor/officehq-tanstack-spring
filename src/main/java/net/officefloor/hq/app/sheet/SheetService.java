@@ -109,7 +109,8 @@ public class SheetService {
 
     /**
      * Change the sheet's today; {@code then} runs once the new today is set, before how the sheet's
-     * figures moved is audited. When the today actually changes, one SNAPSHOT line per person (in
+     * figures moved is audited. When the today actually changes and the score log is on, one SCORE
+     * line per person (in list order) first records their score on the day being left; then one SNAPSHOT line per person (in
      * list order) first records their due-total as it stood on the day being left, and the same
      * is stored as the person's snapshot line. The lines are stored once the new today is in place,
      * so the as-of view of the day being left (as it stood at its end) has not got them yet.
@@ -121,6 +122,10 @@ public class SheetService {
         java.util.List<PersonSnapshot> lines = new java.util.ArrayList<>();
         if (!today.equals(sheet.getToday())) {
             LocalDate leaving = sheet.getToday();
+            if (sheet.isScoreLog()) {
+                rollup.scores(id).values().forEach(
+                        sc -> audit.change("SCORE", id, user, "name=" + sc.name(), "score=" + sc.score()));
+            }
             before.people().forEach((personId, f) -> {
                 audit.change("SNAPSHOT", id, user, "name=" + f.name(), "due-total=" + f.dueTotal());
                 lines.add(new PersonSnapshot(id, personId, leaving, f.dueTotal()));

@@ -68,7 +68,7 @@ public class SettingsController {
      *  defaultGrade is the sheet's default grade (A, B or C), null when blank (A); not dated.
      *  gradeClerkLimit is, by grade (A, B, C), the grade's own clerk limit in force (two decimals), null for none
      *  (the sheet's applies). scoreMid and scoreHigh are the score thresholds (whole numbers), null when
-     *  blank; not dated. */
+     *  blank; not dated. scoreLog is "on" while the score log is on, null when blank; not dated. */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedView>> dated, String proofThreshold, Map<String, String> permissions,
@@ -76,7 +76,7 @@ public class SettingsController {
             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter,
             Integer reviewSla, String proofKinds, String defaultGrade, Map<String, String> gradeClerkLimit,
-            Integer scoreMid, Integer scoreHigh) {
+            Integer scoreMid, Integer scoreHigh, String scoreLog) {
     }
 
     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
@@ -157,7 +157,8 @@ public class SettingsController {
             @Size(max = 10) String defaultGrade, boolean changeDefaultGrade,
             Map<String, @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal> gradeClerkLimit,
             @Min(-1000000000) @Max(1000000000) Integer scoreMid, boolean changeScoreMid,
-            @Min(-1000000000) @Max(1000000000) Integer scoreHigh, boolean changeScoreHigh) {
+            @Min(-1000000000) @Max(1000000000) Integer scoreHigh, boolean changeScoreHigh,
+            @Size(max = 10) String scoreLog, boolean changeScoreLog) {
     }
 
     private final SettingsService service;
@@ -250,7 +251,8 @@ public class SettingsController {
                 request.reviewThreshold(), request.changeEscalateAfter(), request.escalateAfter(),
                 request.changeReviewSla(), request.reviewSla(), request.changeProofKinds(), request.proofKinds(),
                 request.changeDefaultGrade(), request.defaultGrade(), gradeClerkLimit,
-                request.changeScoreMid(), request.scoreMid(), request.changeScoreHigh(), request.scoreHigh());
+                request.changeScoreMid(), request.scoreMid(), request.changeScoreHigh(), request.scoreHigh(),
+                request.changeScoreLog(), request.scoreLog());
         if (!permissions.isEmpty()) {
             saved = service.savePermissions(sheetId, u, permissions);
         }
@@ -297,7 +299,8 @@ public class SettingsController {
                 alertThreshold == null ? null : alertThreshold.toPlainString(), s.getRounding(),
                 reviewThreshold == null ? null : reviewThreshold.toPlainString(), s.getEscalateAfter(),
                 s.getReviewSla(), s.getProofKinds().isEmpty() ? null : String.join(",", s.getProofKinds()),
-                s.getDefaultGradeSet(), gradeClerkLimit, s.getScoreMid(), s.getScoreHigh());
+                s.getDefaultGradeSet(), gradeClerkLimit, s.getScoreMid(), s.getScoreHigh(),
+                s.isScoreLog() ? "on" : null);
     }
 
     private static Map<String, String> permissions(Sheet s) {

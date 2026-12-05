@@ -121,6 +121,49 @@ public class RollupService {
     }
 
     /**
+     * Each person's score (by person id, in list order) as the screen shows it, by the sheet's today:
+     * the due of their counting SETTLED claims (in cents) / 100 points, minus 5 per counting overdue
+     * claim, rounded half to even to a whole number.
+     */
+    public Map<Long, Score> scores(String sheetId) {
+        Map<Long, Score> scores = new LinkedHashMap<>();
+        Sheet sheet = sheets.findById(sheetId).orElse(null);
+        if (sheet == null) {
+            return scores;
+        }
+        LocalDate today = sheet.getToday();
+        List<Rate> sheetRates = rateChain.of(sheetId);
+        List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+        for (Person p : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
+            long settled = 0;
+            long overdue = 0;
+            for (Claim c : sheetClaims) {
+                if (!c.getPersonId().equals(p.getId()) || !p.counts(c, today)) {
+                    continue;
+                }
+                if (isOverdue(c, today, sheet.lateFrom(c.getDueBy(), p.gradeOn(c.getDate()), c.getDate()))) {
+                    overdue++;
+                }
+                if (c.getStatus() == ClaimStatus.SETTLED) {
+                    BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c,
+                            p.gradeOn(c.getDate()));
+                    if (figure != null) {
+                        settled += cents(figure);
+                    }
+                }
+            }
+            long score = BigDecimal.valueOf(settled - 50000 * overdue)
+                    .divide(BigDecimal.valueOf(10000), 0, RoundingMode.HALF_EVEN).longValueExact();
+            scores.put(p.getId(), new Score(p.getName(), score));
+        }
+        return scores;
+    }
+
+    /** A person's score. */
+    public record Score(String name, long score) {
+    }
+
+    /**
      * How many of the sheet's counting claims are overdue (as the overdue count the screen shows:
      * every person's, n/a figures included), by the sheet's today.
      */
