@@ -100,7 +100,9 @@ public class Claim {
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 
-    /** The business-day terms the due-by was fixed with; a holiday added later re-fixes it with these. */
+    /** The business-day terms the due-by was fixed with; a holiday added later re-fixes it with these. Null when
+     *  there are none to re-fix it with: a claim stored before they were kept, or one whose due-by a steward set
+     *  directly (it stays as set). */
     @Column(name = "due_terms")
     private Integer dueTerms;
 
@@ -630,6 +632,12 @@ public class Claim {
     /** Re-fix the due-by (a holiday was added): worked out again over the sheet's holidays now. */
     public void refixDueBy(LocalDate dueBy) {
         this.dueBy = dueBy;
+    }
+
+    /** A steward sets the due-by directly: it stays as set, so a holiday added later does not re-fix it. */
+    public void setDueBy(LocalDate dueBy) {
+        this.dueBy = dueBy;
+        this.dueTerms = null;
     }
 
     public LocalDate getDate() {

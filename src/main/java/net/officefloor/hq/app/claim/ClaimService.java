@@ -1328,6 +1328,37 @@ public class ClaimService {
     }
 
     /**
+     * A steward sets a DRAFT, OPEN or PENDING claim's due-by directly (CLAIM_DUE_BY_SET, ending old=&lt;old due-by&gt;
+     * new=&lt;new&gt;). It stays as set: a holiday added later does not move it; overdue, the late charge, grace and
+     * the claim's period follow it. Refused (403) for anyone but a steward; (409) for a claim in any other status,
+     * or when its old or new due-by is inside a closed period.
+     */
+    @Transactional
+    public Claim setDueBy(String sheetId, String user, long id, LocalDate dueBy) {
+        sheets.load(sheetId, user);
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can set a claim's due-by");
+        }
+        if (claim.getStatus() != ClaimStatus.DRAFT && !claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only a DRAFT, OPEN or PENDING claim's due-by can be set; this one is " + claim.getStatus());
+        }
+        periods.requireOpen(sheetId, claim.getDueBy());
+        periods.requireOpen(sheetId, dueBy);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        LocalDate old = claim.getDueBy();
+        claim.setDueBy(dueBy);
+        Claim set = claims.saveAndFlush(claim);
+        record("CLAIM_DUE_BY_SET", user, person, set, set.getNumber(), "old=" + old, "new=" + dueBy);
+        rollup.audit(sheetId, user, before);
+        return set;
+    }
+
+    /**
      * A steward waives an OPEN or PENDING claim's late charge: it bears none from then on, whatever its
      * overdue state (CLAIM_WAIVED). Refused (403) for anyone but a steward; (409) for a claim not OPEN
      * or PENDING, or one already waived.

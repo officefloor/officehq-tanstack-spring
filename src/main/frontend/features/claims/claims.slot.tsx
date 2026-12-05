@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, useRates, claimRate } from '../rates/ratesQuery';
-import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, type ProofKind, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, assignReviewClaim, shareClaim, redateClaim, remindClaim, waiveClaim, holdClaim, splitClaim, settlePartClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
+import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, type ProofKind, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, assignReviewClaim, shareClaim, redateClaim, setClaimDueBy, remindClaim, waiveClaim, holdClaim, splitClaim, settlePartClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
@@ -344,6 +344,7 @@ function ClaimStatusActions({
   const [splitAmount, setSplitAmount] = useState('');
   const [partAmount, setPartAmount] = useState('');
   const [redateTo, setRedateTo] = useState('');
+  const [dueByTo, setDueByTo] = useState('');
   const [commentText, setCommentText] = useState('');
   const [lineLabel, setLineLabel] = useState('');
   const [lineQty, setLineQty] = useState('');
@@ -617,6 +618,22 @@ function ClaimStatusActions({
           : claim.status !== 'OPEN' && claim.status !== 'PENDING'
             ? `A ${claim.status} claim cannot be re-dated; only an OPEN or PENDING one can.`
             : "This claim cannot be re-dated to that date (a closed period, or after the person's retirement).",
+      ),
+  });
+
+  const setDueBy = useSingleMutation({
+    mutationFn: (date: string) => setClaimDueBy(sheetId, claim.id, date, user),
+    onSuccess: () => {
+      setDueByTo('');
+      return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? "Only a steward can set a claim's due-by."
+          : claim.status !== 'DRAFT' && claim.status !== 'OPEN' && claim.status !== 'PENDING'
+            ? `A ${claim.status} claim's due-by cannot be set; only a DRAFT, OPEN or PENDING one's can.`
+            : "This claim's due-by cannot be set to that date (a closed period).",
       ),
   });
 
@@ -972,6 +989,33 @@ function ClaimStatusActions({
         }}
       >
         Re-date
+      </button>{' '}
+      <input
+        type="date"
+        data-testid="claim-due-by-new"
+        aria-label="New due-by"
+        value={dueByTo}
+        onChange={(e) => {
+          setDueByTo(e.target.value);
+          setError('');
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-set-due-by"
+        disabled={setDueBy.isPending}
+        onClick={() => {
+          setError('');
+          onAct();
+          const date = dueByTo.trim();
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+            setError('Choose the new due-by for the claim.');
+            return;
+          }
+          setDueBy.mutate(date);
+        }}
+      >
+        Set due-by
       </button>{' '}
       <input
         type="text"

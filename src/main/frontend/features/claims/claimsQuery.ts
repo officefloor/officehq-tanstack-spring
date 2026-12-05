@@ -200,6 +200,12 @@ export function holdClaim(sheetId: string, id: number, user: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/hold`, {}, user);
 }
 
+/** Set a DRAFT, OPEN or PENDING claim's due-by directly (a steward); it stays as set, a holiday added later does not move it.
+ *  Refused (403) for anyone else, (409) for any other status or a due-by inside a closed period. */
+export function setClaimDueBy(sheetId: string, id: number, dueBy: string, user: string) {
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/due-by`, { dueBy }, user);
+}
+
 /** Waive an OPEN or PENDING claim's late charge (a steward); refused (403) for anyone else, (409) for any other status or a claim already waived. */
 export function waiveClaim(sheetId: string, id: number, user: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/waive`, {}, user);

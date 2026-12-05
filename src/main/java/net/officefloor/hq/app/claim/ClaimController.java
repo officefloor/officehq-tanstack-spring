@@ -515,6 +515,20 @@ public class ClaimController {
         return view(service.redate(sheetId, userOf(user), id, request.date()));
     }
 
+    /** The due-by a steward sets on a claim directly. */
+    public record DueByRequest(@NotNull LocalDate dueBy) {
+    }
+
+    /** Set the due-by of a DRAFT, OPEN or PENDING claim directly (a steward). */
+    @PostMapping("/claims/{id}/due-by")
+    public ClaimView setDueBy(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid DueByRequest request) {
+        return view(service.setDueBy(sheetId, userOf(user), id, request.dueBy()));
+    }
+
     /** Hold an OPEN or PENDING claim, or release it when held. */
     @PostMapping("/claims/{id}/hold")
     public ClaimView hold(
