@@ -82,7 +82,10 @@ public class RollupService {
                 if (!c.getPersonId().equals(p.getId()) || !p.counts(c, today)) {
                     continue;
                 }
-                claimed += cents(c.getAmount());
+                if (!c.isCorrection()) {
+                    // claimed leaves out the claims that correct another
+                    claimed += cents(c.getAmount());
+                }
                 BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c, p.gradeOn(c.getDate()));
                 if (figure == null) {
                     continue;

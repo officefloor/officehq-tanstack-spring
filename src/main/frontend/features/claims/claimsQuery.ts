@@ -251,9 +251,10 @@ export function formatCents(cents: number): string {
 }
 
 /** The sum of the counting (OPEN, PENDING and SETTLED) claims' amounts, with two decimals, leaving out the
- *  open claims dated within a hold of their person and the claims deferred as of the sheet's today. */
+ *  open claims dated within a hold of their person, the claims deferred as of the sheet's today, and
+ *  the claims that correct another (corrections). */
 export function claimed(claims: Claim[], held: Holds, today: string): string {
-  return formatCents(claims.filter((c) => countsLive(c, held, today)).reduce((sum, c) => sum + toCents(c.amount), 0));
+  return formatCents(claims.filter((c) => countsLive(c, held, today) && !isCorrection(c)).reduce((sum, c) => sum + toCents(c.amount), 0));
 }
 
 /** Open the given claims together, in list order; those that cannot be opened are left as they are. */
