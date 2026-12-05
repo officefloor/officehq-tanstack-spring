@@ -252,6 +252,15 @@ public class Person {
         grades.add(new DatedGrade(from, grade));
     }
 
+    /** Every grade record on {@code from}, whatever its from-date, becomes {@code into} (a grade merge). */
+    public void regrade(String from, String into) {
+        for (DatedGrade g : grades) {
+            if (from.equals(g.getGrade())) {
+                g.setGrade(into);
+            }
+        }
+    }
+
     /** The person's aliases, sorted as names are compared. */
     public List<String> getAliases() {
         return aliases.stream()

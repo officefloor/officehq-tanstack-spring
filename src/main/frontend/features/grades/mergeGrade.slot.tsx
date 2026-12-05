@@ -9,7 +9,8 @@ import { mergeGrade } from './gradesQuery';
 import { useSheetGrades } from './gradesQuery';
 
 // "Merge grade" (a steward): everyone whose grade in force today is the merged grade is given the
-// other from the sheet's today, and the panel shows how many were. The same grade twice, or anyone
+// other from the sheet's today, and retroactively every grade record of theirs on the merged grade
+// becomes the other (so all their claims use its rates); the panel shows how many were moved. The same grade twice, or anyone
 // but a steward, is refused (the grade error) and changes nothing. The count is cleared while a new
 // press runs, and when the sheet changes.
 function MergeGrade() {

@@ -338,8 +338,9 @@ public class PersonService {
      * A steward merges one grade into another: every person whose grade in force on the sheet's today
      * is {@code from} is given {@code into} from the sheet's today, in list order, each exactly as
      * saving the person form with that grade would (PERSON_EDITED and how the figures moved), after
-     * GRADE_MERGED; then how the sheet's figures moved over the whole merge is audited. Refused (403)
-     * for anyone but a steward, (400) for a grade that is not A, B or C, and (409) for the same grade
+     * GRADE_MERGED; the merge is retroactive, so every grade record of theirs on {@code from}, whatever
+     * its date, then becomes {@code into} (frozen figures and those bound by a statement are kept);
+     * then how the sheet's figures moved over the whole merge is audited. Refused (403) for anyone but a steward, (400) for a grade that is not A, B or C, and (409) for the same grade
      * twice. Returns how many people were given the other grade.
      */
     @Transactional
@@ -362,6 +363,10 @@ public class PersonService {
                 .toList();
         for (Person p : on) {
             update(sheetId, user, p.getId(), p.getVersion(), p.getName(), into, null, p.getTerms(), p.getContact());
+            // the merge is retroactive: every grade record of theirs on the merged grade becomes the other
+            Person moved = people.findByIdAndSheetId(p.getId(), sheetId).orElseThrow();
+            moved.regrade(from, into);
+            save(moved);
         }
         rollup.audit(sheetId, user, before);
         return on.size();
