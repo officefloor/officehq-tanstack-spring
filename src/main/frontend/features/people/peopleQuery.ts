@@ -157,6 +157,11 @@ export function bulkRetire(sheetId: string, ids: number[], from: string, user: s
   return postJson<{ retired: number }>(`${base(sheetId)}/bulk-retire`, { ids, from: from === '' ? null : from }, user);
 }
 
+/** Hold the selected people from a date ('' for the sheet's today) to a date ('' open-ended), in list order; how many were held. */
+export function bulkHold(sheetId: string, ids: number[], from: string, to: string, user: string) {
+  return postJson<{ held: number }>(`${base(sheetId)}/bulk-hold`, { ids, from: from === '' ? null : from, to: to === '' ? null : to }, user);
+}
+
 /** A steward merges the person into another; refused for anyone else, the same person, or either retired. */
 export function mergePerson(sheetId: string, id: number, intoId: number, user: string) {
   return postJson<Person>(`${base(sheetId)}/${id}/merge`, { intoId }, user);

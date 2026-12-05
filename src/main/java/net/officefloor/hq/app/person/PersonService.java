@@ -398,6 +398,36 @@ public class PersonService {
     }
 
     /**
+     * Hold the selected people from a date (null: the sheet's today) to a date (null: open-ended), in
+     * list order, each exactly as the row's hold would: auditing PERSON_HELD and how the figures moved.
+     * Refused (404), changing nothing, when one of them is not on the sheet, and (400) when the hold
+     * ends before it starts. Returns how many were held.
+     */
+    @Transactional
+    public int bulkHold(String sheetId, String user, List<Long> ids, LocalDate from, LocalDate to) {
+        sheets.load(sheetId, user);
+        Set<Long> selected = new LinkedHashSet<>(ids);
+        List<Person> chosen = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId).stream()
+                .filter(p -> selected.contains(p.getId()))
+                .toList();
+        if (chosen.size() != selected.size()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person");
+        }
+        if (settings.isViewer(sheetId, user) || sheets.isArchived(sheetId)) {
+            // a viewer's press, or any on an archived sheet, goes through with nothing done: no one is held
+            return 0;
+        }
+        LocalDate start = from == null ? sheets.today(sheetId, user) : from;
+        if (to != null && to.isBefore(start)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A hold cannot end before it starts");
+        }
+        for (Person p : chosen) {
+            hold(sheetId, user, p.getId(), from, to);
+        }
+        return chosen.size();
+    }
+
+    /**
      * Move the person one place up (towards the top) or down the list, swapping places with the
      * person there, auditing PERSON_MOVED with their new place (counting from 1). Refused (422),
      * changing nothing, for the top person moving up or the bottom one moving down.

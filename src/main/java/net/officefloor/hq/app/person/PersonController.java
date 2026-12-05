@@ -153,6 +153,18 @@ public class PersonController {
     public record BulkRetireView(int retired) {
     }
 
+    /** A bulk hold: the selected people, the hold's from-date (blank for the sheet's today) and its
+     *  to-date (blank: open-ended). */
+    public record BulkHoldRequest(
+            @NotNull @Size(max = 10000) List<@NotNull Long> ids,
+            LocalDate from,
+            LocalDate to) {
+    }
+
+    /** How a bulk hold went: how many people were held. */
+    public record BulkHoldView(int held) {
+    }
+
     /** A merge: the id of the person the merged one is merged into. */
     public record MergeRequest(@NotNull Long intoId) {
     }
@@ -256,6 +268,16 @@ public class PersonController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid BulkRetireRequest request) {
         return new BulkRetireView(service.bulkRetire(sheetId, userOf(user), request.ids(), request.from()));
+    }
+
+    /** Hold the selected people from a date to a date, in list order, each exactly as the row's hold would. */
+    @ViewerCounts
+    @PostMapping("/bulk-hold")
+    public BulkHoldView bulkHold(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody @Valid BulkHoldRequest request) {
+        return new BulkHoldView(service.bulkHold(sheetId, userOf(user), request.ids(), request.from(), request.to()));
     }
 
     @PostMapping("/{id}/retire")
