@@ -425,6 +425,7 @@ public class ClaimService {
         } else if (next == ClaimStatus.REVIEW) {
             // numbered only once a steward's review opens it
             claim.openedBy(user);
+            claim.sentToReviewOn(sheets.today(sheetId, user));
         } else if (next == ClaimStatus.SETTLED) {
             claim.fixDue(settling);
         } else if (next == ClaimStatus.VOID) {

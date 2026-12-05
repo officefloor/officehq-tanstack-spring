@@ -113,6 +113,11 @@ function SettingsPanel() {
         <span data-testid="setting-escalate-after-current">{settings.data?.escalateAfter ?? ''}</span>
         {settings.data && (settings.data.escalateAfter ?? null) === null && ' (off)'}
       </p>
+      <p>
+        Review SLA (days):{' '}
+        <span data-testid="setting-review-sla-current">{settings.data?.reviewSla ?? ''}</span>
+        {settings.data && (settings.data.reviewSla ?? null) === null && ' (none)'}
+      </p>
       {GRADES.map((g) => (
         <p key={`grace-${g}`}>
           Grace days in force for grade {g}:{' '}
@@ -171,9 +176,9 @@ function SettingsPanel() {
 
 // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
 // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean };
+type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; reviewSla: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean };
 
-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false };
+const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, reviewSla: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false };
 
 function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
@@ -192,6 +197,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [proofThreshold, setProofThreshold] = useState('');
   const [graceDays, setGraceDays] = useState('');
   const [escalateAfter, setEscalateAfter] = useState('');
+  const [reviewSla, setReviewSla] = useState('');
   const [noteThreshold, setNoteThreshold] = useState('');
   const [reviewThreshold, setReviewThreshold] = useState('');
   const [entryDate, setEntryDate] = useState('');
@@ -224,6 +230,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setProofThreshold('');
       setGraceDays('');
       setEscalateAfter('');
+      setReviewSla('');
       setNoteThreshold('');
       setReviewThreshold('');
       setEntryDate('');
@@ -358,6 +365,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       change.escalateAfter = ea;
+    }
+    const rs = reviewSla.trim();
+    if (touched.reviewSla) {
+      if (rs !== '' && !GRACE_DAYS.test(rs)) {
+        setError('A review SLA is a whole number of days, 0 or more, or blank for none.');
+        return;
+      }
+      change.reviewSla = rs;
     }
     const nt = noteThreshold.trim();
     if (touched.noteThreshold) {
@@ -713,6 +728,21 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setEscalateAfter(e.target.value);
             touch('escalateAfter');
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Review SLA (days){' '}
+        <input
+          data-testid="setting-review-sla"
+          inputMode="numeric"
+          placeholder="none"
+          value={reviewSla}
+          onFocus={() => touch('reviewSla')}
+          onChange={(e) => {
+            setReviewSla(e.target.value);
+            touch('reviewSla');
             setError('');
           }}
         />

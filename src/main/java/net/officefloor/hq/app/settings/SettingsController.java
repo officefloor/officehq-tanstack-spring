@@ -63,13 +63,14 @@ public class SettingsController {
      *  sheet's fiscal year starts in, 1 unless set; not dated. alertThreshold carries two decimals, null for off; not dated.
      *  rounding is the rounding mode in force (half-up or half-even), null for none. reviewThreshold carries
      *  two decimals, null for none (dated, key review-threshold). escalateAfter is the escalation gap in
-     *  days, null when off; not dated. */
+     *  days, null when off; not dated. reviewSla is the review SLA in days, null for none; not dated. */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedView>> dated, String proofThreshold, Map<String, String> permissions,
             Integer graceDays, String noteThreshold, String entryDate, Map<String, Integer> gradeGrace,
             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
-            String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter) {
+            String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter,
+            Integer reviewSla) {
     }
 
     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
@@ -107,6 +108,7 @@ public class SettingsController {
      * rounding (half-up or half-even; anything else refused), or null/blank for none — changed only when
      * changeRounding is true; dated (key rounding).
      * escalateAfter (whole days, 0 or more), or null for off — changed only when changeEscalateAfter is true; not dated.
+     * reviewSla (whole days, 0 or more), or null for none — changed only when changeReviewSla is true; not dated.
      */
     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
             boolean keepClerkLimit,
@@ -135,7 +137,8 @@ public class SettingsController {
             @Size(max = 40) String rounding, boolean changeRounding,
             @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal reviewThreshold,
             boolean changeReviewThreshold,
-            @Min(0) @Max(36500) Integer escalateAfter, boolean changeEscalateAfter) {
+            @Min(0) @Max(36500) Integer escalateAfter, boolean changeEscalateAfter,
+            @Min(0) @Max(36500) Integer reviewSla, boolean changeReviewSla) {
     }
 
     private final SettingsService service;
@@ -218,7 +221,8 @@ public class SettingsController {
                 request.changeParent(), request.parent(), request.changeFiscalStartMonth(),
                 request.fiscalStartMonth(), request.changeAlertThreshold(), request.alertThreshold(),
                 request.changeRounding(), request.rounding(), request.changeReviewThreshold(),
-                request.reviewThreshold(), request.changeEscalateAfter(), request.escalateAfter());
+                request.reviewThreshold(), request.changeEscalateAfter(), request.escalateAfter(),
+                request.changeReviewSla(), request.reviewSla());
         if (!permissions.isEmpty()) {
             saved = service.savePermissions(sheetId, u, permissions);
         }
@@ -258,7 +262,8 @@ public class SettingsController {
                 entryDate == null ? null : entryDate.toString(), gradeGrace, gradeProofThreshold,
                 pot == null ? null : pot.toPlainString(), s.getParent(), s.getFiscalStartMonth(),
                 alertThreshold == null ? null : alertThreshold.toPlainString(), s.getRounding(),
-                reviewThreshold == null ? null : reviewThreshold.toPlainString(), s.getEscalateAfter());
+                reviewThreshold == null ? null : reviewThreshold.toPlainString(), s.getEscalateAfter(),
+                s.getReviewSla());
     }
 
     private static Map<String, String> permissions(Sheet s) {

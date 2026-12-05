@@ -183,7 +183,8 @@ public class SettingsService {
      * alert threshold when {@code setAlertThreshold} (null: off; not dated), then the rounding mode when
      * {@code setRounding} (half-up or half-even; blank: none; anything else refused before anything is saved), then the
      * review threshold when {@code setReviewThreshold} (null: none), then the escalation gap when
-     * {@code setEscalateAfter} (null: off; not dated). Each
+     * {@code setEscalateAfter} (null: off; not dated), then the review SLA when {@code setReviewSla}
+     * (null: none; not dated). Each
      * dated setting (all but the policy date and the period numbering date) is recorded from its
      * from-date in {@code from}, by key, or from the sheet's today when none is given.
      */
@@ -197,7 +198,8 @@ public class SettingsService {
             Map<String, BigDecimal> gradeProofThreshold, boolean setPot, BigDecimal pot, boolean setParent,
             String parent, boolean setFiscalStartMonth, Integer fiscalStartMonth, boolean setAlertThreshold,
             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
-            BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter) {
+            BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter, boolean setReviewSla,
+            Integer reviewSla) {
         Sheet saved = sheets.load(sheetId, user);
         String roundingValue = setRounding ? roundingValue(rounding) : null;
         if (setParent) {
@@ -296,6 +298,9 @@ public class SettingsService {
         }
         if (setEscalateAfter) {
             saved = setEscalateAfter(sheetId, user, escalateAfter);
+        }
+        if (setReviewSla) {
+            saved = setReviewSla(sheetId, user, reviewSla);
         }
         return saved;
     }
@@ -419,6 +424,14 @@ public class SettingsService {
         String value = graceDays == null ? null : String.valueOf(graceDays);
         return sheets.record(sheetId, user, Sheet.GRACE_DAYS, null, value, false, () -> audit.change(
                 "SETTING_CHANGED", sheetId, user, "key=" + Sheet.GRACE_DAYS, "value=" + (value == null ? "" : value)));
+    }
+
+    /** Change the sheet's review SLA in days (null: none). Not dated; no figure moves. */
+    @Transactional
+    public Sheet setReviewSla(String sheetId, String user, Integer reviewSla) {
+        String value = reviewSla == null ? null : String.valueOf(reviewSla);
+        return sheets.record(sheetId, user, Sheet.REVIEW_SLA, null, value, false, () -> audit.change(
+                "SETTING_CHANGED", sheetId, user, "key=" + Sheet.REVIEW_SLA, "value=" + (value == null ? "" : value)));
     }
 
     /** Change the sheet's escalation gap in days (null: off). Not dated; no figure moves. */

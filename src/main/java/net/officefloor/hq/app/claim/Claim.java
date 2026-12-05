@@ -103,6 +103,10 @@ public class Claim {
     @Column(name = "reminded_on")
     private LocalDate remindedOn;
 
+    /** The sheet's today when the claim last went to REVIEW (its review day); null when it never has. */
+    @Column(name = "review_day")
+    private LocalDate reviewDay;
+
     /** Whether a reminder has escalated the claim; a claim is escalated at most once. */
     @Column(name = "escalated", nullable = false)
     private boolean escalated;
@@ -274,6 +278,16 @@ public class Claim {
         return remindedOn;
     }
 
+    /** Record the sheet's today the claim went to REVIEW. */
+    public void sentToReviewOn(LocalDate day) {
+        this.reviewDay = day;
+    }
+
+    /** The sheet's today when the claim last went to REVIEW; null when it never has. */
+    public LocalDate getReviewDay() {
+        return reviewDay;
+    }
+
     /** Mark the claim escalated. */
     public void escalate() {
         this.escalated = true;
@@ -336,6 +350,7 @@ public class Claim {
         c.deferredUntil = deferredUntil;
         c.remindedOn = remindedOn;
         c.escalated = escalated;
+        c.reviewDay = reviewDay;
         c.proofs = proofs;
         c.splitFrom = splitFrom;
         c.lateEntry = lateEntry;

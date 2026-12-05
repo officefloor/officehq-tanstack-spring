@@ -81,6 +81,17 @@ public class Sheet {
         return inForce(ESCALATE_AFTER, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
     }
 
+    /** The review SLA key: not dated; blank (none) is no SLA. */
+    public static final String REVIEW_SLA = "review-sla";
+
+    /**
+     * The sheet's review SLA in days: a REVIEW claim whose review day plus these days is before the
+     * sheet's today is late for review; null when none.
+     */
+    public Integer getReviewSla() {
+        return inForce(REVIEW_SLA, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
+    }
+
     /** The entry date key: not dated; blank (none) is off. */
     public static final String ENTRY_DATE = "entry-date";
 

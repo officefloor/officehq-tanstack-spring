@@ -8,7 +8,8 @@ import { usePeriods } from '../periods/periodsQuery';
 import { dueTotal } from '../rates/dueTotal';
 import { NA, useRates } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
-import { useFloor, useLate } from '../settings/settingsQuery';
+import { useFloor, useLate, useReviewSla } from '../settings/settingsQuery';
+import { reviewLateCount } from '../claims/reviewLate';
 import { useSheet } from '../sheet/sheetQuery';
 import { useVoidReasons } from '../voidReasons/voidReasonsQuery';
 
@@ -39,6 +40,7 @@ function Summary() {
   const periods = usePeriods(sheetId, user, sheet.isSuccess);
   const floor = useFloor(sheetId, user, sheet.isSuccess);
   const late = useLate(sheetId, user, sheet.isSuccess);
+  const reviewSla = useReviewSla(sheetId, user, sheet.isSuccess);
   const voidReasons = useVoidReasons(sheetId, user, sheet.isSuccess);
 
   if (!user || !sheet.data) return null;
@@ -140,6 +142,12 @@ function Summary() {
               </td>
             </tr>
           ))}
+          <tr data-testid="summary-review-late">
+            <td>Late for review</td>
+            <td data-testid="summary-review-late-count">
+              {claims.data && today && reviewSla !== undefined ? String(reviewLateCount(claims.data, today, reviewSla)) : ''}
+            </td>
+          </tr>
         </tbody>
       </table>
       <table>

@@ -11,7 +11,8 @@ import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, claimAction, c
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
-import { useFloor, useLate, useRoles } from '../settings/settingsQuery';
+import { useFloor, useLate, useReviewSla, useRoles } from '../settings/settingsQuery';
+import { isReviewLate } from './reviewLate';
 import { dueBy, isOverdue } from './overdue';
 import { useSheet, useSheetToday } from '../sheet/sheetQuery';
 import { selectClaim, useSelectedClaims } from './claimSelection';
@@ -32,6 +33,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
   const floor = useFloor(sheetId, user);
   const today = useSheetToday(sheetId, user);
   const late = useLate(sheetId, user);
+  const reviewSla = useReviewSla(sheetId, user);
   const [editingId, setEditingId] = useSearchParam('editClaim', asNumber);
   const roles = useRoles(sheetId, user);
   const sheet = useSheet(sheetId, user);
@@ -203,6 +205,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-batch">{c.batch ?? ''}</span>{' '}
             <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
             <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
+            <span data-testid="claim-review-late">{today && reviewSla !== undefined ? (isReviewLate(c, today, reviewSla) ? 'yes' : 'no') : ''}</span>{' '}
             <ClaimStatusActions
               sheetId={sheetId}
               user={user}
