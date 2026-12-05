@@ -13,7 +13,7 @@ import { fiscalYearOf, useFiscalStartMonth, useFloor, useLate } from '../setting
 import { addPeriod, closePeriod, lockPeriod, softClosePeriod, generateFiscalYear, generatePeriods, generateQuarters, reopenPeriod, periodsKey, usePeriods } from './periodsQuery';
 import type { PeriodInput } from './periodsQuery';
 import type { Period } from './periodsQuery';
-import { periodDueTotal } from './periodDueTotal';
+import { periodClaimsCount, periodDueTotal } from './periodDueTotal';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -50,6 +50,7 @@ function Periods() {
             <th>Closed</th>
             <th>Cap</th>
             <th>Locked</th>
+            <th>Claims</th>
             <th></th>
           </tr>
         </thead>
@@ -66,6 +67,7 @@ function Periods() {
               <td data-testid="period-closed">{p.closed ? (p.soft ? 'soft' : 'yes') : 'no'}</td>
               <td data-testid="period-cap">{p.cap ?? ''}</td>
               <td data-testid="period-locked">{p.locked ? 'yes' : 'no'}</td>
+              <td data-testid="period-claims-count">{claims.data ? periodClaimsCount(p, claims.data) : ''}</td>
               <td>
                 <PeriodActions sheetId={sheetId} user={user} period={p} />
               </td>

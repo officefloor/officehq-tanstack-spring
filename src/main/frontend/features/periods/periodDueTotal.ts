@@ -101,3 +101,9 @@ export function classicPeriodDueTotal(period: Period, people: Person[], claims: 
   }
   return formatCents(cents);
 }
+
+/** How many claims belong to a period (a claim's period is the one containing its due-by), leaving
+ *  out VOID and DELETED claims. */
+export function periodClaimsCount(period: Period, claims: Claim[]): number {
+  return claims.filter((c) => c.dueBy >= period.from && c.dueBy <= period.to && c.status !== 'VOID' && c.status !== 'DELETED').length;
+}
