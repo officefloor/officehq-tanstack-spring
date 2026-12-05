@@ -145,14 +145,22 @@ public class ClaimService {
         return add(sheetId, user, person.getId(), amount, null, "", null, null, null);
     }
 
+    /** A claim as it stood before a paste, for matching the paste's lines against. */
+    private record PastedMatch(Long id, Long personId, ClaimStatus status, LocalDate date, String note,
+            BigDecimal amount) {
+    }
+
     /** The claim form's amount: up to two decimals, negative only for a correction. */
     private static final java.util.regex.Pattern PASTE_AMOUNT = java.util.regex.Pattern.compile("-?\\d{1,13}(\\.\\d{1,2})?");
 
     /**
      * Paste claims: each non-blank line is name,amount,date,note (the date blank for the sheet's
-     * today, the note optional and may hold commas) and adds a DRAFT claim, in order, for the person
-     * on the sheet going by that name. One change: every line is held to exactly the claim form's
-     * rules, and if any is refused (422/404/409) nothing is added and nothing is written.
+     * today, the note optional and may hold commas) for the person on the sheet going by that name.
+     * In order, each line's claim is added and then opened by this user exactly as the open button
+     * would. A line whose date and note match one of the person's claims as they stood before the
+     * paste (never a void or deleted one) updates the newest such DRAFT to its amount instead of adding
+     * one, and opens it; a line whose matches hold no DRAFT is refused. One change: if any line or open
+     * is refused (422/404/409/403) nothing is added and nothing is written. Returns how many lines went through.
      */
     @Transactional
     public int paste(String sheetId, String user, String text) {
@@ -162,6 +170,11 @@ public class ClaimService {
         if (lines.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Paste at least one line");
         }
+        // the claims as they stood before the paste, newest first: two lines of one paste never match each other
+        List<PastedMatch> before = claims.listBySheetId(sheetId).stream()
+                .map(c -> new PastedMatch(c.getId(), c.getPersonId(), c.getStatus(), c.getDate(),
+                        c.getNote() == null ? "" : c.getNote().trim(), c.getAmount()))
+                .toList();
         int n = 0;
         for (String line : lines) {
             n++;
@@ -199,7 +212,32 @@ public class ClaimService {
             Person person = people.findOneGoingBy(sheetId, Person.keyOf(parts[0]))
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
                             "Line " + lineNo + ": no one on the sheet goes by " + parts[0].trim()));
-            add(sheetId, user, person.getId(), new BigDecimal(amountText).setScale(2), date, note, null, ref, null);
+            BigDecimal amount = new BigDecimal(amountText).setScale(2);
+            LocalDate on = date == null ? sheets.entryDate(sheetId, user) : date;
+            final String lineNote = note;
+            // matched against the person's claims as they stood before the paste (never a void or deleted one)
+            List<PastedMatch> matches = before.stream()
+                    .filter(c -> c.personId().equals(person.getId()))
+                    .filter(c -> c.status() != ClaimStatus.VOID && c.status() != ClaimStatus.DELETED)
+                    .filter(c -> on.equals(c.date()) && lineNote.equals(c.note()))
+                    .toList();
+            long id;
+            if (matches.isEmpty()) {
+                id = add(sheetId, user, person.getId(), amount, date, note, null, ref, null).getId();
+            } else {
+                // the newest matching DRAFT (the list is newest first)
+                PastedMatch draft = matches.stream().filter(c -> c.status() == ClaimStatus.DRAFT).findFirst()
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                                "Line " + lineNo + ": it matches a claim of " + person.getName()
+                                        + " that is no longer a DRAFT"));
+                id = draft.id();
+                Claim current = claims.lockByIdAndSheetId(id, sheetId).orElseThrow();
+                if (current.getAmount().compareTo(amount) != 0) {
+                    updateAmount(sheetId, user, id, amount);
+                }
+            }
+            // opened exactly as the open button would
+            moveTo(sheetId, user, id, ClaimStatus.OPEN);
         }
         return n;
     }

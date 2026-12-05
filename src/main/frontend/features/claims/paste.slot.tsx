@@ -8,9 +8,9 @@ import { useSheet, sheetKey } from '../sheet/sheetQuery';
 import { pasteClaims } from './claimsQuery';
 
 // The paste box: lines of name,amount,date,note (date blank for the sheet's today, the note optional
-// and may hold commas) each add a DRAFT claim for the person going by that name. The server checks
-// every line by the claim form's rules first: one refused line refuses the whole paste. Shows how
-// many were added; the count is cleared while a new paste runs.
+// and may hold commas) each add and open a claim for the person going by that name (or update and
+// open their matching DRAFT). One refused line or open refuses the whole paste. Shows how many lines
+// went through; the count is cleared while a new paste runs.
 function PasteClaims() {
   const [user] = useCurrentUser();
   const [sheetId] = useSheetId();
@@ -32,7 +32,7 @@ function PasteClaims() {
       setAdded(r.added);
       await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
     },
-    onError: () => setError('The claims could not be pasted: nothing was added.'),
+    onError: () => setError('The claims could not be pasted: nothing was changed.'),
   });
 
   if (!user || !sheet.data) return null;
@@ -66,7 +66,7 @@ function PasteClaims() {
       </button>{' '}
       {added !== null && (
         <>
-          Added <span data-testid="paste-added">{added}</span>
+          Pasted <span data-testid="paste-added">{added}</span>
         </>
       )}
       {error && (
