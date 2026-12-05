@@ -1,0 +1,64 @@
+{
+  "checkpoint": 225,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp225_grade-merge",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can merge a grade into another (two selects and a button; GRADE_MERGED from=<grade>\ninto=<grade>; the same grade twice, or anyone else, is refused): every person whose grade in force\ntoday is the merged grade is given the other from the sheet's today, each exactly as the person\nform would (PERSON_EDITED and the rollup lines, in list order).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can merge a grade into another (two selects and a button; GRADE_MERGED from=<grade>\ninto=<grade>; the same grade twice, or anyone else, is refused): every person whose grade in force\ntoday is the merged grade is given the other from the sheet's today, each exactly as the person\nform would (PERSON_EDITED and the rollup lines, in list order).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "4f1dbd9dab07eacb74d2b78a98ce31cb6951416f",
+  "reset_sha": "",
+  "preagent_sha": "a53617a0618e1b16f49bb82823f487b20badc5b6",
+  "prev_sha": "a53617a0618e1b16f49bb82823f487b20badc5b6",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.2014338,
+    "input_tokens": 54,
+    "output_tokens": 15653,
+    "cache_read_tokens": 1514509,
+    "cache_creation_tokens": 73157,
+    "num_turns": 28,
+    "duration_ms": 1208629,
+    "duration_api_ms": 153091,
+    "model": "claude-opus-5-5",
+    "session_id": "92288028-84f1-40a6-acd9-62de91d5c86b",
+    "stop_reason": "success",
+    "result_text": "Grade merge is in place and its test passes. Of the 4 tests in the spec, 3 pass. The fourth, \"grade merge scenario 2\", fails on something unrelated, explained below.\n\n**What it does**\n- **Screen:** a new panel next to the grades panel has two grade selects (`grade-merge-from`, `grade-merge-into`), a **Merge** button (`grade-merge`) and the number of people changed (`grade-merged`). If the merge is refused, `grade-error` appears. The count is cleared when you press Merge again or switch sheets. The panel is in `src/main/frontend/features/grades/mergeGrade.slot.tsx`.\n- **Server:** a new endpoint, `POST /api/sheets/{id}/people/merge-grade`, calls `PersonService.mergeGrade`.\n  - Anyone who isn't a steward is refused, and so is merging a grade into itself. A refusal writes nothing.\n  - Otherwise it writes `GRADE_MERGED from=\u2026 into=\u2026`. Then it goes through the people in list order and, for each one whose grade in force on the sheet's today is the merged grade, does exactly what the person form does with the new grade from today. That writes `PERSON_EDITED` plus that person's ROLLUP and TOTALS lines.\n  - At the end it writes one more set of ROLLUP and TOTALS lines covering the whole merge. The test's expected audit file needs this: after merging A into B, the same ROLLUP and TOTALS lines for Ada appear twice.\n\n**The scenario 2 failure**\n- Line 1147 expects the steward dashboard count `dash-pending-count` to read `0` for user wes while the sheet is shown as of a past date. It comes back empty.\n- This was already broken before my change. I temporarily took my changes out, rebuilt, ran only scenario 2, and it failed at the same line. Then I put my changes back and re-ran the full suite.\n- The empty count most likely comes from the server's dashboard check (`DashboardService` returns nothing when it doesn't see the user as a steward). I didn't investigate further.\n- I left it alone because it's outside this change request. I can look into it separately if you want.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.2014338,
+        "num_turns": 28,
+        "duration_ms": 1208629,
+        "duration_api_ms": 153091,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp225.agent.jsonl",
+  "agent_diff_file": "cp225.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
