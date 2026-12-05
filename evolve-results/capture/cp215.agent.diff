@@ -1,0 +1,191 @@
+diff --git a/src/main/frontend/features/compare/compare.slot.tsx b/src/main/frontend/features/compare/compare.slot.tsx
+new file mode 100644
+index 000000000..1c4c033b1
+--- /dev/null
++++ b/src/main/frontend/features/compare/compare.slot.tsx
+@@ -0,0 +1,75 @@
++import { useRef, useState } from 'react';
++import type { FormEvent } from 'react';
++import { getJson } from '../../api/http';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { useCurrentUser, useSheetId } from '../session/session';
++import { useSheet } from '../sheet/sheetQuery';
++
++/** The comparison of a sheet with another, as the store holds both now: one line per grade of this
++ *  sheet, `<grade> <this sheet's summary due-total> <the other's>`; none when the other does not exist. */
++function fetchCompare(sheetId: string, other: string, user: string) {
++  return getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/compare/${encodeURIComponent(other)}`, user);
++}
++
++// Compares this sheet with another, by id: per grade, the summary due-totals of both sheets
++// (0.00 for a grade the other sheet has no one on). A sheet that does not exist gives no lines.
++function CompareSheet() {
++  const [user] = useCurrentUser();
++  const [sheetId] = useSheetId();
++  const sheet = useSheet(sheetId, user);
++  const [other, setOther] = useState('');
++  const [result, setResult] = useState<{ sheet: string; lines: string[] }>({ sheet: '', lines: [] });
++  const [error, setError] = useState('');
++  const run = useRef(0);
++
++  if (!user || !sheet.data) return null;
++  // Lines are shown only for the sheet they were worked out for.
++
++  const compare = async (e: FormEvent) => {
++    e.preventDefault();
++    const mine = ++run.current;
++    setResult({ sheet: '', lines: [] });
++    setError('');
++    const o = other.trim();
++    if (!/^[A-Za-z0-9._-]{1,100}$/.test(o)) {
++      setError('A sheet id is letters, digits, dots, dashes or underscores.');
++      return;
++    }
++    try {
++      const result = await fetchCompare(sheetId, o, user);
++      if (run.current === mine) setResult({ sheet: sheetId, lines: result });
++    } catch {
++      if (run.current === mine) setError('The sheets could not be compared.');
++    }
++  };
++
++  return (
++    <section data-testid="compare-panel">
++      <h2>Compare with another sheet</h2>
++      <form onSubmit={(e) => void compare(e)}>
++        <input
++          data-testid="compare-sheet"
++          placeholder="other sheet id"
++          value={other}
++          onChange={(e) => {
++            setOther(e.target.value);
++            setError('');
++          }}
++        />
++        <button type="submit" data-testid="compare">
++          Compare
++        </button>
++      </form>
++      {error && <p data-testid="compare-error">{error}</p>}
++      <ul>
++        {(result.sheet === sheetId ? result.lines : []).map((l, i) => (
++          <li key={i} data-testid="compare-line">
++            {l}
++          </li>
++        ))}
++      </ul>
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 23.6, Component: CompareSheet });
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/CompareService.java b/src/main/java/net/officefloor/hq/app/sheet/CompareService.java
+new file mode 100644
+index 000000000..f70ca48ea
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheet/CompareService.java
+@@ -0,0 +1,71 @@
++package net.officefloor.hq.app.sheet;
++
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.util.ArrayList;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.rollup.RollupService;
++import net.officefloor.hq.app.settings.SettingsService;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * Compares a sheet with another, grade by grade: each grade's summary due-total (the due-totals of
++ * the people on the grade on the sheet's today, retired people left out, n/a skipped) on this
++ * sheet and on the other.
++ */
++@Service
++public class CompareService {
++
++    private final SheetRepository sheets;
++    private final PersonRepository people;
++    private final RollupService rollup;
++
++    public CompareService(SheetRepository sheets, PersonRepository people, RollupService rollup) {
++        this.sheets = sheets;
++        this.people = people;
++        this.rollup = rollup;
++    }
++
++    /** One line per grade of this sheet, "grade this other"; none when either sheet does not exist. */
++    @Transactional(readOnly = true)
++    public List<String> compare(String id, String other) {
++        List<String> lines = new ArrayList<>();
++        if (!sheets.existsById(id) || !sheets.existsById(other)) {
++            return lines;
++        }
++        Map<String, Long> mine = gradeDue(id);
++        Map<String, Long> theirs = gradeDue(other);
++        for (String grade : SettingsService.GRADES) {
++            lines.add(grade + " " + format(mine.getOrDefault(grade, 0L)) + " " + format(theirs.getOrDefault(grade, 0L)));
++        }
++        return lines;
++    }
++
++    /** Each grade's summary due-total, in cents. */
++    private Map<String, Long> gradeDue(String sheetId) {
++        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
++        RollupService.Snapshot snapshot = rollup.snapshot(sheetId);
++        Map<String, Long> totals = new LinkedHashMap<>();
++        for (Person p : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
++            if (p.isRetired() || today == null) {
++                continue;
++            }
++            RollupService.Figures f = snapshot.people().get(p.getId());
++            if (f == null || RollupService.NA.equals(f.dueTotal())) {
++                continue;
++            }
++            long cents = new BigDecimal(f.dueTotal()).movePointRight(2).longValueExact();
++            totals.merge(p.gradeOn(today), cents, Long::sum);
++        }
++        return totals;
++    }
++
++    private static String format(long cents) {
++        return BigDecimal.valueOf(cents).movePointLeft(2).setScale(2).toPlainString();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 746c77f2d..a239ac8ee 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -54,9 +54,11 @@ public class SheetController {
+     private final PeriodService periods;
+     private final SettingsService settings;
+     private final ClaimService claims;
++    private final CompareService comparer;
+ 
+     public SheetController(SheetService service, PeriodService periods, SettingsService settings,
+-            ClaimService claims, CloneService cloner) {
++            ClaimService claims, CloneService cloner, CompareService comparer) {
++        this.comparer = comparer;
+         this.cloner = cloner;
+         this.claims = claims;
+         this.service = service;
+@@ -72,6 +74,15 @@ public class SheetController {
+         return SheetView.of(service.load(id, userOf(user)));
+     }
+ 
++    /** Compare the sheet with another, one line per grade: grade, this sheet's summary due-total, the other's
++     *  (0.00 for a grade the other has no one on); no lines when the other sheet does not exist. */
++    @GetMapping("/{id}/compare/{other}")
++    public List<String> compare(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String id,
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String other) {
++        return comparer.compare(id, other);
++    }
++
+     /** The ids of the sheet's descendants (its children, their children, ...); none for a sheet without children. */
+     @GetMapping("/{id}/descendants")
+     public List<String> descendants(
