@@ -66,6 +66,10 @@ const termsOf = (terms: string) => (terms.trim() === '' ? null : Number(terms.tr
 /** The form's contact as sent: '' (none) is null; the server trims and lower-cases it. */
 const contactOf = (contact: string) => (contact.trim() === '' ? null : contact);
 
+/** A person's name as the screen shows it: `<name> (<grade in force on the sheet's today>)`.
+ *  Exports, audit lines, import and paste boxes and selects keep the plain name. */
+export const nameShown = (person: Pick<Person, 'name' | 'grade'>) => `${person.name} (${person.grade})`;
+
 /** The person's grade in force on a date (yyyy-MM-dd): of the grades started by then, the latest. */
 export function gradeOn(person: Pick<Person, 'grade' | 'grades'>, date: string): string {
   let best: { from: string | null; grade: string } | undefined;

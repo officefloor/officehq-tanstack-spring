@@ -9,7 +9,7 @@ import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personCol
 import { asNumber, asString, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { GRADES, addPerson, peopleKey, personTagsShown, updatePerson, usePeople } from './peopleQuery';
+import { GRADES, addPerson, nameShown, peopleKey, personTagsShown, updatePerson, usePeople } from './peopleQuery';
 import type { Person, PersonInput } from './peopleQuery';
 import { AMOUNT, claimsKey, quickAdd } from '../claims/claimsQuery';
 import { useShowRetired } from '../retire/showRetired';
@@ -140,7 +140,7 @@ function People() {
             { claims: claims.data, rates: rates.data, today, floor, late },
           ).map((p) => (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
-              <td data-testid="person-name">{p.name}</td>
+              <td data-testid="person-name">{nameShown(p)}</td>
               <td data-testid="person-grade">{p.grade}</td>
               <Col id="terms"><td data-testid="person-terms">{p.terms ?? ''}</td></Col>
               <Col id="contact"><td data-testid="person-contact">{p.contact ?? ''}</td></Col>

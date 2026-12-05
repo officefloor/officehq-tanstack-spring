@@ -7,7 +7,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { formatCents, toCents, useClaims } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
 import type { Late } from '../claims/overdue';
-import { usePeople } from '../people/peopleQuery';
+import { nameShown, usePeople } from '../people/peopleQuery';
 import type { Person } from '../people/peopleQuery';
 import { dueTotal } from '../rates/dueTotal';
 import { NA, useRates } from '../rates/ratesQuery';
@@ -82,9 +82,13 @@ function CrewRow({ crew, people, sheetId, user }: { crew: Crew; people: Person[]
   const due = claims.data && rates.data && today && floor && late
     ? crewDueTotal(crew, people, claims.data, rates.data, today, floor, late) : '';
 
+  // The lead as the screen shows names (with their grade in force today); '' once the lead has left.
+  const leadPerson = crew.leadId === null ? undefined : people.find((p) => p.id === crew.leadId);
+  const leadShown = leadPerson ? nameShown(leadPerson) : crew.lead;
+
   return (
     <li data-testid={`crew-row-${crew.name}`}>
-      <strong data-testid="crew-name">{crew.name}</strong> — lead <span data-testid="crew-lead">{crew.lead}</span>,
+      <strong data-testid="crew-name">{crew.name}</strong> — lead <span data-testid="crew-lead">{leadShown}</span>,
       due-total <span data-testid="crew-due-total">{due}</span>
       <ul>
         {crew.members.map((m) => (

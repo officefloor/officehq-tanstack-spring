@@ -6,7 +6,7 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
 import { formatCents, toCents, useClaims } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
-import { usePeople } from '../people/peopleQuery';
+import { nameShown, usePeople } from '../people/peopleQuery';
 import type { Person } from '../people/peopleQuery';
 import { useSheetToday } from '../sheet/sheetQuery';
 import { addPatron, patronsKey, usePatrons } from './patronsQuery';
@@ -94,7 +94,7 @@ function PatronCells({ person, sheetId, user }: { person: Person; sheetId: strin
   const patrons = named.map((p, i) => ({ person: p, share: split[i] }));
   const names = [...patrons]
     .sort((a, b) => a.person.name.localeCompare(b.person.name))
-    .map((p) => `${p.person.name} ${formatCents(p.share)}`);
+    .map((p) => `${nameShown(p.person)} ${formatCents(p.share)}`);
 
   let backing = '';
   if (links.data && claims.data && today) {

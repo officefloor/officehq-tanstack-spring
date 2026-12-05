@@ -6,8 +6,9 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
 
-/** A person found by the tree search: their sheet, name and due-total as that sheet shows it. */
-type Found = { sheetId: string; name: string; dueTotal: string };
+/** A person found by the tree search: their sheet, name, due-total as that sheet shows it and grade
+ *  in force on that sheet's today. */
+type Found = { sheetId: string; name: string; dueTotal: string; grade: string | null };
 
 function searchTree(sheetId: string, text: string, user: string): Promise<Found[]> {
   return getJson<Found[]>(`/api/sheets/${encodeURIComponent(sheetId)}/search?text=${encodeURIComponent(text)}`, user);
@@ -66,7 +67,7 @@ function TreeSearch() {
           <ul>
             {found.map((f, i) => (
               <li key={`${f.sheetId}:${i}`} data-testid="search-line">
-                {`${f.sheetId} ${f.name} ${f.dueTotal}`}
+                {`${f.sheetId} ${f.grade == null ? f.name : `${f.name} (${f.grade})`} ${f.dueTotal}`}
               </li>
             ))}
           </ul>
