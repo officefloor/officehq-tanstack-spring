@@ -1,0 +1,162 @@
+diff --git a/src/main/frontend/features/sheet/sheetPicker.slot.tsx b/src/main/frontend/features/sheet/sheetPicker.slot.tsx
+index cd83d806b..85ff3987f 100644
+--- a/src/main/frontend/features/sheet/sheetPicker.slot.tsx
++++ b/src/main/frontend/features/sheet/sheetPicker.slot.tsx
+@@ -37,6 +37,8 @@ function SheetPicker() {
+       void queryClient.invalidateQueries({ queryKey: [...sheetKey(saved.id), 'periods'] });
+       // A plan's next dates are those after the sheet's today.
+       void queryClient.invalidateQueries({ queryKey: [...sheetKey(saved.id), 'plans'] });
++      // A today change writes the people's snapshot lines.
++      void queryClient.invalidateQueries({ queryKey: [...sheetKey(saved.id), 'snapshots'] });
+     },
+     onError: () => setTodayError('That date could not be set as the sheet\'s today.'),
+   });
+diff --git a/src/main/frontend/features/snapshots/snapshotCompare.slot.tsx b/src/main/frontend/features/snapshots/snapshotCompare.slot.tsx
+new file mode 100644
+index 000000000..d003b446d
+--- /dev/null
++++ b/src/main/frontend/features/snapshots/snapshotCompare.slot.tsx
+@@ -0,0 +1,121 @@
++import { useState } from 'react';
++import type { FormEvent } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { useClaims } from '../claims/claimsQuery';
++import { usePeople } from '../people/peopleQuery';
++import { dueTotal } from '../rates/dueTotal';
++import { useRates } from '../rates/ratesQuery';
++import { useCurrentUser, useSheetId } from '../session/session';
++import { useFloor, useLate } from '../settings/settingsQuery';
++import { useSheet } from '../sheet/sheetQuery';
++import { fetchSnapshots, snapshotsKey } from './snapshotsQuery';
++import type { Snapshot } from './snapshotsQuery';
++
++const DATE = /^\d{4}-\d{2}-\d{2}$/;
++
++/** A person's due-total as their snapshot for a day recorded it (the latest written for that day);
++ *  '' when none was written. */
++function snapshotOn(snapshots: Snapshot[], personId: number, day: string): string {
++  let found = '';
++  for (const s of snapshots) {
++    if (s.personId === personId && s.day === day) found = s.dueTotal;
++  }
++  return found;
++}
++
++// Compares two snapshot dates: per person in list order, `<name> <then> <now>`, where `then` is
++// the due-total of the snapshot written when the sheet's today left the from-date (blank: the
++// sheet's today) and `now` that of the to-date, or the person's due-total now when the to-date is
++// blank. A missing figure is left out, and each line is trimmed.
++function SnapshotCompare() {
++  const queryClient = useQueryClient();
++  const [user] = useCurrentUser();
++  const [sheetId] = useSheetId();
++  const sheet = useSheet(sheetId, user);
++  const people = usePeople(sheetId, user, sheet.isSuccess);
++  const claims = useClaims(sheetId, user, sheet.isSuccess);
++  const rates = useRates(sheetId, user, sheet.isSuccess);
++  const floor = useFloor(sheetId, user, sheet.isSuccess);
++  const late = useLate(sheetId, user, sheet.isSuccess);
++  const [from, setFrom] = useState('');
++  const [to, setTo] = useState('');
++  const [lines, setLines] = useState<string[]>([]);
++  const [error, setError] = useState('');
++
++  if (!user || !sheet.data) return null;
++  const today = sheet.data.today ?? '';
++
++  const compare = async (e: FormEvent) => {
++    e.preventDefault();
++    setLines([]);
++    setError('');
++    const f = from.trim() === '' ? today : from.trim();
++    const t = to.trim();
++    if (!DATE.test(f) || (t !== '' && !DATE.test(t))) {
++      setError('A snapshot date is yyyy-mm-dd.');
++      return;
++    }
++    if (!people.data || !claims.data || !rates.data || !today || !floor || !late) {
++      setError('The sheet is not loaded yet.');
++      return;
++    }
++    let snapshots: Snapshot[];
++    try {
++      snapshots = await queryClient.fetchQuery({
++        queryKey: snapshotsKey(sheetId),
++        queryFn: () => fetchSnapshots(sheetId, user),
++        staleTime: 0,
++      });
++    } catch {
++      setError('The snapshots could not be read.');
++      return;
++    }
++    setLines(
++      people.data.map((p) => {
++        const then = snapshotOn(snapshots, p.id, f);
++        const now = t === '' ? dueTotal(p, claims.data!, rates.data!, today, floor!, late!) : snapshotOn(snapshots, p.id, t);
++        return [p.name, then, now].filter((x) => x !== '').join(' ');
++      }),
++    );
++  };
++
++  return (
++    <section data-testid="snapshot-compare-panel">
++      <h2>Compare snapshots</h2>
++      <form onSubmit={(e) => void compare(e)}>
++        <input
++          data-testid="snapshot-from"
++          placeholder="from yyyy-mm-dd"
++          value={from}
++          onChange={(e) => {
++            setFrom(e.target.value);
++            setError('');
++          }}
++        />
++        <input
++          data-testid="snapshot-to"
++          placeholder="to yyyy-mm-dd (blank: now)"
++          value={to}
++          onChange={(e) => {
++            setTo(e.target.value);
++            setError('');
++          }}
++        />
++        <button type="submit" data-testid="snapshot-compare">
++          Compare
++        </button>
++      </form>
++      {error && <p data-testid="snapshot-error">{error}</p>}
++      <ul>
++        {lines.map((l, i) => (
++          <li key={i} data-testid="snapshot-line">
++            {l}
++          </li>
++        ))}
++      </ul>
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 23.5, Component: SnapshotCompare });
+diff --git a/src/main/frontend/features/snapshots/snapshotsQuery.ts b/src/main/frontend/features/snapshots/snapshotsQuery.ts
+index 700be3ccf..179f082c3 100644
+--- a/src/main/frontend/features/snapshots/snapshotsQuery.ts
++++ b/src/main/frontend/features/snapshots/snapshotsQuery.ts
+@@ -9,11 +9,16 @@ export type Snapshot = { personId: number; day: string; dueTotal: string };
+ // Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
+ export const snapshotsKey = (sheetId: string) => [...sheetKey(sheetId), 'snapshots'] as const;
+ 
++/** Reads every snapshot line of the sheet from the store, oldest first. */
++export function fetchSnapshots(sheetId: string, user: string): Promise<Snapshot[]> {
++  return getJson<Snapshot[]>(`/api/sheets/${encodeURIComponent(sheetId)}/snapshots`, user);
++}
++
+ /** Every snapshot line of the sheet, oldest first. */
+ export function useSnapshots(sheetId: string, user: string) {
+   return useQuery({
+     queryKey: snapshotsKey(sheetId),
+-    queryFn: () => getJson<Snapshot[]>(`/api/sheets/${encodeURIComponent(sheetId)}/snapshots`, user),
++    queryFn: () => fetchSnapshots(sheetId, user),
+     enabled: sheetId !== '' && user !== '',
+   });
+ }

@@ -1,0 +1,64 @@
+{
+  "checkpoint": 202,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp202_snapshot-comparison",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Two snapshot dates can be compared: a from-date, a to-date and a button list, per person in list\norder, <name> <then> <now>: `then` is the due-total of the SNAPSHOT written when the sheet's today\nwas changed away from the from-date (empty when there is none), `now` is likewise the snapshot for\nthe to-date, or the person's due-total now when the to-date is blank. Each line is shown trimmed: an\nempty figure leaves no trailing space.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nTwo snapshot dates can be compared: a from-date, a to-date and a button list, per person in list\norder, <name> <then> <now>: `then` is the due-total of the SNAPSHOT written when the sheet's today\nwas changed away from the from-date (empty when there is none), `now` is likewise the snapshot for\nthe to-date, or the person's due-total now when the to-date is blank. Each line is shown trimmed: an\nempty figure leaves no trailing space.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "6037b131c6be4885734504d190169fc88789c238",
+  "reset_sha": "",
+  "preagent_sha": "49d854b94203c60151974b2bec3cfff4a3e1b5f2",
+  "prev_sha": "49d854b94203c60151974b2bec3cfff4a3e1b5f2",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7032064,
+    "input_tokens": 8,
+    "output_tokens": 1159,
+    "cache_read_tokens": 168611,
+    "cache_creation_tokens": 2091,
+    "num_turns": 3,
+    "duration_ms": 13075,
+    "duration_api_ms": 87518,
+    "model": "claude-opus-5-5",
+    "session_id": "12acf476-913e-4b0e-8e3c-b3efe2732878",
+    "stop_reason": "success",
+    "result_text": "The snapshot comparison is in place, and `bin/e2e` passes all 4 tests. Afterwards I only changed a doc comment, which doesn't affect the build, so I didn't run the tests again.\n\nNo server or database changes were needed. The app already saves a SNAPSHOT for each person whenever the sheet's today changes, and already has an endpoint that returns them. The work was all front end:\n\n- **New panel, `features/snapshots/snapshotCompare.slot.tsx`:** it has a from-date (`snapshot-from`), a to-date (`snapshot-to`) and a compare button (`snapshot-compare`). It shows one `snapshot-line` per person, in list order, as `<name> <then> <now>`:\n  - `then` is the due-total from the snapshot saved when today moved away from the from-date.\n  - `now` is the to-date's snapshot, or the person's current due-total when the to-date is blank. That figure comes from the same calculation the people list uses, so the two always agree.\n  - A missing figure is left out, so the line has no trailing space.\n  - Pressing the button clears the old lines and reads the snapshots fresh from the server before showing new ones.\n\n  Choices I made where the request didn't say:\n  - **Retired people are included.** \"Every person\" seemed the right reading, and the CSV export does the same.\n  - **A blank from-date means the sheet's today**, following the working rules in `AGENTS.md`.\n  - **If today left the same date more than once, the latest snapshot for that date is used.**\n  - **A badly formed date shows an error** (`snapshot-error`) instead of a result.\n- **Fix to an existing feature, `sheetPicker.slot.tsx`:** changing the sheet's today didn't refresh the saved snapshots on screen, so the existing \"Snapshots\" column in the people table could be out of date until the sheet was reloaded. It now refreshes when today changes.\n- **Small refactor, `snapshotsQuery.ts`:** the code that reads snapshots from the server is now a separate function (`fetchSnapshots`), so the new panel can call it directly.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7032064,
+        "num_turns": 3,
+        "duration_ms": 13075,
+        "duration_api_ms": 87518,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp202.agent.jsonl",
+  "agent_diff_file": "cp202.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
