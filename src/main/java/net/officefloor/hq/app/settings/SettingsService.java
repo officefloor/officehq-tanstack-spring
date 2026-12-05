@@ -468,11 +468,14 @@ public class SettingsService {
                 "SETTING_CHANGED", sheetId, user, "key=" + Sheet.ALERT_THRESHOLD, "value=" + (value == null ? "" : value)));
     }
 
-    /** Change the sheet's pot (null: none). Not dated; no figure in the audit moves. */
+    /**
+     * Change the sheet's pot (null: none). Not dated; the cuts it moves can move due-totals (the cap
+     * covers a person's due-total plus their cut total), so the figures are audited.
+     */
     @Transactional
     public Sheet setPot(String sheetId, String user, BigDecimal pot) {
         String value = amount(pot);
-        return sheets.record(sheetId, user, Sheet.POT, null, value, false, () -> audit.change(
+        return sheets.record(sheetId, user, Sheet.POT, null, value, true, () -> audit.change(
                 "SETTING_CHANGED", sheetId, user, "key=" + Sheet.POT, "value=" + (value == null ? "" : value)));
     }
 

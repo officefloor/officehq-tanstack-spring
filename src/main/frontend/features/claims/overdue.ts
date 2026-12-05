@@ -41,12 +41,15 @@ export function lateFrom(claim: Claim, late: Late): string {
  *  terms (days), its late percent (two decimals), its policy date (yyyy-MM-dd; the sheet's today when
  *  blank) and, by person and number, the date of each numbered claim (a correction rounds by the
  *  date of the claim it corrects). It also carries the sheet's cap (two decimals; null or absent for
- *  none), which holds each person's due-total. */
+ *  none), which holds each person's due-total, and each person's cut total in cents (by person id; absent:
+ *  0): the cap covers a person's due-total plus their cut total. */
 export type Late = { today: string; terms: number; latePct: string; policyDate: string; dates: Map<string, string>; cap?: string | null; floors?: DatedValue[]; latePcts?: DatedValue[];
   /** The rounding mode by date (half-up, half-even; null: none, rounding goes by the policy date). */
   roundings?: DatedValue[];
   /** Each grade's grace days by date, and the sheet's people by id (whose grade on a claim's date picks them). */
-  graces?: Record<string, DatedValue[]>; persons?: Map<number, Pick<Person, 'grade' | 'grades'>> };
+  graces?: Record<string, DatedValue[]>; persons?: Map<number, Pick<Person, 'grade' | 'grades'>>;
+  /** Each person's cut total in cents, by person id (a person not listed has none). */
+  cuts?: Map<number, number> };
 
 /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
 export type DatedValue = { from: string | null; value: string | null };

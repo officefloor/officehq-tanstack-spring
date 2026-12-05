@@ -419,8 +419,16 @@ public class Sheet {
 
     /** A person's due-total in cents held to the cap (unchanged with no cap). */
     public long capped(long cents) {
+        return capped(cents, 0);
+    }
+
+    /**
+     * A person's due-total in cents held to the cap less their cut total (in cents), not below 0
+     * (unchanged with no cap): the cap covers their due-total plus their cut total.
+     */
+    public long capped(long cents, long cutCents) {
         BigDecimal cap = getCap();
-        return cap == null ? cents : Math.min(cents, cap.movePointRight(2).longValueExact());
+        return cap == null ? cents : Math.min(cents, Math.max(0, cap.movePointRight(2).longValueExact() - cutCents));
     }
 
     /** The floor in force on the sheet's today. */

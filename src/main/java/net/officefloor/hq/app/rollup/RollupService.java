@@ -21,6 +21,8 @@ import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateChain;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
+import net.officefloor.hq.app.pool.PoolService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 /**
@@ -55,9 +57,12 @@ public class RollupService {
     private final Audit audit;
     private final ClaimLogRepository log;
     private final ClaimShareRepository shares;
+    private final ObjectProvider<PoolService> pools;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateChain rateChain,
-            SheetRepository sheets, Audit audit, ClaimLogRepository log, ClaimShareRepository shares) {
+            SheetRepository sheets, Audit audit, ClaimLogRepository log, ClaimShareRepository shares,
+            ObjectProvider<PoolService> pools) {
+        this.pools = pools;
         this.shares = shares;
         this.log = log;
         this.people = people;
@@ -129,6 +134,8 @@ public class RollupService {
                 }
             }
         }
+        // the cap covers a person's due-total plus their cut total
+        Map<Long, Long> cuts = sheet == null || sheet.getCap() == null ? Map.of() : pools.getObject().personCutCents(sheet);
         for (Person p : listed) {
             long[] mine = acc.get(p.getId());
             long claimed = mine[0];
@@ -137,7 +144,7 @@ public class RollupService {
             boolean kept = mine[3] != 0;
             boolean rateToday = today != null && Rate.inForce(sheetRates, p.gradeOn(today), today).isPresent();
             if (sheet != null) {
-                due = sheet.capped(due);
+                due = sheet.capped(due, cuts.getOrDefault(p.getId(), 0L));
             }
             String personDue = !rateToday && !kept ? NA : format(due);
             claimedTotal += claimed;

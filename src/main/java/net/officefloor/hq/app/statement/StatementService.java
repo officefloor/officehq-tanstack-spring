@@ -18,9 +18,12 @@ import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateChain;
+import net.officefloor.hq.app.pool.PoolService;
+import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.settings.Role;
 import net.officefloor.hq.app.settings.SettingsService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -54,10 +57,12 @@ public class StatementService {
     private final Audit audit;
     private final RollupService rollup;
     private final SettingsService settings;
+    private final ObjectProvider<PoolService> pools;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, ClaimService claimService,
             PersonRepository people, RateChain rates, SheetService sheets, Audit audit, RollupService rollup,
-            SettingsService settings) {
+            SettingsService settings, ObjectProvider<PoolService> pools) {
+        this.pools = pools;
         this.rollup = rollup;
         this.settings = settings;
         this.statements = statements;
@@ -165,7 +170,10 @@ public class StatementService {
         }
         boolean rateToday = Rate.inForce(rates.of(sheetId),
                 person.gradeOn(today), today).isPresent();
-        cents = sheets.load(sheetId, user).capped(cents);
+        Sheet sheet = sheets.load(sheetId, user);
+        // the cap covers the person's due-total plus their cut total
+        long cut = sheet.getCap() == null ? 0 : pools.getObject().personCutCents(sheet).getOrDefault(person.getId(), 0L);
+        cents = sheet.capped(cents, cut);
         String dueTotal = !rateToday && !kept ? NA : BigDecimal.valueOf(cents, 2).toPlainString();
         return new Figures(bound, bound.size(), dueTotal);
     }

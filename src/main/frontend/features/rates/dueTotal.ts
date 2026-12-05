@@ -14,26 +14,27 @@ import type { Rate } from './ratesQuery';
  * the figures there are. The floor in force on a claim's date is applied to its figure first, and an OPEN, overdue claim's late charge is worked out on that floored figure and added. Their open (OPEN or PENDING) claims dated within one of their holds count for nothing, unless a statement binds them.
  * Given the sheet's people, a claim shared with others counts its due less the holders' parts for its
  * own person, and each holder's part (the due times their share / 100, rounded half to even) for them.
- * It is at most the sheet's cap (when there is one); n/a is not capped.
+ * It is at most the sheet's cap less the person's cut total, not below 0.00 (when there is a cap); n/a is not capped.
  */
 export function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late,
   people?: Person[]): string {
-  return capped(sumOfFigures(person, claims, rates, today, floor, late, people), late.cap).total;
+  return capped(sumOfFigures(person, claims, rates, today, floor, late, people), late.cap, late.cuts?.get(person.id) ?? 0).total;
 }
 
-/** A person's excess: by how much the sum of their figures is above the sheet's cap; 0.00 when it
+/** A person's excess: by how much the sum of their figures is above the sheet's cap less their cut
+ *  total (not below 0.00); 0.00 when it
  *  is not (or there is no cap, or their due-total is n/a). */
 export function excess(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late,
   people?: Person[]): string {
-  return capped(sumOfFigures(person, claims, rates, today, floor, late, people), late.cap).excess;
+  return capped(sumOfFigures(person, claims, rates, today, floor, late, people), late.cap, late.cuts?.get(person.id) ?? 0).excess;
 }
 
-/** A sum of figures held to the cap (null/absent: none): the capped total, and the excess above
- *  it. n/a is not capped. */
-function capped(sum: string, cap: string | null | undefined): { total: string; excess: string } {
+/** A sum of figures held to the cap (null/absent: none) less the person's cut total (cents), not
+ *  below 0: the capped total, and the excess above it. n/a is not capped. */
+function capped(sum: string, cap: string | null | undefined, cutCents: number): { total: string; excess: string } {
   if (sum === NA || !cap) return { total: sum, excess: '0.00' };
   const s = toCents(sum);
-  const c = toCents(cap);
+  const c = Math.max(0, toCents(cap) - cutCents);
   return s > c ? { total: formatCents(c), excess: formatCents(s - c) } : { total: sum, excess: '0.00' };
 }
 

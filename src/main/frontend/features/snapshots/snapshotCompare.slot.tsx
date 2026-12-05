@@ -27,7 +27,7 @@ function snapshotOn(snapshots: Snapshot[], personId: number, day: string): strin
 // Compares two snapshot dates: per person in list order, `<name> <then> <now>`, where `then` is
 // the due-total of the snapshot written when the sheet's today left the from-date (blank: the
 // sheet's today) and `now` that of the to-date, or the person's due-total now when the to-date is
-// blank. A missing figure is left out, and each line is trimmed.
+// blank. A missing figure is shown blank (its separating space kept), and each line is trimmed.
 function SnapshotCompare() {
   const queryClient = useQueryClient();
   const [user] = useCurrentUser();
@@ -75,7 +75,7 @@ function SnapshotCompare() {
       people.data.map((p) => {
         const then = snapshotOn(snapshots, p.id, f);
         const now = t === '' ? dueTotal(p, claims.data!, rates.data!, today, floor!, late!, people.data!) : snapshotOn(snapshots, p.id, t);
-        return [p.name, then, now].filter((x) => x !== '').join(' ');
+        return [p.name, then, now].join(' ').trim();
       }),
     );
   };

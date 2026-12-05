@@ -7,6 +7,9 @@ import { numberKey } from '../claims/overdue';
 import { usePeople } from '../people/peopleQuery';
 import type { Person } from '../people/peopleQuery';
 import type { Claim } from '../claims/claimsQuery';
+import { toCents } from '../claims/claimsQuery';
+import { usePools } from '../pools/poolsQuery';
+import type { Pool } from '../pools/poolsQuery';
 import type { DatedValue, Late } from '../claims/overdue';
 
 /** A role a user name holds on the sheet; any name without one is a clerk. */
@@ -187,7 +190,8 @@ export function useLate(sheetId: string, user: string, enabled = true): Late | u
   const today = useSheetToday(sheetId, user);
   const claims = useClaims(sheetId, user, enabled).data;
   const people = usePeople(sheetId, user, enabled).data;
-  return useMemo(() => lateOf(settings, today, claims, people), [settings, today, claims, people]);
+  const pools = usePools(sheetId, user, enabled).data;
+  return useMemo(() => lateOf(settings, today, claims, people, pools), [settings, today, claims, people, pools]);
 }
 
 /** What a claim's late charge depends on, worked out from the sheet's loaded data (see useLate). */
@@ -196,13 +200,19 @@ export function lateOf(
   today: string,
   claims: Claim[] | undefined,
   people: Person[] | undefined,
+  pools?: Pool[] | undefined,
 ): Late | undefined {
   if (!settings || !today || !claims || !people) return undefined;
+  if (settings.cap && !pools) return undefined; // the cap covers each person's cut total too
+  const cuts = new Map<number, number>();
+  for (const p of pools ?? []) for (const m of p.members) {
+    if (m.personId != null && m.cut != null) cuts.set(m.personId, (cuts.get(m.personId) ?? 0) + toCents(m.cut));
+  }
   const persons = new Map(people.map((p) => [p.id, p]));
   const dates = new Map<string, string>();
   for (const c of claims) if (c.number !== null) dates.set(numberKey(c.personId, c.number), c.date);
   const graces = Object.fromEntries(GRADES.map((g) => [g, settings.dated?.[`grace-${g}`] ?? []]));
-  return { today, terms: settings.terms, latePct: settings.latePct, policyDate: settings.policyDate ?? today, dates, cap: settings.cap, floors: settings.dated?.floor, latePcts: settings.dated?.['late-pct'], roundings: settings.dated?.rounding, graces, persons };
+  return { today, terms: settings.terms, latePct: settings.latePct, policyDate: settings.policyDate ?? today, dates, cap: settings.cap, floors: settings.dated?.floor, latePcts: settings.dated?.['late-pct'], roundings: settings.dated?.rounding, graces, persons, cuts };
 }
 
 /** A rounding mode as the form takes it: half-up or half-even, or blank for none. */

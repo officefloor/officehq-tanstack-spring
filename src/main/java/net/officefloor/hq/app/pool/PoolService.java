@@ -192,6 +192,22 @@ public class PoolService {
         return out;
     }
 
+    /**
+     * Each person's cut total in cents (by person id) as the sheet stands now: their cuts across
+     * every pool (and crew) they are a member of, added up; a person with no cut is left out.
+     */
+    public Map<Long, Long> personCutCents(Sheet sheet) {
+        Map<Long, Long> out = new HashMap<>();
+        for (PoolSummary pool : summaries(sheet)) {
+            for (MemberSummary m : pool.members()) {
+                if (m.personId() != null && m.cut() != null) {
+                    out.merge(m.personId(), new BigDecimal(m.cut()).movePointRight(2).longValueExact(), Long::sum);
+                }
+            }
+        }
+        return out;
+    }
+
     /** A member's line: its pool (or crew) and the person or pool it is. */
     public static String memberKey(PoolSummary pool, MemberSummary m) {
         return (pool.crew() ? "crew-" : "pool-") + pool.id() + "/"
