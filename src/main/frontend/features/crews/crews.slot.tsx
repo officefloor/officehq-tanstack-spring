@@ -15,6 +15,7 @@ import type { Rate } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useFloor, useLate } from '../settings/settingsQuery';
 import { useSheet, useSheetToday } from '../sheet/sheetQuery';
+import { poolsKey, usePools } from '../pools/poolsQuery';
 import { addCrew, addCrewMember, crewsKey, useCrews } from './crewsQuery';
 import type { Crew } from './crewsQuery';
 
@@ -47,7 +48,9 @@ function CrewRow({ crew, people, sheetId, user }: { crew: Crew; people: Person[]
   const add = useSingleMutation({
     mutationFn: (personId: number) => addCrewMember(sheetId, crew.id, personId, user),
     onSuccess: async () => {
+      // a crew is also a pool: its pool follows the crew
       await queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) });
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
     },
     onError: (e) =>
       setError(
@@ -127,6 +130,7 @@ function Crews() {
   const [sheetId] = useSheetId();
   const sheet = useSheet(sheetId, user);
   const crews = useCrews(sheetId, user, sheet.isSuccess);
+  const pools = usePools(sheetId, user, sheet.isSuccess);
   const people = usePeople(sheetId, user, sheet.isSuccess);
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
@@ -136,13 +140,15 @@ function Crews() {
   const save = useSingleMutation({
     mutationFn: (v: { name: string; leadId: number }) => addCrew(sheetId, v.name, v.leadId, user),
     onSuccess: async () => {
+      // a crew is also a pool: its pool follows the crew
       await queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) });
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
       setName('');
     },
     onError: (e) =>
       setError(
         e instanceof HttpError && e.status === 409
-          ? 'A crew already has that name.'
+          ? 'A crew or a pool already has that name.'
           : e instanceof HttpError && (e.status === 400 || e.status === 422)
             ? 'A crew needs a name and a lead.'
             : 'The crew could not be added.',
@@ -161,8 +167,8 @@ function Crews() {
       setError('A crew needs a name.');
       return;
     }
-    if ((crews.data ?? []).some((c) => c.name === n)) {
-      setError('A crew already has that name.');
+    if ((crews.data ?? []).some((c) => c.name === n) || (pools.data ?? []).some((p) => p.name === n)) {
+      setError('A crew or a pool already has that name.');
       return;
     }
     const leadId = Number(lead);

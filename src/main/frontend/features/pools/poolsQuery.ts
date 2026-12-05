@@ -26,15 +26,17 @@ export type PoolMember = {
 };
 
 /** A pool on the sheet, with its members (in the order added), total share and whether it is
- *  balanced (the total is exactly 100.00). */
-export type Pool = { id: number; name: string; members: PoolMember[]; totalShare: string; balanced: boolean };
+ *  balanced (the total is exactly 100.00). A crew is also a pool (`crew` true, `id` the crew's id),
+ *  listed after the pools: its lead and members at equal shares of 100.00 (the remainder on the
+ *  lead), sharing out the sheet's pot. Its members follow the crew; none are added to it here. */
+export type Pool = { id: number; name: string; members: PoolMember[]; totalShare: string; balanced: boolean; crew: boolean };
 
 // Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
 export const poolsKey = (sheetId: string) => [...sheetKey(sheetId), 'pools'] as const;
 
 const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/pools`;
 
-/** The sheet's pools, in the order they were added. */
+/** The sheet's pools, in the order they were added, then its crews as pools. */
 export function usePools(sheetId: string, user: string, enabled = true) {
   return useQuery({
     queryKey: poolsKey(sheetId),
@@ -43,7 +45,7 @@ export function usePools(sheetId: string, user: string, enabled = true) {
   });
 }
 
-/** Add a pool; the server refuses (422) a blank name and (409) one already taken. */
+/** Add a pool; the server refuses (422) a blank name and (409) one already taken by a pool or a crew. */
 export function addPool(sheetId: string, name: string, user: string) {
   return postJson<{ id: number; name: string }>(base(sheetId), { name }, user);
 }

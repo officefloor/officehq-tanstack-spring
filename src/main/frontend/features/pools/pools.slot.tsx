@@ -6,6 +6,7 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
+import { useCrews } from '../crews/crewsQuery';
 import { usePeople } from '../people/peopleQuery';
 import type { Person } from '../people/peopleQuery';
 import { addPool, addPoolMember, poolsKey, usePools } from './poolsQuery';
@@ -62,7 +63,7 @@ function nestProblem(pools: Pool[], poolId: number, memberId: number): string {
 
 // One pool's row: its total share and whether it is balanced, its members each with their share,
 // and a member select (a person, or another pool as pool:<name>) with a share that adds a member.
-// A refusal shows on the pool.
+// A refusal shows on the pool. A crew's row has no member form: its members follow the crew.
 function PoolRow({
   pool,
   pools,
@@ -156,6 +157,9 @@ function PoolRow({
           </li>
         ))}
       </ul>
+      {pool.crew ? (
+        <em>A crew: its lead and members share equally.</em>
+      ) : (
       <form onSubmit={submit}>
         <select
           data-testid="pool-member-select"
@@ -221,6 +225,7 @@ function PoolRow({
           </span>
         )}
       </form>
+      )}
     </li>
   );
 }
@@ -233,6 +238,7 @@ function Pools() {
   const sheet = useSheet(sheetId, user);
   const pools = usePools(sheetId, user, sheet.isSuccess);
   const people = usePeople(sheetId, user, sheet.isSuccess);
+  const crews = useCrews(sheetId, user, sheet.isSuccess);
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [error, setError] = useState('');
@@ -246,7 +252,7 @@ function Pools() {
     onError: (e) =>
       setError(
         e instanceof HttpError && e.status === 409
-          ? 'A pool already has that name.'
+          ? 'A pool or a crew already has that name.'
           : e instanceof HttpError && (e.status === 400 || e.status === 422)
             ? 'A pool needs a name.'
             : 'The pool could not be added.',
@@ -263,8 +269,8 @@ function Pools() {
       setError('A pool needs a name.');
       return;
     }
-    if ((pools.data ?? []).some((p) => p.name === n)) {
-      setError('A pool already has that name.');
+    if ((pools.data ?? []).some((p) => p.name === n) || (crews.data ?? []).some((c) => c.name === n)) {
+      setError('A pool or a crew already has that name.');
       return;
     }
     save.mutate(n);
@@ -297,7 +303,10 @@ function Pools() {
       {pools.isError && <p role="alert">The pools could not be loaded.</p>}
       <ul>
         {(pools.data ?? []).map((p) => (
-          <PoolRow key={p.id} pool={p} pools={pools.data ?? []} people={people.data ?? []} sheetId={sheetId} user={user} />
+          <PoolRow
+            key={p.crew ? `crew-${p.id}` : `pool-${p.id}`}
+            pool={p}
+            pools={(pools.data ?? []).filter((q) => !q.crew)} people={people.data ?? []} sheetId={sheetId} user={user} />
         ))}
       </ul>
     </section>

@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.pool.PoolRepository;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -20,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * A sheet's crews: a unique, non-blank name and a lead chosen from the sheet's people, with members
  * added one at a time. The lead, or a person already in the crew, cannot be added as a member.
+ * A crew is also a pool (see the pool service), so a crew cannot take a pool's name.
  */
 @Service
 public class CrewService {
@@ -37,10 +39,12 @@ public class CrewService {
     private final PersonRepository people;
     private final SheetService sheets;
     private final SheetRepository sheetRows;
+    private final PoolRepository pools;
     private final Audit audit;
 
     public CrewService(CrewRepository crews, CrewMemberRepository members, PersonRepository people,
-            SheetService sheets, SheetRepository sheetRows, Audit audit) {
+            SheetService sheets, SheetRepository sheetRows, PoolRepository pools, Audit audit) {
+        this.pools = pools;
         this.crews = crews;
         this.members = members;
         this.people = people;
@@ -81,7 +85,7 @@ public class CrewService {
         return out;
     }
 
-    /** Add a crew (name trimmed) led by a person; refused (422) when blank or too long, (409) when the name is taken, (404) when the lead is not on the sheet. */
+    /** Add a crew (name trimmed) led by a person; refused (422) when blank or too long, (409) when the name is taken by a crew or a pool, (404) when the lead is not on the sheet. */
     @Transactional
     public Crew add(String sheetId, String user, String name, long leadId) {
         String text = name == null ? "" : name.trim();
@@ -97,6 +101,9 @@ public class CrewService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person."));
         if (crews.existsBySheetIdAndName(sheetId, text)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A crew already has that name.");
+        }
+        if (pools.existsBySheetIdAndName(sheetId, text)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A pool already has that name.");
         }
         Crew saved;
         try {
