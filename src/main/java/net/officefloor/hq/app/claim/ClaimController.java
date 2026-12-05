@@ -39,14 +39,15 @@ public class ClaimController {
      *  latest statement bound it, and statedDue the figure it was bound to (null when n/a); log is
      *  each status it has had, oldest first; lockedBy is who has its editor open (null: no one); seq is
      *  where it stands in the order claims were added (a forward-only rate prices only later ones);
-     *  reviewDay is the sheet's today when it last went to REVIEW (null: never). */
+     *  reviewDay is the sheet's today when it last went to REVIEW (null: never); pendingDay is the sheet's
+     *  today when it last went to PENDING (null: never). */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note,
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil,
             int proofs, int proofReceipts, int proofPhotos, String splitFrom, String lockedBy, boolean lateEntry,
             LocalDate remindedOn, String ref, String tags, String voidReason, List<CommentLine> comments,
             Integer batch, List<LineView> lines, Long seq, LocalDate reviewDay, boolean waived, boolean held,
-            List<ShareView> shares, String reviewAssignee) {
+            List<ShareView> shares, String reviewAssignee, LocalDate pendingDay) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines,
                 List<ClaimShare> shares) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
@@ -60,7 +61,7 @@ public class ClaimController {
                     comments.stream().map(CommentLine::of).toList(), c.getSettleBatch(),
                     lines.stream().map(LineView::of).toList(), c.getAddedSeq(),
                     c.getReviewDay(), c.isWaived(), c.isHeld(), shares.stream().map(ShareView::of).toList(),
-                    c.getReviewAssignee());
+                    c.getReviewAssignee(), c.getPendingDay());
         }
     }
 

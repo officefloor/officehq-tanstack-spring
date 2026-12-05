@@ -11,8 +11,9 @@ import { usePeriods } from '../periods/periodsQuery';
 import { dueTotal } from '../rates/dueTotal';
 import { NA, useRates } from '../rates/ratesQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
-import { useFloor, useLate, useReviewSla } from '../settings/settingsQuery';
+import { useFloor, useLate, usePendingSla, useReviewSla } from '../settings/settingsQuery';
 import { reviewLateCount } from '../claims/reviewLate';
+import { pendingLateCount } from '../claims/pendingLate';
 import { useSheet } from '../sheet/sheetQuery';
 import { useVoidReasons } from '../voidReasons/voidReasonsQuery';
 import { useSheetGrades } from '../grades/gradesQuery';
@@ -57,6 +58,7 @@ function Summary() {
   const floor = useFloor(sheetId, user, sheet.isSuccess);
   const late = useLate(sheetId, user, sheet.isSuccess);
   const reviewSla = useReviewSla(sheetId, user, sheet.isSuccess);
+  const pendingSla = usePendingSla(sheetId, user, sheet.isSuccess);
   const voidReasons = useVoidReasons(sheetId, user, sheet.isSuccess);
 
   if (!user || !sheet.data) return null;
@@ -160,6 +162,12 @@ function Summary() {
             <td>Late for review</td>
             <td data-testid="summary-review-late-count">
               {claims.data && today && reviewSla !== undefined ? String(reviewLateCount(claims.data, today, reviewSla)) : ''}
+            </td>
+          </tr>
+          <tr data-testid="summary-pending-late">
+            <td>Pending late</td>
+            <td data-testid="summary-pending-late-count">
+              {claims.data && today && pendingSla !== undefined ? String(pendingLateCount(claims.data, today, pendingSla)) : ''}
             </td>
           </tr>
         </tbody>

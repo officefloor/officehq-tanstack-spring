@@ -129,6 +129,11 @@ function SettingsPanel() {
         {settings.data && (settings.data.reviewSla ?? null) === null && ' (none)'}
       </p>
       <p>
+        Pending SLA (days):{' '}
+        <span data-testid="setting-pending-sla-current">{settings.data?.pendingSla ?? ''}</span>
+        {settings.data && (settings.data.pendingSla ?? null) === null && ' (none)'}
+      </p>
+      <p>
         Max open claims per person:{' '}
         <span data-testid="setting-max-open-current">{settings.data?.maxOpen ?? ''}</span>
         {settings.data && (settings.data.maxOpen ?? null) === null && ' (none)'}
@@ -211,9 +216,9 @@ function SettingsPanel() {
 
 // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
 // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; reviewSla: boolean; maxOpen: boolean; scoreMid: boolean; scoreHigh: boolean; scoreLog: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean; proofKinds: boolean; defaultGrade: boolean };
+type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; reviewSla: boolean; pendingSla: boolean; maxOpen: boolean; scoreMid: boolean; scoreHigh: boolean; scoreLog: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean; proofKinds: boolean; defaultGrade: boolean };
 
-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, reviewSla: false, maxOpen: false, scoreMid: false, scoreHigh: false, scoreLog: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false, proofKinds: false, defaultGrade: false };
+const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, reviewSla: false, pendingSla: false, maxOpen: false, scoreMid: false, scoreHigh: false, scoreLog: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false, proofKinds: false, defaultGrade: false };
 
 function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
@@ -234,6 +239,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [graceDays, setGraceDays] = useState('');
   const [escalateAfter, setEscalateAfter] = useState('');
   const [reviewSla, setReviewSla] = useState('');
+  const [pendingSla, setPendingSla] = useState('');
   const [maxOpen, setMaxOpen] = useState('');
   const [scoreMid, setScoreMid] = useState('');
   const [scoreHigh, setScoreHigh] = useState('');
@@ -274,6 +280,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setGraceDays('');
       setEscalateAfter('');
       setReviewSla('');
+      setPendingSla('');
       setMaxOpen('');
       setScoreMid('');
       setScoreHigh('');
@@ -432,6 +439,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       change.reviewSla = rs;
+    }
+    const ps = pendingSla.trim();
+    if (touched.pendingSla) {
+      if (ps !== '' && !GRACE_DAYS.test(ps)) {
+        setError('A pending SLA is a whole number of days, 0 or more, or blank for none.');
+        return;
+      }
+      change.pendingSla = ps;
     }
     const mo = maxOpen.trim();
     if (touched.maxOpen) {
@@ -869,6 +884,21 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setReviewSla(e.target.value);
             touch('reviewSla');
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Pending SLA (days){' '}
+        <input
+          data-testid="setting-pending-sla"
+          inputMode="numeric"
+          placeholder="none"
+          value={pendingSla}
+          onFocus={() => touch('pendingSla')}
+          onChange={(e) => {
+            setPendingSla(e.target.value);
+            touch('pendingSla');
             setError('');
           }}
         />

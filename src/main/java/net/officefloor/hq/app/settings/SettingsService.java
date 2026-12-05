@@ -517,6 +517,14 @@ public class SettingsService {
                 "SETTING_CHANGED", sheetId, user, "key=" + Sheet.GRACE_DAYS, "value=" + (value == null ? "" : value)));
     }
 
+    /** Change the sheet's pending SLA in days (null: none). Not dated; no figure moves. */
+    @Transactional
+    public Sheet setPendingSla(String sheetId, String user, Integer pendingSla) {
+        String value = pendingSla == null ? null : String.valueOf(pendingSla);
+        return sheets.record(sheetId, user, Sheet.PENDING_SLA, null, value, false, () -> audit.change(
+                "SETTING_CHANGED", sheetId, user, "key=" + Sheet.PENDING_SLA, "value=" + (value == null ? "" : value)));
+    }
+
     /** Change the sheet's review SLA in days (null: none). Not dated; no figure moves. */
     @Transactional
     public Sheet setReviewSla(String sheetId, String user, Integer reviewSla) {

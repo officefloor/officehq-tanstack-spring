@@ -116,6 +116,10 @@ public class Claim {
     @Column(name = "review_day")
     private LocalDate reviewDay;
 
+    /** The sheet's today when the claim last went to PENDING (its pending day); null when it never has. */
+    @Column(name = "pending_day")
+    private LocalDate pendingDay;
+
     /** The user a steward assigned the claim to review (trimmed); null when no one has been. */
     @Column(name = "review_assignee", length = 100)
     private String reviewAssignee;
@@ -330,6 +334,16 @@ public class Claim {
         return reviewDay;
     }
 
+    /** Record the sheet's today the claim went to PENDING. */
+    public void wentPendingOn(LocalDate day) {
+        this.pendingDay = day;
+    }
+
+    /** The sheet's today when the claim last went to PENDING; null when it never has. */
+    public LocalDate getPendingDay() {
+        return pendingDay;
+    }
+
     /** Assign the claim to a user to review. */
     public void assignReviewTo(String user) {
         this.reviewAssignee = user;
@@ -403,6 +417,7 @@ public class Claim {
         c.remindedOn = remindedOn;
         c.escalated = escalated;
         c.reviewDay = reviewDay;
+        c.pendingDay = pendingDay;
         c.proofs = proofs;
         c.proofReceipts = proofReceipts;
         c.proofPhotos = proofPhotos;

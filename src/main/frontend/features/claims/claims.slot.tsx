@@ -11,8 +11,9 @@ import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, t
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
-import { useFloor, useLate, useReviewSla, useRoles } from '../settings/settingsQuery';
+import { useFloor, useLate, usePendingSla, useReviewSla, useRoles } from '../settings/settingsQuery';
 import { isReviewLate } from './reviewLate';
+import { isPendingLate } from './pendingLate';
 import { dueBy, isOverdue } from './overdue';
 import { useSheet, useSheetToday } from '../sheet/sheetQuery';
 import { selectClaim, useSelectedClaims } from './claimSelection';
@@ -41,6 +42,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
   const today = useSheetToday(sheetId, user);
   const late = useLate(sheetId, user);
   const reviewSla = useReviewSla(sheetId, user);
+  const pendingSla = usePendingSla(sheetId, user);
   const [editingId, setEditingId] = useSearchParam('editClaim', asNumber);
   const roles = useRoles(sheetId, user);
   const sheet = useSheet(sheetId, user);
@@ -220,6 +222,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-shares">{sharesShown(c, people.data ?? [])}</span>{' '}
             <span data-testid="claim-review-assigned">{c.reviewAssignee ?? ''}</span>{' '}
             <span data-testid="claim-review-late">{today && reviewSla !== undefined ? (isReviewLate(c, today, reviewSla) ? 'yes' : 'no') : ''}</span>{' '}
+            <span data-testid="claim-pending-late">{today && pendingSla !== undefined ? (isPendingLate(c, today, pendingSla) ? 'yes' : 'no') : ''}</span>{' '}
             <ClaimStatusActions
               sheetId={sheetId}
               user={user}

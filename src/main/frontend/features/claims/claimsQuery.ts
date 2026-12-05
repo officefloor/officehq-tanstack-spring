@@ -74,6 +74,8 @@ export type Claim = {
   lateEntry?: boolean;
   /** The sheet's today when it last went to REVIEW (yyyy-MM-dd); null when it never has. */
   reviewDay?: string | null;
+  /** The sheet's today when it last went to PENDING (yyyy-MM-dd); null when it never has. */
+  pendingDay?: string | null;
   /** The claim's external reference, trimmed ('' when it has none); unique on the sheet without regard to case. */
   ref?: string;
   /** The claim's tags as stored: lower-cased, without repeats, sorted and comma separated ('' when it has none). */

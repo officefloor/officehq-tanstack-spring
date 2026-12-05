@@ -504,6 +504,8 @@ public class ClaimService {
         } else if (next == ClaimStatus.REVIEW) {
             claim.openedBy(user);
             claim.sentToReviewOn(sheets.today(sheetId, user));
+        } else if (next == ClaimStatus.PENDING) {
+            claim.wentPendingOn(sheets.today(sheetId, user));
         } else if (next == ClaimStatus.SETTLED) {
             claim.fixDue(settling);
             numberAtSettlement(sheetId, user, claim);

@@ -116,6 +116,17 @@ public class Sheet {
         return inForce(REVIEW_SLA, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
     }
 
+    /** The pending SLA key: not dated; blank (none) is no SLA. */
+    public static final String PENDING_SLA = "pending-sla";
+
+    /**
+     * The sheet's pending SLA in days: a PENDING claim whose pending day plus these days is before the
+     * sheet's today is late; null when none.
+     */
+    public Integer getPendingSla() {
+        return inForce(PENDING_SLA, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
+    }
+
     /** The max open claims key: not dated; blank (none) is no maximum. */
     public static final String MAX_OPEN = "max-open";
 
