@@ -179,7 +179,8 @@ public class SettingsService {
      * grade's proof threshold given in {@code gradeProofThreshold} (A, B, C; null: none), then the pot
      * when {@code setPot} (null: none; not dated), then the parent sheet when {@code setParent} (null: none;
      * not dated — a parent refused is refused before anything is saved), then the fiscal year start
-     * month when {@code setFiscalStartMonth} (1 to 12; not dated — refused before anything is saved). Each
+     * month when {@code setFiscalStartMonth} (1 to 12; not dated — refused before anything is saved), then the
+     * alert threshold when {@code setAlertThreshold} (null: off; not dated). Each
      * dated setting (all but the policy date and the period numbering date) is recorded from its
      * from-date in {@code from}, by key, or from the sheet's today when none is given.
      */
@@ -191,7 +192,8 @@ public class SettingsService {
             boolean setGraceDays, Integer graceDays, boolean setNoteThreshold, BigDecimal noteThreshold,
             boolean setEntryDate, LocalDate entryDate, Map<String, Integer> gradeGrace,
             Map<String, BigDecimal> gradeProofThreshold, boolean setPot, BigDecimal pot, boolean setParent,
-            String parent, boolean setFiscalStartMonth, Integer fiscalStartMonth) {
+            String parent, boolean setFiscalStartMonth, Integer fiscalStartMonth, boolean setAlertThreshold,
+            BigDecimal alertThreshold) {
         Sheet saved = sheets.load(sheetId, user);
         if (setParent) {
             checkParent(sheetId, parent);
@@ -275,6 +277,9 @@ public class SettingsService {
         if (setFiscalStartMonth) {
             saved = setFiscalStartMonth(sheetId, user, fiscalStartMonth);
         }
+        if (setAlertThreshold) {
+            saved = setAlertThreshold(sheetId, user, alertThreshold);
+        }
         return saved;
     }
 
@@ -329,6 +334,14 @@ public class SettingsService {
         String value = parent == null || parent.isBlank() ? null : parent.trim();
         return sheets.record(sheetId, user, Sheet.PARENT, null, value, true, () -> audit.change(
                 "SETTING_CHANGED", sheetId, user, "key=" + Sheet.PARENT, "value=" + (value == null ? "" : value)));
+    }
+
+    /** Change the sheet's alert threshold (null: off). Not dated; no figure in the audit moves. */
+    @Transactional
+    public Sheet setAlertThreshold(String sheetId, String user, BigDecimal threshold) {
+        String value = amount(threshold);
+        return sheets.record(sheetId, user, Sheet.ALERT_THRESHOLD, null, value, false, () -> audit.change(
+                "SETTING_CHANGED", sheetId, user, "key=" + Sheet.ALERT_THRESHOLD, "value=" + (value == null ? "" : value)));
     }
 
     /** Change the sheet's pot (null: none). Not dated; no figure in the audit moves. */

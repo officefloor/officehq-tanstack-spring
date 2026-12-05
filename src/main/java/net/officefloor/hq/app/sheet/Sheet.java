@@ -85,6 +85,14 @@ public class Sheet {
         return amountOn(POT, null, null);
     }
 
+    /** The alert threshold key: not dated; blank (none) is off. */
+    public static final String ALERT_THRESHOLD = "alert-threshold";
+
+    /** The sheet's alert threshold (two decimals): a due-total rising above it is alerted; null when off. */
+    public BigDecimal getAlertThreshold() {
+        return amountOn(ALERT_THRESHOLD, null, null);
+    }
+
     /** The fiscal year start month key: not dated; unset is 1 (January). */
     public static final String FISCAL_START_MONTH = "fiscal-start-month";
 

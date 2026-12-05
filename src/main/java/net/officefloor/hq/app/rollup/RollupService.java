@@ -28,6 +28,8 @@ import org.springframework.stereotype.Service;
  * (in list order; a new person counts as moved), then a TOTALS line when the sheet's
  * totals moved. The sheet's due-total and overdue-total leave out the single highest and the single
  * lowest person's figure when three or more people have one (an n/a due-total is no figure).
+ * With an alert threshold set, an ALERT line follows for each person (in list order) whose due-total
+ * went from at or below it (or none) to above it.
  */
 @Service
 public class RollupService {
@@ -217,6 +219,24 @@ public class RollupService {
             audit.change("TOTALS", sheetId, user, "claimed-total=" + after.claimedTotal(),
                     "due-total=" + after.dueTotal(), "overdue-total=" + after.overdueTotal());
         }
+        BigDecimal threshold = sheets.findById(sheetId).map(Sheet::getAlertThreshold).orElse(null);
+        if (threshold == null) {
+            return;
+        }
+        for (Map.Entry<Long, Figures> e : after.people().entrySet()) {
+            BigDecimal now = amountOf(e.getValue().dueTotal());
+            Figures was = before.people().get(e.getKey());
+            BigDecimal then = was == null ? null : amountOf(was.dueTotal());
+            if (now != null && now.compareTo(threshold) > 0 && (then == null || then.compareTo(threshold) <= 0)) {
+                audit.change("ALERT", sheetId, user, "name=" + e.getValue().name(),
+                        "due-total=" + e.getValue().dueTotal());
+            }
+        }
+    }
+
+    /** A figure as an amount; null for n/a. */
+    private static BigDecimal amountOf(String figure) {
+        return figure == null || NA.equals(figure) ? null : new BigDecimal(figure);
     }
 
     /**
