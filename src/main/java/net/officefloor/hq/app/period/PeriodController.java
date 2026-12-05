@@ -125,6 +125,14 @@ public class PeriodController {
         return new GenerateResult(service.rollover(sheetId, userOf(user), request.year()));
     }
 
+    @PostMapping("/rollover/undo")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void undoRollover(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        service.undoRollover(sheetId, userOf(user));
+    }
+
     /** Pasted opening balances: lines of name,period,amount. */
     public record OpeningsRequest(@NotNull @Size(max = 100_000) String text) {
     }

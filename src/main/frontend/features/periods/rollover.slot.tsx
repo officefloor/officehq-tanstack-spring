@@ -5,7 +5,7 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet, sheetKey } from '../sheet/sheetQuery';
-import { periodsKey, rolloverYear } from './periodsQuery';
+import { periodsKey, rolloverYear, undoRollover } from './periodsQuery';
 
 // The year-end rollover (a steward's): a fiscal year and a button. Generates the next fiscal year's
 // periods and carries each person's open figure into its first period. Shows how many periods were
@@ -34,6 +34,17 @@ function Rollover() {
     },
     onError: () =>
       setError('The year could not be rolled over: only a steward may, and the year must have periods.'),
+  });
+
+  const undo = useSingleMutation({
+    mutationFn: () => undoRollover(sheetId, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries();
+    },
+    onError: () =>
+      setError(
+        'The rollover could not be undone: only the steward who made it may, on the same day, and no claim may belong to a period it made.',
+      ),
   });
 
   if (!user || !sheet.data) return null;
@@ -67,6 +78,18 @@ function Rollover() {
       </label>{' '}
       <button type="submit" data-testid="rollover" disabled={run.isPending}>
         Roll year over
+      </button>
+      <button
+        type="button"
+        data-testid="rollover-undo"
+        disabled={undo.isPending}
+        onClick={() => {
+          setMade(null);
+          setError('');
+          undo.mutate();
+        }}
+      >
+        Undo last rollover
       </button>
       {made !== null && (
         <span>

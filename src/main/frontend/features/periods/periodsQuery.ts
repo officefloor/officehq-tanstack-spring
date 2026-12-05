@@ -118,3 +118,10 @@ export function periodOf(periods: Period[] | undefined, date: string): Period | 
 export function rolloverYear(sheetId: string, year: number, user: string) {
   return postJson<{ made: number }>(`${base(sheetId)}/rollover`, { year }, user);
 }
+
+/** Undo the sheet's last rollover (its generated periods and the openings it set). The server
+ *  refuses (403) anyone but the steward who made it, (409) none to undo, a later sheet-today, or a
+ *  generated period a claim now belongs to. */
+export function undoRollover(sheetId: string, user: string) {
+  return postJson<void>(`${base(sheetId)}/rollover/undo`, {}, user);
+}
