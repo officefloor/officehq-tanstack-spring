@@ -126,7 +126,8 @@ function daysBetween(from: string, to: string): number {
  * 0 otherwise. Never bound by a statement: it follows the sheet's today.
  */
 export function lateCents(claim: Claim, figureCents: number, late: Late): number {
-  if (!isOverdue(claim, late.today, late)) return 0;
+  // a waived claim bears no late charge, whatever its overdue state
+  if (claim.waived || !isOverdue(claim, late.today, late)) return 0;
   const from = lateFrom(claim, late);
   const periods = Math.floor(daysBetween(from, late.today) / LATE_PERIOD_DAYS);
   const up = halfUp(claim, late);

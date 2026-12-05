@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, useRates, claimRate } from '../rates/ratesQuery';
-import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, splitClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
+import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, waiveClaim, splitClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
@@ -197,6 +197,7 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-deferred">{today ? (deferralShown(c, today) ? 'yes' : 'no') : ''}</span>{' '}
             <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
             <span data-testid="claim-period">{periodOf(periods.data, c.dueBy)?.name ?? ''}</span>{' '}
+            <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
             <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
@@ -456,6 +457,19 @@ function ClaimStatusActions({
       ),
   });
 
+  const waive = useSingleMutation({
+    mutationFn: () => waiveClaim(sheetId, claim.id, user),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? "Only a steward can waive a claim's late charge."
+          : claim.status !== 'OPEN' && claim.status !== 'PENDING'
+            ? `A ${claim.status} claim's late charge cannot be waived; only an OPEN or PENDING one's can.`
+            : "This claim's late charge is already waived.",
+      ),
+  });
+
   const defer = useSingleMutation({
     mutationFn: (until: string) => deferClaim(sheetId, claim.id, until, user),
     onSuccess: () => {
@@ -621,6 +635,18 @@ function ClaimStatusActions({
         }}
       >
         Remind
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="claim-waive"
+        disabled={waive.isPending}
+        onClick={() => {
+          setError('');
+          onAct();
+          waive.mutate();
+        }}
+      >
+        Waive late charge
       </button>{' '}
       <input
         type="date"

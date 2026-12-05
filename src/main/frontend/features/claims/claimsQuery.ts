@@ -49,6 +49,8 @@ export type Claim = {
   settledDue: string | null;
   openedBy: string | null;
   stated: boolean;
+  /** Whether a steward waived its late charge: it bears none from then on. */
+  waived?: boolean;
   statedDue: string | null;
   /** The number of the SETTLED claim (same person) this one corrects; null unless it is a correction. */
   corrects: string | null;
@@ -172,6 +174,11 @@ export function splitClaim(sheetId: string, id: number, amount: string, user: st
 }
 
 /** Remind an OPEN or PENDING claim; the server refuses (409) any other status, or a second reminder on the same sheet-today. */
+/** Waive an OPEN or PENDING claim's late charge (a steward); refused (403) for anyone else, (409) for any other status or a claim already waived. */
+export function waiveClaim(sheetId: string, id: number, user: string) {
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/waive`, {}, user);
+}
+
 export function remindClaim(sheetId: string, id: number, user: string) {
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/remind`, {}, user);
 }

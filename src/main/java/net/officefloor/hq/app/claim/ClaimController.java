@@ -45,7 +45,7 @@ public class ClaimController {
             String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil,
             int proofs, String splitFrom, String lockedBy, boolean lateEntry,
             LocalDate remindedOn, String ref, String tags, String voidReason, List<CommentLine> comments,
-            Integer batch, List<LineView> lines, Long seq, LocalDate reviewDay) {
+            Integer batch, List<LineView> lines, Long seq, LocalDate reviewDay, boolean waived) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
@@ -57,7 +57,7 @@ public class ClaimController {
                     c.getTags() == null ? "" : c.getTags(), c.getVoidReason(),
                     comments.stream().map(CommentLine::of).toList(), c.getSettleBatch(),
                     lines.stream().map(LineView::of).toList(), c.getAddedSeq(),
-                    c.getReviewDay());
+                    c.getReviewDay(), c.isWaived());
         }
     }
 
@@ -434,6 +434,15 @@ public class ClaimController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid RedateRequest request) {
         return view(service.redate(sheetId, userOf(user), id, request.date()));
+    }
+
+    /** Waive the late charge of an OPEN or PENDING claim (a steward). */
+    @PostMapping("/claims/{id}/waive")
+    public ClaimView waive(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        return view(service.waive(sheetId, userOf(user), id));
     }
 
     /** A split as the claim's row submits it: the amount to split off (two decimals at most). */

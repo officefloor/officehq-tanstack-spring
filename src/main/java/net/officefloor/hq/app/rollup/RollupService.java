@@ -333,7 +333,7 @@ public class RollupService {
             return figure == null || figure.compareTo(Sheet.DEFAULT_FLOOR) >= 0 ? figure : Sheet.DEFAULT_FLOOR;
         }
         // The late charge is worked out on the figure alone; the floor is applied last.
-        return sheet.floored(sheet.withLateCharge(figure, claim.getStatus().isOpen() && !claim.isDeferredOn(sheet.getToday()),
+        return sheet.floored(sheet.withLateCharge(figure, claim.getStatus().isOpen() && !claim.isWaived() && !claim.isDeferredOn(sheet.getToday()),
                 claim.getDate(), claim.getDueBy(), grade), claim.getDate());
     }
 

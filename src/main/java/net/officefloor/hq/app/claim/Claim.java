@@ -67,6 +67,10 @@ public class Claim {
     @Column(name = "stated", nullable = false)
     private boolean stated;
 
+    /** Whether a steward has waived the claim's late charge: it bears none from then on. */
+    @Column(name = "waived", nullable = false)
+    private boolean waived;
+
     /** The figure the latest statement bound this claim to; null when unbound, or when it was n/a. */
     @Column(name = "stated_due", precision = 15, scale = 2)
     private BigDecimal statedDue;
@@ -356,6 +360,7 @@ public class Claim {
         c.lateEntry = lateEntry;
         c.tags = tags;
         c.voidReason = voidReason;
+        c.waived = waived;
         return c;
     }
 
@@ -397,6 +402,15 @@ public class Claim {
 
     public Long getListOrder() {
         return listOrder;
+    }
+
+    /** Waive the claim's late charge. */
+    public void waive() {
+        this.waived = true;
+    }
+
+    public boolean isWaived() {
+        return waived;
     }
 
     /** Re-date the claim: only its date changes (its due-by, number and any bound figure stay). */

@@ -755,6 +755,9 @@ public class ClaimService {
         part.openedBy(user);
         part.splitFrom(kept.getNumber());
         part.tag(kept.getTags());
+        if (kept.isWaived()) {
+            part.waive(); // a part split off a waived claim bears no late charge either
+        }
         // the part is a late entry when its own due-by falls in a soft-closed period
         if (periods.softClosedOn(sheetId, dueBy)) {
             part.markLateEntry();
@@ -818,7 +821,7 @@ public class ClaimService {
         BigDecimal due = dueNow(sheetId, person, claim);
         if (!claim.isCorrection()) {
             due = sheets.floored(sheetId,
-                    sheets.withLateCharge(sheetId, user, due, true, claim.getDate(), claim.getDueBy(),
+                    sheets.withLateCharge(sheetId, user, due, !claim.isWaived(), claim.getDate(), claim.getDueBy(),
                 person.gradeOn(claim.getDate())), claim.getDate());
         }
         claim.fixDue(due);
@@ -1120,6 +1123,36 @@ public class ClaimService {
     }
 
     /**
+     * A steward waives an OPEN or PENDING claim's late charge: it bears none from then on, whatever its
+     * overdue state (CLAIM_WAIVED). Refused (403) for anyone but a steward; (409) for a claim not OPEN
+     * or PENDING, or one already waived.
+     */
+    @Transactional
+    public Claim waive(String sheetId, String user, long id) {
+        sheets.load(sheetId, user);
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can waive a claim's late charge");
+        }
+        if (!claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only an OPEN or PENDING claim's late charge can be waived; this one is " + claim.getStatus());
+        }
+        if (claim.isWaived()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This claim's late charge is already waived");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        claim.waive();
+        Claim waived = claims.saveAndFlush(claim);
+        record("CLAIM_WAIVED", user, person, waived, waived.getNumber());
+        rollup.audit(sheetId, user, before);
+        return waived;
+    }
+
+    /**
      * Refuse (409) opening a claim whose due-by falls in a period with a cap when its person already has
      * that many OPEN or PENDING claims in that period.
      */
@@ -1331,7 +1364,7 @@ public class ClaimService {
         if (claim.getSettledDue() != null) {
             return figure; // a settled figure stays frozen
         }
-        boolean open = status.isOpen() && !claim.isDeferredOn(sheets.today(sheetId, user));
+        boolean open = status.isOpen() && !claim.isWaived() && !claim.isDeferredOn(sheets.today(sheetId, user));
         // The late charge is worked out on the figure alone; the floor in force on the claim's date is applied last.
         return sheets.floored(sheetId, sheets.withLateCharge(sheetId, user, figure, open,
                 claim.getDate(), claim.getDueBy(),
