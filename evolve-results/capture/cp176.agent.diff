@@ -1,0 +1,80 @@
+diff --git a/src/main/frontend/features/rates/ratesQuery.ts b/src/main/frontend/features/rates/ratesQuery.ts
+index bb8a50f65..30e50d4cc 100644
+--- a/src/main/frontend/features/rates/ratesQuery.ts
++++ b/src/main/frontend/features/rates/ratesQuery.ts
+@@ -143,7 +143,8 @@ export function claimDue(claim: Claim, pct: string | undefined, floor: string, l
+   const figure = claimFigure(claim, pct, floor, late);
+   if (figure === NA) return NA;
+   const cents = toCents(figure);
+-  if (isCorrection(claim) || claim.settledDue !== null) return formatCents(cents);
++  // a settled claim's figure stays frozen; a stated claim's bound due is as shown when it was bound
++  if (isCorrection(claim) || claim.settledDue !== null || isBound(claim)) return formatCents(cents);
+   return formatCents(Math.max(cents + lateCents(claim, cents, late), toCents(floorOn(late, claim.date, floor))));
+ }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 5609abc54..c8c8266ab 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -1364,6 +1364,9 @@ public class ClaimService {
+         if (claim.getSettledDue() != null) {
+             return figure; // a settled figure stays frozen
+         }
++        if (claim.isStated() && status.isBound()) {
++            return figure; // a statement bound the due as shown then, late charge and floor included
++        }
+         boolean open = status.isOpen() && !claim.isWaived() && !claim.isDeferredOn(sheets.today(sheetId, user));
+         // The late charge is worked out on the figure alone; the floor in force on the claim's date is applied last.
+         return sheets.floored(sheetId, sheets.withLateCharge(sheetId, user, figure, open,
+@@ -1372,8 +1375,8 @@ public class ClaimService {
+     }
+ 
+     /**
+-     * The figure under a claim's late charge: the due fixed when it was settled, else the figure its latest
+-     * statement bound it to (a PENDING claim too), else its due now; null for n/a.
++     * The figure under a claim's late charge: the due fixed when it was settled, else the due its latest
++     * statement bound it to as shown then (late charge included; a PENDING claim too), else its due now; null for n/a.
+      */
+     public BigDecimal figure(String sheetId, Person person, Claim claim) {
+         return figure(sheetId, person, claim, claim.getStatus());
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 88fef029b..414bdb6ff 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -329,6 +329,9 @@ public class RollupService {
+         if (claim.isCorrection() || claim.getSettledDue() != null) {
+             return figure; // a correction has no floor and no charge; a settled figure stays frozen
+         }
++        if (claim.isStated() && claim.getStatus().isBound()) {
++            return figure; // a statement bound the due as shown then, late charge and floor included
++        }
+         if (sheet == null) {
+             return figure == null || figure.compareTo(Sheet.DEFAULT_FLOOR) >= 0 ? figure : Sheet.DEFAULT_FLOOR;
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 9d84c39e9..4ab6af7d3 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -150,10 +150,10 @@ public class StatementService {
+             if (!person.counts(c, today)) {
+                 continue;
+             }
+-            // The statement binds the rate figure (under the late charge and floor); its due-total is what each claim shows.
+-            BigDecimal figure = claimService.figure(sheetId, person, c);
++            // The statement binds each claim's due as shown now, late charge and floor included (a claim
++            // already bound keeps the figure it shows); its due-total is what each claim shows.
+             BigDecimal shown = claimService.shown(sheetId, user, person, c);
+-            if (figure != null) {
++            if (shown != null) {
+                 cents += shown.movePointRight(2).longValueExact();
+                 if ((c.getStatus() == ClaimStatus.SETTLED && c.getSettledDue() != null) || (c.isStated() && c.getStatus().isBound())
+                         || !Objects.equals(person.gradeOn(c.getDate()), person.gradeOn(today))
+@@ -162,7 +162,7 @@ public class StatementService {
+                     kept = true;
+                 }
+             }
+-            bound.put(c.getId(), figure);
++            bound.put(c.getId(), shown);
+         }
+         boolean rateToday = Rate.inForce(rates.of(sheetId),
+                 person.gradeOn(today), today).isPresent();
