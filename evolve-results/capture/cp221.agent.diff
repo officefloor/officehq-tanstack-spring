@@ -1,0 +1,51 @@
+diff --git a/src/main/frontend/features/header/counters.slot.tsx b/src/main/frontend/features/header/counters.slot.tsx
+index 98ee735d6..f80f4b92d 100644
+--- a/src/main/frontend/features/header/counters.slot.tsx
++++ b/src/main/frontend/features/header/counters.slot.tsx
+@@ -7,7 +7,8 @@ import { usePeople } from '../people/peopleQuery';
+ import { sheetDueCents } from '../rates/due.slot';
+ import { dueTotal } from '../rates/dueTotal';
+ import type { Person } from '../people/peopleQuery';
+-import { useRates } from '../rates/ratesQuery';
++import { NA, useRates } from '../rates/ratesQuery';
++import { useWatches } from '../watch/watchQuery';
+ import { useCurrentUser, useSheetId } from '../session/session';
+ import { useFloor, useLate } from '../settings/settingsQuery';
+ import { useSheet } from '../sheet/sheetQuery';
+@@ -36,6 +37,7 @@ function HeaderCounters() {
+   const late = useLate(sheetId, user, sheet.isSuccess);
+   const overdueInputs = useOverdueInputs(sheetId, user, sheet.isSuccess);
+   const crews = useCrews(sheetId, user, sheet.isSuccess);
++  const watches = useWatches(sheetId, sheet.isSuccess ? user : '');
+ 
+   if (!user || !sheet.data) return null;
+   const today = sheet.data.today ?? '';
+@@ -68,6 +70,18 @@ function HeaderCounters() {
+         )
+       : '';
+ 
++  // the due-totals of the people the user watches, added up (n/a skipped); 0.00 when watching no one
++  const watchedDue =
++    watches.data && people.data && claims.data && rates.data && today && floor && late
++      ? formatCents(
++          people.data
++            .filter((p) => watches.data!.includes(p.id))
++            .map((p) => dueTotal(p, claims.data!, rates.data!, today, floor, late, people.data))
++            .filter((d) => d !== NA)
++            .reduce((sum, d) => sum + toCents(d), 0),
++        )
++      : '';
++
+   return (
+     <section data-testid="header-counters">
+       People: <strong data-testid="header-people-count">{people.data ? String(people.data.length) : ''}</strong>
+@@ -82,7 +96,8 @@ function HeaderCounters() {
+       My due total: <strong data-testid="my-due-total">{myDue}</strong>{' '}
+       My overdue total: <strong data-testid="my-overdue-total">{myOverdue}</strong>{' '}
+       My crew due total: <strong data-testid="my-crew-due-total">{myCrewDue}</strong>{' '}
+-      My reviews: <strong data-testid="my-reviews-count">{claims.data ? String(myReviewCount(claims.data, user)) : ''}</strong>
++      My reviews: <strong data-testid="my-reviews-count">{claims.data ? String(myReviewCount(claims.data, user)) : ''}</strong>{' '}
++      Watched due total: <strong data-testid="watched-due-total">{watchedDue}</strong>
+     </section>
+   );
+ }
