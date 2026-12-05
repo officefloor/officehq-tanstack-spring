@@ -87,7 +87,7 @@ public class Claim {
     @Column(name = "added_seq")
     private Long addedSeq;
 
-    /** The date the claim is due by: fixed when it was created (its date plus its grade's terms then). */
+    /** The date the claim is due by: fixed when it was created (its date plus the terms in force on the day it was created). */
     /** Who has this claim's editor open (it is locked for everyone else); null when no one does. */
     @Column(name = "locked_by", length = 100)
     private String lockedBy;

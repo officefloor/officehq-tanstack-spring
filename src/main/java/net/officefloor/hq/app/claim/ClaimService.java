@@ -88,7 +88,7 @@ public class ClaimService {
 
     /**
      * Add a claim for a person; a missing date takes the sheet's entry date, else its today. Its due-by is fixed here, from
-     * the terms of its person's grade in force on its date; only a holiday added on or before it re-fixes it, with the same terms.
+     * the terms in force on the day it is created (the sheet's today); only a holiday added on or before it re-fixes it, with the same terms.
      */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, LocalDate date, String note,
@@ -99,8 +99,8 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         LocalDate on = date == null ? today : date;
         requireNotRetired(person, on);
-        // The due-by is fixed now: the claim's date plus the person's own terms, else those of their
-        // grade in force then, else the sheet's. The claim belongs to the period its due-by falls in.
+        // The due-by is fixed now: the claim's date plus the terms in force today (the sheet's today) - the
+        // person's own, else those of the grade they have today, else the sheet's. The claim belongs to the period its due-by falls in.
         int terms = dueTerms(sheetId, user, person, on);
         LocalDate dueBy = holidays.businessDaysAfter(sheetId, on, terms);
         periods.requireOpen(sheetId, dueBy);
@@ -1470,12 +1470,15 @@ public class ClaimService {
         audit.change(event, claim.getSheetId(), user, fields.toArray(String[]::new));
     }
 
-    /** The terms a claim's due-by is fixed with at creation: the person's own terms in force on the date, else the terms
-     *  of their grade in force on the date, else the sheet's terms then. The due-by is the terms-th
+    /** The terms a claim's due-by is fixed with at creation: the person's own terms in force on the day it is created (the
+     *  sheet's today then), else the terms of the grade they had that day in force then, else the sheet's terms then. The due-by is the terms-th
      *  business day after its date over the holidays on the sheet now; adding a holiday re-fixes it
      *  with these same terms (see {@code HolidayService#add}). */
     private int dueTerms(String sheetId, String user, Person person, LocalDate on) {
-        Integer own = person.termsOn(on);
-        return own != null ? own : sheets.load(sheetId, user).termsFor(person.gradeOn(on), on);
+        // the terms are those in force on the day the claim is created (the sheet's today), not on its date
+        Sheet sheet = sheets.load(sheetId, user);
+        LocalDate created = sheet.getToday() != null ? sheet.getToday() : on;
+        Integer own = person.termsOn(created);
+        return own != null ? own : sheet.termsFor(person.gradeOn(created), created);
     }
 }
