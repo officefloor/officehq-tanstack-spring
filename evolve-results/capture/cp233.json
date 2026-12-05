@@ -1,0 +1,64 @@
+{
+  "checkpoint": 233,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp233_due-by-override",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can set a claim's due-by directly (a date entry and a button on a DRAFT, OPEN or PENDING\nclaim; CLAIM_DUE_BY_SET naming the claim and ending old=<old due-by> new=<new>; anyone else or any\nother status is refused). A due-by set this way stays as set: a holiday added later does not move\nit. Overdue, the late charge, grace and the period the claim belongs to follow the set date.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can set a claim's due-by directly (a date entry and a button on a DRAFT, OPEN or PENDING\nclaim; CLAIM_DUE_BY_SET naming the claim and ending old=<old due-by> new=<new>; anyone else or any\nother status is refused). A due-by set this way stays as set: a holiday added later does not move\nit. Overdue, the late charge, grace and the period the claim belongs to follow the set date.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "eabd09e66c784dab2a875512d102b9e2da70ea19",
+  "reset_sha": "",
+  "preagent_sha": "958c25d541e276589c6061d7dbbb0a0ee70df45e",
+  "prev_sha": "958c25d541e276589c6061d7dbbb0a0ee70df45e",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6359900000000002,
+    "input_tokens": 34,
+    "output_tokens": 7834,
+    "cache_read_tokens": 594990,
+    "cache_creation_tokens": 45022,
+    "num_turns": 18,
+    "duration_ms": 326427,
+    "duration_api_ms": 73423,
+    "model": "claude-opus-5-5",
+    "session_id": "6ba9e83f-a9cd-477e-9ec1-7dea35cda601",
+    "stop_reason": "success",
+    "result_text": "I've added the steward \"set due-by\" control to each claim row, and all 4 Playwright tests in `bin/e2e` pass.\n\n**How it works**\n- **Who and when:** only a steward can set a due-by, and only on a DRAFT, OPEN or PENDING claim. Anyone else, or any other status, gets an error on the claim row and nothing is saved or written to the audit file. The new date and the claim's current due-by must both be outside closed periods, matching the existing re-date rule.\n- **Audit record:** it writes `CLAIM_DUE_BY_SET` with person, amount and date (plus the number if the claim has one), ending `old=<old due-by> new=<new>`.\n- **Stays as set:** setting the date also clears the claim's stored business-day terms. That field already controlled this: claims without terms are skipped when a holiday is added, so a later holiday doesn't move the date. This meant no database change was needed.\n- **What follows the new date:** overdue, the late charge, grace and the claim's period are all already worked out from the stored due-by on the server and on screen, so they change with it automatically.\n\n**What changed**\n- `Claim.java`: a `setDueBy` method, and an updated comment on the terms field.\n- `ClaimService.java`: a `setDueBy` service method.\n- `ClaimController.java`: a `POST /claims/{id}/due-by` endpoint.\n- `claimsQuery.ts`: a `setClaimDueBy` client call.\n- `claims.slot.tsx`: the date input (`claim-due-by-new`) and button (`claim-set-due-by`), placed after Re-date. Errors appear in the existing `claim-error`.\n\n**Trade-off:** reusing the terms field means there is no separate record that a due-by was set by hand. A set claim looks the same as an old claim stored before terms were kept. If you ever need to show or report manual overrides, a separate flag column would be the cleaner way to do it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6359900000000002,
+        "num_turns": 18,
+        "duration_ms": 326427,
+        "duration_api_ms": 73423,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp233.agent.jsonl",
+  "agent_diff_file": "cp233.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

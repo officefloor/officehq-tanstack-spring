@@ -1,0 +1,190 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 3ead7f5de..747213148 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
+ import type { Person } from '../people/peopleQuery';
+ import { gradeOn, usePeople } from '../people/peopleQuery';
+ import { claimDue, useRates, claimRate } from '../rates/ratesQuery';
+-import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, type ProofKind, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, assignReviewClaim, shareClaim, redateClaim, remindClaim, waiveClaim, holdClaim, splitClaim, settlePartClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
++import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, type ProofKind, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, assignReviewClaim, shareClaim, redateClaim, setClaimDueBy, remindClaim, waiveClaim, holdClaim, splitClaim, settlePartClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
+ import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
+ import { HttpError } from '../../api/http';
+ import { periodOf, usePeriods } from '../periods/periodsQuery';
+@@ -344,6 +344,7 @@ function ClaimStatusActions({
+   const [splitAmount, setSplitAmount] = useState('');
+   const [partAmount, setPartAmount] = useState('');
+   const [redateTo, setRedateTo] = useState('');
++  const [dueByTo, setDueByTo] = useState('');
+   const [commentText, setCommentText] = useState('');
+   const [lineLabel, setLineLabel] = useState('');
+   const [lineQty, setLineQty] = useState('');
+@@ -620,6 +621,22 @@ function ClaimStatusActions({
+       ),
+   });
+ 
++  const setDueBy = useSingleMutation({
++    mutationFn: (date: string) => setClaimDueBy(sheetId, claim.id, date, user),
++    onSuccess: () => {
++      setDueByTo('');
++      return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
++    },
++    onError: (e) =>
++      setError(
++        e instanceof HttpError && e.status === 403
++          ? "Only a steward can set a claim's due-by."
++          : claim.status !== 'DRAFT' && claim.status !== 'OPEN' && claim.status !== 'PENDING'
++            ? `A ${claim.status} claim's due-by cannot be set; only a DRAFT, OPEN or PENDING one's can.`
++            : "This claim's due-by cannot be set to that date (a closed period).",
++      ),
++  });
++
+   return (
+     <>
+       <span data-testid="claim-status">{claim.status}</span>{' '}
+@@ -973,6 +990,33 @@ function ClaimStatusActions({
+       >
+         Re-date
+       </button>{' '}
++      <input
++        type="date"
++        data-testid="claim-due-by-new"
++        aria-label="New due-by"
++        value={dueByTo}
++        onChange={(e) => {
++          setDueByTo(e.target.value);
++          setError('');
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="claim-set-due-by"
++        disabled={setDueBy.isPending}
++        onClick={() => {
++          setError('');
++          onAct();
++          const date = dueByTo.trim();
++          if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
++            setError('Choose the new due-by for the claim.');
++            return;
++          }
++          setDueBy.mutate(date);
++        }}
++      >
++        Set due-by
++      </button>{' '}
+       <input
+         type="text"
+         data-testid="claim-comment-text"
+diff --git a/src/main/frontend/features/claims/claimsQuery.ts b/src/main/frontend/features/claims/claimsQuery.ts
+index c3e88fe89..f9fe7fda2 100644
+--- a/src/main/frontend/features/claims/claimsQuery.ts
++++ b/src/main/frontend/features/claims/claimsQuery.ts
+@@ -200,6 +200,12 @@ export function holdClaim(sheetId: string, id: number, user: string) {
+   return postJson<Claim>(`${base(sheetId)}/claims/${id}/hold`, {}, user);
+ }
+ 
++/** Set a DRAFT, OPEN or PENDING claim's due-by directly (a steward); it stays as set, a holiday added later does not move it.
++ *  Refused (403) for anyone else, (409) for any other status or a due-by inside a closed period. */
++export function setClaimDueBy(sheetId: string, id: number, dueBy: string, user: string) {
++  return postJson<Claim>(`${base(sheetId)}/claims/${id}/due-by`, { dueBy }, user);
++}
++
+ /** Waive an OPEN or PENDING claim's late charge (a steward); refused (403) for anyone else, (409) for any other status or a claim already waived. */
+ export function waiveClaim(sheetId: string, id: number, user: string) {
+   return postJson<Claim>(`${base(sheetId)}/claims/${id}/waive`, {}, user);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 721240b3f..03e1f4130 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -100,7 +100,9 @@ public class Claim {
+     @Column(name = "due_by", nullable = false)
+     private LocalDate dueBy;
+ 
+-    /** The business-day terms the due-by was fixed with; a holiday added later re-fixes it with these. */
++    /** The business-day terms the due-by was fixed with; a holiday added later re-fixes it with these. Null when
++     *  there are none to re-fix it with: a claim stored before they were kept, or one whose due-by a steward set
++     *  directly (it stays as set). */
+     @Column(name = "due_terms")
+     private Integer dueTerms;
+ 
+@@ -632,6 +634,12 @@ public class Claim {
+         this.dueBy = dueBy;
+     }
+ 
++    /** A steward sets the due-by directly: it stays as set, so a holiday added later does not re-fix it. */
++    public void setDueBy(LocalDate dueBy) {
++        this.dueBy = dueBy;
++        this.dueTerms = null;
++    }
++
+     public LocalDate getDate() {
+         return date;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index d4c6ab087..67ae4e3bf 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -515,6 +515,20 @@ public class ClaimController {
+         return view(service.redate(sheetId, userOf(user), id, request.date()));
+     }
+ 
++    /** The due-by a steward sets on a claim directly. */
++    public record DueByRequest(@NotNull LocalDate dueBy) {
++    }
++
++    /** Set the due-by of a DRAFT, OPEN or PENDING claim directly (a steward). */
++    @PostMapping("/claims/{id}/due-by")
++    public ClaimView setDueBy(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader(name = "X-User", defaultValue = "") String user,
++            @RequestBody @Valid DueByRequest request) {
++        return view(service.setDueBy(sheetId, userOf(user), id, request.dueBy()));
++    }
++
+     /** Hold an OPEN or PENDING claim, or release it when held. */
+     @PostMapping("/claims/{id}/hold")
+     public ClaimView hold(
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index f43ce0454..bb3595710 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -1327,6 +1327,37 @@ public class ClaimService {
+         return redated;
+     }
+ 
++    /**
++     * A steward sets a DRAFT, OPEN or PENDING claim's due-by directly (CLAIM_DUE_BY_SET, ending old=&lt;old due-by&gt;
++     * new=&lt;new&gt;). It stays as set: a holiday added later does not move it; overdue, the late charge, grace and
++     * the claim's period follow it. Refused (403) for anyone but a steward; (409) for a claim in any other status,
++     * or when its old or new due-by is inside a closed period.
++     */
++    @Transactional
++    public Claim setDueBy(String sheetId, String user, long id, LocalDate dueBy) {
++        sheets.load(sheetId, user);
++        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
++        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can set a claim's due-by");
++        }
++        if (claim.getStatus() != ClaimStatus.DRAFT && !claim.getStatus().isOpen()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "Only a DRAFT, OPEN or PENDING claim's due-by can be set; this one is " + claim.getStatus());
++        }
++        periods.requireOpen(sheetId, claim.getDueBy());
++        periods.requireOpen(sheetId, dueBy);
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        LocalDate old = claim.getDueBy();
++        claim.setDueBy(dueBy);
++        Claim set = claims.saveAndFlush(claim);
++        record("CLAIM_DUE_BY_SET", user, person, set, set.getNumber(), "old=" + old, "new=" + dueBy);
++        rollup.audit(sheetId, user, before);
++        return set;
++    }
++
+     /**
+      * A steward waives an OPEN or PENDING claim's late charge: it bears none from then on, whatever its
+      * overdue state (CLAIM_WAIVED). Refused (403) for anyone but a steward; (409) for a claim not OPEN
