@@ -1,0 +1,201 @@
+diff --git a/src/main/frontend/features/people/peopleQuery.ts b/src/main/frontend/features/people/peopleQuery.ts
+index a146e0187..e89b4a772 100644
+--- a/src/main/frontend/features/people/peopleQuery.ts
++++ b/src/main/frontend/features/people/peopleQuery.ts
+@@ -149,6 +149,12 @@ export function transferPerson(sheetId: string, id: number, toSheet: string, use
+   return postJson<void>(`${base(sheetId)}/${id}/transfer`, { toSheet }, user);
+ }
+ 
++/** A steward undoes the transfer that brought the person here, on the sheet-today they arrived;
++ *  refused for anyone else, a person who did not arrive by transfer, or any later day. */
++export function undoTransfer(sheetId: string, id: number, user: string) {
++  return postJson<void>(`${base(sheetId)}/${id}/transfer-undo`, {}, user);
++}
++
+ /** Import lines of name,grade,terms,contact: a line naming a person on the sheet (by name or alias)
+  *  updates them, any other adds a person; all or none. How many were added and updated. */
+ export function importPeople(sheetId: string, text: string, user: string) {
+diff --git a/src/main/frontend/features/transfer/transfer.slot.tsx b/src/main/frontend/features/transfer/transfer.slot.tsx
+index 04221517d..d8179a195 100644
+--- a/src/main/frontend/features/transfer/transfer.slot.tsx
++++ b/src/main/frontend/features/transfer/transfer.slot.tsx
+@@ -4,7 +4,7 @@ import { HttpError } from '../../api/http';
+ import { useSingleMutation } from '../../query/useSingleMutation';
+ import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
+ import { sheetKey } from '../sheet/sheetQuery';
+-import { transferPerson } from '../people/peopleQuery';
++import { transferPerson, undoTransfer } from '../people/peopleQuery';
+ import type { Person } from '../people/peopleQuery';
+ import { useRowError } from '../people/rowError';
+ 
+@@ -34,6 +34,21 @@ function TransferCell({ person, sheetId, user }: { person: Person; sheetId: stri
+       ),
+   });
+ 
++  const undo = useSingleMutation({
++    mutationFn: () => undoTransfer(sheetId, person.id, user),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
++    },
++    onError: (e) =>
++      setError(
++        e instanceof HttpError && e.status === 403
++          ? 'Only a steward can undo a transfer.'
++          : e instanceof HttpError && e.status === 409
++            ? 'The transfer cannot be undone (the person did not arrive by transfer, or not on this day).'
++            : 'The transfer could not be undone.',
++      ),
++  });
++
+   return (
+     <td>
+       <input
+@@ -60,6 +75,17 @@ function TransferCell({ person, sheetId, user }: { person: Person; sheetId: stri
+         }}
+       >
+         Transfer
++      </button>{' '}
++      <button
++        type="button"
++        data-testid="person-transfer-undo"
++        disabled={undo.isPending}
++        onClick={() => {
++          setError('');
++          undo.mutate();
++        }}
++      >
++        Undo transfer
+       </button>
+       {error && (
+         <span data-testid="person-error" role="alert">
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 5350d86ee..abde45e84 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -91,6 +91,10 @@ public class Person {
+     @Column(name = "origin_sheet_id")
+     private String originSheetId;
+ 
++    /** The sheet's today on which the person was transferred here; null when they were not transferred here. */
++    @Column(name = "arrived_on")
++    private LocalDate arrivedOn;
++
+     /** The person's place in the sheet's list: the list runs from the smallest. */
+     @Column(name = "list_position", nullable = false)
+     private long listPosition;
+@@ -114,7 +118,7 @@ public class Person {
+      * A copy of the person for another sheet: every grade (with its from-date), their terms, contact
+      * and aliases; not their holds.
+      */
+-    Person copyTo(String sheetId, long listPosition) {
++    Person copyTo(String sheetId, long listPosition, LocalDate arrivedOn) {
+         Person p = new Person();
+         p.sheetId = sheetId;
+         p.listPosition = listPosition;
+@@ -127,6 +131,7 @@ public class Person {
+         p.contact = contact;
+         p.tags = tags;
+         p.originSheetId = this.sheetId;
++        p.arrivedOn = arrivedOn;
+         return p;
+     }
+ 
+@@ -183,6 +188,11 @@ public class Person {
+         return originSheetId;
+     }
+ 
++    /** The sheet's today on which the person was transferred here; null when they were not transferred here. */
++    public LocalDate getArrivedOn() {
++        return arrivedOn;
++    }
++
+     public String getSheetId() {
+         return sheetId;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 6a48a8ff5..02845d0cd 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -281,6 +281,18 @@ public class PersonController {
+         transfers.transfer(sheetId, userOf(user), id, request.toSheet());
+     }
+ 
++    /** A steward undoes the transfer that brought the person here, on the sheet-today they arrived;
++     *  refused for anyone else (403), a person who did not arrive by transfer, any later day, or a
++     *  transfer back that is refused (409). */
++    @PostMapping("/{id}/transfer-undo")
++    @ResponseStatus(HttpStatus.NO_CONTENT)
++    public void transferUndo(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @PathVariable long id,
++            @RequestHeader(name = "X-User", defaultValue = "") String user) {
++        transfers.undo(sheetId, userOf(user), id);
++    }
++
+     /** Move the person one place up or down the list; refused (422) past the top or the bottom. */
+     @PostMapping("/{id}/move-{direction:up|down}")
+     @ResponseStatus(HttpStatus.NO_CONTENT)
+diff --git a/src/main/java/net/officefloor/hq/app/person/TransferService.java b/src/main/java/net/officefloor/hq/app/person/TransferService.java
+index 8b9012516..70be759ab 100644
+--- a/src/main/java/net/officefloor/hq/app/person/TransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/TransferService.java
+@@ -155,7 +155,7 @@ public class TransferService {
+ 
+         // The person arrives on the other sheet, or their claims go to the person they are merged into.
+         Person arrived = into != null ? into
+-                : people.saveAndFlush(from.copyTo(target, people.nextListPosition(target)));
++                : people.saveAndFlush(from.copyTo(target, people.nextListPosition(target), sheets.today(target, user)));
+ 
+         // Their claims, in the order they are listed (oldest first), each listed anew on the other sheet.
+         List<Claim> theirs = new ArrayList<>(claims.lockBySheetIdAndPersonId(sheetId, from.getId()));
+@@ -253,6 +253,37 @@ public class TransferService {
+         rollup.audit(target, user, targetBefore);
+     }
+ 
++    /**
++     * A steward undoes the transfer that brought the person to this sheet, on the same sheet-today
++     * they arrived: the person is transferred back to the sheet they came from, exactly as
++     * {@link #transfer} does, and this sheet then audits PERSON_TRANSFER_UNDONE followed by its
++     * rollup lines (against the figures before the undo). Refused (403) for anyone but a steward;
++     * (409) for a person who did not arrive by transfer, on any later day, or when the transfer back
++     * is refused; (404) when the person is not on this sheet.
++     */
++    @Transactional
++    public void undo(String sheetId, String user, long personId) {
++        sheets.load(sheetId, user);
++        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can undo a transfer");
++        }
++        Person person = people.findByIdAndSheetId(personId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        String origin = person.getOriginSheetId();
++        LocalDate arrived = person.getArrivedOn();
++        if (origin == null || arrived == null) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "The person did not arrive by transfer");
++        }
++        if (!arrived.equals(sheets.today(sheetId, user))) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "A transfer can be undone only on the day the person arrived");
++        }
++        String name = person.getName();
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        transfer(sheetId, user, personId, origin);
++        audit.change("PERSON_TRANSFER_UNDONE", sheetId, user, "name=" + name, "to=" + origin);
++        rollup.audit(sheetId, user, before);
++    }
++
+     /** The sheet's today when the claim was (first) opened, from its log; null when the log does not say. */
+     private static LocalDate openedOn(Claim claim, List<ClaimLogEntry> log) {
+         return log.stream()
+diff --git a/src/main/resources/db/migration/V90__person_arrived_on.sql b/src/main/resources/db/migration/V90__person_arrived_on.sql
+new file mode 100644
+index 000000000..6af507f98
+--- /dev/null
++++ b/src/main/resources/db/migration/V90__person_arrived_on.sql
+@@ -0,0 +1,7 @@
++-- The sheet's today on which a transferred person arrived here (null for anyone not transferred
++-- here): a transfer can be undone on that day only. A journal trigger reads its table's columns when
++-- it is created (see V68): create it again.
++ALTER TABLE person ADD COLUMN arrived_on DATE;
++DROP TRIGGER journal_person;
++CREATE TRIGGER journal_person AFTER INSERT, UPDATE, DELETE ON person FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.ChangeJournalTrigger';
