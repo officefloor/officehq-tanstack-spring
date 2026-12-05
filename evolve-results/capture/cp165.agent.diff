@@ -1,0 +1,331 @@
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 33239a835..5ad1057ad 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -108,6 +108,11 @@ function SettingsPanel() {
+         <span data-testid="setting-grace-days-current">{settings.data?.graceDays ?? ''}</span>
+         {settings.data && (settings.data.graceDays ?? null) === null && ' (off)'}
+       </p>
++      <p>
++        Escalate after (days):{' '}
++        <span data-testid="setting-escalate-after-current">{settings.data?.escalateAfter ?? ''}</span>
++        {settings.data && (settings.data.escalateAfter ?? null) === null && ' (off)'}
++      </p>
+       {GRADES.map((g) => (
+         <p key={`grace-${g}`}>
+           Grace days in force for grade {g}:{' '}
+@@ -166,9 +171,9 @@ function SettingsPanel() {
+ 
+ // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
+ // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
+-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean };
++type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean };
+ 
+-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false };
++const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false };
+ 
+ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+   const queryClient = useQueryClient();
+@@ -186,6 +191,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+   const [cap, setCap] = useState('');
+   const [proofThreshold, setProofThreshold] = useState('');
+   const [graceDays, setGraceDays] = useState('');
++  const [escalateAfter, setEscalateAfter] = useState('');
+   const [noteThreshold, setNoteThreshold] = useState('');
+   const [reviewThreshold, setReviewThreshold] = useState('');
+   const [entryDate, setEntryDate] = useState('');
+@@ -217,6 +223,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+       setCap('');
+       setProofThreshold('');
+       setGraceDays('');
++      setEscalateAfter('');
+       setNoteThreshold('');
+       setReviewThreshold('');
+       setEntryDate('');
+@@ -344,6 +351,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+       }
+       change.graceDays = gd;
+     }
++    const ea = escalateAfter.trim();
++    if (touched.escalateAfter) {
++      if (ea !== '' && !GRACE_DAYS.test(ea)) {
++        setError('Escalate after is a whole number of days, 0 or more, or blank for off.');
++        return;
++      }
++      change.escalateAfter = ea;
++    }
+     const nt = noteThreshold.trim();
+     if (touched.noteThreshold) {
+       if (nt !== '' && !NOTE_THRESHOLD.test(nt)) {
+@@ -687,6 +702,21 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
+           }}
+         />
+       </label>{' '}
++      <label>
++        Escalate after (days){' '}
++        <input
++          data-testid="setting-escalate-after"
++          inputMode="numeric"
++          placeholder="off"
++          value={escalateAfter}
++          onFocus={() => touch('escalateAfter')}
++          onChange={(e) => {
++            setEscalateAfter(e.target.value);
++            touch('escalateAfter');
++            setError('');
++          }}
++        />
++      </label>{' '}
+       <label>
+         Entry date{' '}
+         <input
+diff --git a/src/main/frontend/features/settings/settingsQuery.ts b/src/main/frontend/features/settings/settingsQuery.ts
+index 202f6a489..450668d0e 100644
+--- a/src/main/frontend/features/settings/settingsQuery.ts
++++ b/src/main/frontend/features/settings/settingsQuery.ts
+@@ -23,7 +23,7 @@ export type RoleRow = { user: string; role: string };
+  *  (yyyy-MM-dd) a new claim with no date takes in place of the sheet's today, null when blank (off). Each is the value in force on
+  *  the sheet's today; `dated` is every value recorded for a dated setting, by key, each from its
+  *  from-date, ordered by from-date. `gradeGrace` is, by grade, the grace days in force (null: none). `gradeProofThreshold` is, by grade, the grade's own proof threshold in force (two decimals; null: none — the sheet's applies). `permissions` is, by action, the roles that may take it ('' for the standing rule). `pot` (two decimals) is shared out among each balanced pool's members, null when blank (none); not dated. `parent` is the id of the sheet whose rates this one falls back to, null when none; not dated. `rounding` is the rounding mode in force (half-up or half-even), null when none (rounding goes by the policy date); dated. */
+-export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; noteThreshold?: string | null; reviewThreshold?: string | null; entryDate?: string | null; gradeGrace?: Partial<Record<string, number | null>>; gradeProofThreshold?: Partial<Record<string, string | null>>; pot?: string | null; parent?: string | null; fiscalStartMonth?: number; alertThreshold?: string | null; rounding?: string | null };
++export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number>; cap: string | null; proofThreshold: string | null; dated?: Record<string, DatedValue[]>; permissions?: Partial<Record<PermAction, string>>; graceDays?: number | null; escalateAfter?: number | null; noteThreshold?: string | null; reviewThreshold?: string | null; entryDate?: string | null; gradeGrace?: Partial<Record<string, number | null>>; gradeProofThreshold?: Partial<Record<string, string | null>>; pot?: string | null; parent?: string | null; fiscalStartMonth?: number; alertThreshold?: string | null; rounding?: string | null };
+ 
+ /** The actions the permission matrix covers: each takes a comma separated list of roles that may do
+  *  it; a blank entry keeps the standing rule (open, settle, void and close by clerk and steward;
+@@ -87,7 +87,7 @@ export function useSettings(sheetId: string, user: string, enabled = true) {
+ /** The settings the form changed: an absent key is left as it is; a blank clerk limit means no
+  *  limit; a blank policy date means the sheet's today. `from` gives, by key, the date a dated
+  *  setting saved is recorded from (absent: the sheet's today). */
+-export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; noteThreshold?: string; reviewThreshold?: string; entryDate?: string; gradeGrace?: Partial<Record<Grade, string>>; gradeProofThreshold?: Partial<Record<Grade, string>>; permissions?: Partial<Record<PermAction, string>>; pot?: string; parent?: string; fiscalStartMonth?: string; alertThreshold?: string; rounding?: string; from?: Partial<Record<DatedKey, string>> };
++export type SettingsChange = { clerkLimit?: string; floor?: string; terms?: string; gradeTerms?: Partial<Record<Grade, string>>; latePct?: string; policyDate?: string; periodNumberingFrom?: string; cap?: string; proofThreshold?: string; graceDays?: string; escalateAfter?: string; noteThreshold?: string; reviewThreshold?: string; entryDate?: string; gradeGrace?: Partial<Record<Grade, string>>; gradeProofThreshold?: Partial<Record<Grade, string>>; permissions?: Partial<Record<PermAction, string>>; pot?: string; parent?: string; fiscalStartMonth?: string; alertThreshold?: string; rounding?: string; from?: Partial<Record<DatedKey, string>> };
+ 
+ /** Save the settings the form changed. */
+ export function saveSettings(sheetId: string, change: SettingsChange, user: string) {
+@@ -110,6 +110,8 @@ export function saveSettings(sheetId: string, change: SettingsChange, user: stri
+       changeProofThreshold: change.proofThreshold !== undefined,
+       graceDays: change.graceDays ? Number(change.graceDays) : null,
+       changeGraceDays: change.graceDays !== undefined,
++      escalateAfter: change.escalateAfter ? Number(change.escalateAfter) : null,
++      changeEscalateAfter: change.escalateAfter !== undefined,
+       noteThreshold: change.noteThreshold ? change.noteThreshold : null,
+       changeNoteThreshold: change.noteThreshold !== undefined,
+       reviewThreshold: change.reviewThreshold ? change.reviewThreshold : null,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 5fb879860..4654d65d4 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -103,6 +103,10 @@ public class Claim {
+     @Column(name = "reminded_on")
+     private LocalDate remindedOn;
+ 
++    /** Whether a reminder has escalated the claim; a claim is escalated at most once. */
++    @Column(name = "escalated", nullable = false)
++    private boolean escalated;
++
+     /** How many proofs the claim has; raised by one at a time. */
+     @Column(name = "proofs", nullable = false)
+     private int proofs;
+@@ -270,6 +274,15 @@ public class Claim {
+         return remindedOn;
+     }
+ 
++    /** Mark the claim escalated. */
++    public void escalate() {
++        this.escalated = true;
++    }
++
++    public boolean isEscalated() {
++        return escalated;
++    }
++
+     /**
+      * Whether the claim is deferred as of the sheet's today: OPEN, with a deferred-until date the
+      * sheet's today has not reached. A deferred claim counts in no total, is not overdue and cannot
+@@ -322,6 +335,7 @@ public class Claim {
+         c.dueTerms = dueTerms;
+         c.deferredUntil = deferredUntil;
+         c.remindedOn = remindedOn;
++        c.escalated = escalated;
+         c.proofs = proofs;
+         c.splitFrom = splitFrom;
+         c.lateEntry = lateEntry;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 7b1c49a85..b3c262610 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -648,10 +648,14 @@ public class ClaimService {
+     /**
+      * Remind an OPEN or PENDING claim: REMIND is written and the claim shows the sheet's today as its
+      * reminded date. Refused (409) for a claim in any other status, or one already reminded today.
++     * With the sheet's escalation gap set, a claim not yet escalated whose previous reminder was at
++     * least that many days before the sheet's today is escalated: ESCALATE is written after REMIND.
+      */
+     @Transactional
+     public Claim remind(String sheetId, String user, long id) {
+-        LocalDate today = sheets.today(sheetId, user);
++        Sheet sheet = sheets.load(sheetId, user);
++        LocalDate today = sheet.getToday();
++        Integer escalateAfter = sheet.getEscalateAfter();
+         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+         if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
+@@ -663,9 +667,18 @@ public class ClaimService {
+         }
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        LocalDate previous = claim.getRemindedOn();
++        boolean escalate = escalateAfter != null && previous != null && !claim.isEscalated()
++                && !previous.plusDays(escalateAfter).isAfter(today);
+         claim.remindOn(today);
++        if (escalate) {
++            claim.escalate();
++        }
+         Claim reminded = claims.saveAndFlush(claim);
+         record("REMIND", user, person, reminded, reminded.getNumber());
++        if (escalate) {
++            record("ESCALATE", user, person, reminded, reminded.getNumber());
++        }
+         return reminded;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingsController.java b/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
+index 3266cbe9d..70846d703 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
+@@ -62,13 +62,14 @@ public class SettingsController {
+      *  two decimals, null for none; not dated. parent is the id of the parent sheet, null for none; not dated. fiscalStartMonth is the month (1 to 12) the
+      *  sheet's fiscal year starts in, 1 unless set; not dated. alertThreshold carries two decimals, null for off; not dated.
+      *  rounding is the rounding mode in force (half-up or half-even), null for none. reviewThreshold carries
+-     *  two decimals, null for none (dated, key review-threshold). */
++     *  two decimals, null for none (dated, key review-threshold). escalateAfter is the escalation gap in
++     *  days, null when off; not dated. */
+     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
+             String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
+             Map<String, List<DatedView>> dated, String proofThreshold, Map<String, String> permissions,
+             Integer graceDays, String noteThreshold, String entryDate, Map<String, Integer> gradeGrace,
+             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
+-            String alertThreshold, String rounding, String reviewThreshold) {
++            String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter) {
+     }
+ 
+     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
+@@ -105,6 +106,7 @@ public class SettingsController {
+      * alertThreshold (0.00 or more, up to two decimals), or null for off — changed only when changeAlertThreshold is true; not dated.
+      * rounding (half-up or half-even; anything else refused), or null/blank for none — changed only when
+      * changeRounding is true; dated (key rounding).
++     * escalateAfter (whole days, 0 or more), or null for off — changed only when changeEscalateAfter is true; not dated.
+      */
+     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
+             boolean keepClerkLimit,
+@@ -132,7 +134,8 @@ public class SettingsController {
+             boolean changeAlertThreshold,
+             @Size(max = 40) String rounding, boolean changeRounding,
+             @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal reviewThreshold,
+-            boolean changeReviewThreshold) {
++            boolean changeReviewThreshold,
++            @Min(0) @Max(36500) Integer escalateAfter, boolean changeEscalateAfter) {
+     }
+ 
+     private final SettingsService service;
+@@ -215,7 +218,7 @@ public class SettingsController {
+                 request.changeParent(), request.parent(), request.changeFiscalStartMonth(),
+                 request.fiscalStartMonth(), request.changeAlertThreshold(), request.alertThreshold(),
+                 request.changeRounding(), request.rounding(), request.changeReviewThreshold(),
+-                request.reviewThreshold());
++                request.reviewThreshold(), request.changeEscalateAfter(), request.escalateAfter());
+         if (!permissions.isEmpty()) {
+             saved = service.savePermissions(sheetId, u, permissions);
+         }
+@@ -255,7 +258,7 @@ public class SettingsController {
+                 entryDate == null ? null : entryDate.toString(), gradeGrace, gradeProofThreshold,
+                 pot == null ? null : pot.toPlainString(), s.getParent(), s.getFiscalStartMonth(),
+                 alertThreshold == null ? null : alertThreshold.toPlainString(), s.getRounding(),
+-                reviewThreshold == null ? null : reviewThreshold.toPlainString());
++                reviewThreshold == null ? null : reviewThreshold.toPlainString(), s.getEscalateAfter());
+     }
+ 
+     private static Map<String, String> permissions(Sheet s) {
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+index 796199f12..f420b26fd 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+@@ -182,7 +182,8 @@ public class SettingsService {
+      * month when {@code setFiscalStartMonth} (1 to 12; not dated — refused before anything is saved), then the
+      * alert threshold when {@code setAlertThreshold} (null: off; not dated), then the rounding mode when
+      * {@code setRounding} (half-up or half-even; blank: none; anything else refused before anything is saved), then the
+-     * review threshold when {@code setReviewThreshold} (null: none). Each
++     * review threshold when {@code setReviewThreshold} (null: none), then the escalation gap when
++     * {@code setEscalateAfter} (null: off; not dated). Each
+      * dated setting (all but the policy date and the period numbering date) is recorded from its
+      * from-date in {@code from}, by key, or from the sheet's today when none is given.
+      */
+@@ -196,7 +197,7 @@ public class SettingsService {
+             Map<String, BigDecimal> gradeProofThreshold, boolean setPot, BigDecimal pot, boolean setParent,
+             String parent, boolean setFiscalStartMonth, Integer fiscalStartMonth, boolean setAlertThreshold,
+             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
+-            BigDecimal reviewThreshold) {
++            BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter) {
+         Sheet saved = sheets.load(sheetId, user);
+         String roundingValue = setRounding ? roundingValue(rounding) : null;
+         if (setParent) {
+@@ -293,6 +294,9 @@ public class SettingsService {
+             saved = record(sheetId, user, Sheet.REVIEW_THRESHOLD, froms.get(Sheet.REVIEW_THRESHOLD),
+                     amount(reviewThreshold), false);
+         }
++        if (setEscalateAfter) {
++            saved = setEscalateAfter(sheetId, user, escalateAfter);
++        }
+         return saved;
+     }
+ 
+@@ -417,6 +421,14 @@ public class SettingsService {
+                 "SETTING_CHANGED", sheetId, user, "key=" + Sheet.GRACE_DAYS, "value=" + (value == null ? "" : value)));
+     }
+ 
++    /** Change the sheet's escalation gap in days (null: off). Not dated; no figure moves. */
++    @Transactional
++    public Sheet setEscalateAfter(String sheetId, String user, Integer escalateAfter) {
++        String value = escalateAfter == null ? null : String.valueOf(escalateAfter);
++        return sheets.record(sheetId, user, Sheet.ESCALATE_AFTER, null, value, false, () -> audit.change(
++                "SETTING_CHANGED", sheetId, user, "key=" + Sheet.ESCALATE_AFTER, "value=" + (value == null ? "" : value)));
++    }
++
+     /**
+      * Change the sheet's entry date (null: off): while set, a new claim with no date given takes it in
+      * place of the sheet's today. Not dated; no figure moves.
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 5ce031ba0..18df9cb30 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -70,6 +70,17 @@ public class Sheet {
+         return inForce(GRACE_DAYS, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
+     }
+ 
++    /** The escalation gap key: not dated; blank (none) is off. */
++    public static final String ESCALATE_AFTER = "escalate-after";
++
++    /**
++     * The sheet's escalation gap in days: reminding a claim whose previous reminder was at least this
++     * many days before the sheet's today escalates it (once per claim); null when off.
++     */
++    public Integer getEscalateAfter() {
++        return inForce(ESCALATE_AFTER, null).map(DatedSetting::getValue).map(Integer::valueOf).orElse(null);
++    }
++
+     /** The entry date key: not dated; blank (none) is off. */
+     public static final String ENTRY_DATE = "entry-date";
+ 
+diff --git a/src/main/resources/db/migration/V83__claim_escalated.sql b/src/main/resources/db/migration/V83__claim_escalated.sql
+new file mode 100644
+index 000000000..992d32988
+--- /dev/null
++++ b/src/main/resources/db/migration/V83__claim_escalated.sql
+@@ -0,0 +1,8 @@
++-- A claim is escalated at most once ever: set when a reminder escalates it.
++ALTER TABLE claim ADD COLUMN escalated BOOLEAN DEFAULT FALSE NOT NULL;
++
++-- The claim's journal trigger reads the table's columns when it is created: create it again so it
++-- knows the new column.
++DROP TRIGGER journal_claim;
++CREATE TRIGGER journal_claim AFTER INSERT, UPDATE, DELETE ON claim FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.ChangeJournalTrigger';
