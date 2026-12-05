@@ -905,9 +905,8 @@ public class ClaimService {
         BigDecimal old = claim.getSettledDue();
         BigDecimal due = dueNow(sheetId, person, claim);
         if (!claim.isCorrection()) {
-            due = sheets.floored(sheetId,
-                    sheets.withLateCharge(sheetId, user, due, !claim.isWaived(), claim.getDate(), claim.getDueBy(),
-                person.gradeOn(claim.getDate())), claim.getDate());
+            due = sheets.withLateCharge(sheetId, user, sheets.floored(sheetId, due, claim.getDate()),
+                    !claim.isWaived(), claim.getDate(), claim.getDueBy(), person.gradeOn(claim.getDate()));
         }
         claim.fixDue(due);
         Claim moved = claims.saveAndFlush(claim);
@@ -1468,8 +1467,8 @@ public class ClaimService {
     }
 
     /**
-     * The due a claim shows: the greater of the floor in force on its date and its {@link #figure} with
-     * the late charge it has as of the sheet's today on top (an open — OPEN or PENDING — overdue
+     * The due a claim shows: the greater of the floor in force on its date and its {@link #figure}, with
+     * the late charge worked out on that floored figure as of the sheet's today on top (an open — OPEN or PENDING — overdue
      * claim's); a settled claim's frozen due; a correction's figure as it is; null for n/a.
      */
     public BigDecimal shown(String sheetId, String user, Person person, Claim claim) {
@@ -1489,10 +1488,9 @@ public class ClaimService {
             return figure; // a statement bound the due as shown then, late charge and floor included
         }
         boolean open = status.isOpen() && !claim.isWaived() && !claim.isDeferredOn(sheets.today(sheetId, user));
-        // The late charge is worked out on the figure alone; the floor in force on the claim's date is applied last.
-        return sheets.floored(sheetId, sheets.withLateCharge(sheetId, user, figure, open,
-                claim.getDate(), claim.getDueBy(),
-                person.gradeOn(claim.getDate())), claim.getDate());
+        // The floor in force on the claim's date is applied first; the late charge is worked out on the floored figure.
+        return sheets.withLateCharge(sheetId, user, sheets.floored(sheetId, figure, claim.getDate()), open,
+                claim.getDate(), claim.getDueBy(), person.gradeOn(claim.getDate()));
     }
 
     /**

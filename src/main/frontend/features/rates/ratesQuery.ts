@@ -136,8 +136,8 @@ export function claimFigure(claim: Claim, pct: string | undefined, _floor: strin
   return formatCents(dueCents(claim.amount, pct, halfUp(claim, late)));
 }
 
-/** A claim's due: the greater of the floor in force on its date and its figure with the late charge of an
- *  open (OPEN or PENDING), overdue claim on top (two decimals); n/a when its figure is. A settled claim's
+/** A claim's due: the greater of the floor in force on its date and its figure (the floored figure), with the
+ *  late charge of an open (OPEN or PENDING), overdue claim worked out on that floored figure on top (two decimals); n/a when its figure is. A settled claim's
  *  figure stays frozen (it already holds the charge and floor); a correction has no floor and no late charge. */
 export function claimDue(claim: Claim, pct: string | undefined, floor: string, late: Late): string {
   const figure = claimFigure(claim, pct, floor, late);
@@ -145,6 +145,8 @@ export function claimDue(claim: Claim, pct: string | undefined, floor: string, l
   const cents = toCents(figure);
   // a settled claim's figure stays frozen; a stated claim's bound due is as shown when it was bound
   if (isCorrection(claim) || claim.settledDue !== null || isBound(claim)) return formatCents(cents);
-  return formatCents(Math.max(cents + lateCents(claim, cents, late), toCents(floorOn(late, claim.date, floor))));
+  // the floor in force on its date is applied first; the late charge is worked out on the floored figure
+  const floored = Math.max(cents, toCents(floorOn(late, claim.date, floor)));
+  return formatCents(floored + lateCents(claim, floored, late));
 }
 

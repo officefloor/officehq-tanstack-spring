@@ -11,7 +11,7 @@ import type { Rate } from './ratesQuery';
  * claim's frozen figure, else a stated claim's bound figure, else live at the grade's rate on the
  * claim's date), skipping n/a; 0.00 with nothing that counts. When the grade has no rate on the
  * sheet's today it is n/a, unless a settled or stated claim, one priced at another grade, or one dated by today (priced at a rate since ended) keeps a figure: then it is the sum of
- * the figures there are. An OPEN, overdue claim's late charge is added to its figure, and the floor in force on its date is applied last. Their open (OPEN or PENDING) claims dated within one of their holds count for nothing, unless a statement binds them.
+ * the figures there are. The floor in force on a claim's date is applied to its figure first, and an OPEN, overdue claim's late charge is worked out on that floored figure and added. Their open (OPEN or PENDING) claims dated within one of their holds count for nothing, unless a statement binds them.
  * It is at most the sheet's cap (when there is one); n/a is not capped.
  */
 export function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): string {

@@ -361,9 +361,10 @@ public class RollupService {
         if (sheet == null) {
             return figure == null || figure.compareTo(Sheet.DEFAULT_FLOOR) >= 0 ? figure : Sheet.DEFAULT_FLOOR;
         }
-        // The late charge is worked out on the figure alone; the floor is applied last.
-        return sheet.floored(sheet.withLateCharge(figure, claim.getStatus().isOpen() && !claim.isWaived() && !claim.isDeferredOn(sheet.getToday()),
-                claim.getDate(), claim.getDueBy(), grade), claim.getDate());
+        // The floor is applied first; the late charge is worked out on the floored figure.
+        return sheet.withLateCharge(sheet.floored(figure, claim.getDate()),
+                claim.getStatus().isOpen() && !claim.isWaived() && !claim.isDeferredOn(sheet.getToday()),
+                claim.getDate(), claim.getDueBy(), grade);
     }
 
     private static long cents(BigDecimal amount) {
