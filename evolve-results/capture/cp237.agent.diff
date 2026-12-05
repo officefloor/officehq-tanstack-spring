@@ -1,0 +1,75 @@
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 45b779661..fe7bcb5d2 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -24,7 +24,7 @@ import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuer
+ // settled or approved while it has no proof; a grade's own proof threshold (blank: none), in force on
+ // the claim's date for its person's grade then, takes the sheet's place when one is set. A claim whose due is above the note threshold in force
+ // on its date (blank: none) cannot be opened while its note is empty. The permission matrix gives, for each of open, settle,
+-// void, reassign, close and reopen, the roles that may do it (blank: the standing rule); it is not
++// void, reassign, close, reopen and today, the roles that may do it (blank: the standing rule); it is not
+ // dated. The entry date (blank: off) is the date a new claim with no date given takes in place of the
+ // sheet's today; it is not dated. The pot (blank: none) is shared out among the members of each
+ // balanced pool as their cuts; it is not dated. The parent (blank: none) is the sheet whose rates
+diff --git a/src/main/frontend/features/settings/settingsQuery.ts b/src/main/frontend/features/settings/settingsQuery.ts
+index 3c0cd76f0..f47249530 100644
+--- a/src/main/frontend/features/settings/settingsQuery.ts
++++ b/src/main/frontend/features/settings/settingsQuery.ts
+@@ -30,8 +30,8 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
+ 
+ /** The actions the permission matrix covers: each takes a comma separated list of roles that may do
+  *  it; a blank entry keeps the standing rule (open, settle, void and close by clerk and steward;
+- *  reassign and reopen by steward). Not dated. */
+-export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
++ *  reassign and reopen by steward; today by anyone but a viewer). Not dated. */
++export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen', 'today'] as const;
+ export type PermAction = (typeof PERM_ACTIONS)[number];
+ 
+ /** The standing rule of each action, shown beside a blank entry. */
+@@ -42,6 +42,7 @@ export const PERM_STANDING: Record<PermAction, string> = {
+   reassign: 'steward',
+   close: 'clerk,steward',
+   reopen: 'steward',
++  today: 'clerk,steward',
+ };
+ 
+ /** A permission entry as the form takes it: roles (clerk, steward) separated by commas, or blank. */
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+index 7e80f1b2c..3d23bcd05 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+@@ -92,6 +92,8 @@ public class SettingsService {
+         m.put("reassign", List.of(Role.STEWARD));
+         m.put("close", both);
+         m.put("reopen", List.of(Role.STEWARD));
++        // anyone but a viewer may change the sheet's today
++        m.put("today", both);
+         return java.util.Collections.unmodifiableMap(m);
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index a239ac8ee..52c277a13 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -96,6 +96,7 @@ public class SheetController {
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String id,
+             @RequestHeader(name = "X-User", defaultValue = "") String user,
+             @RequestBody @Valid TodayRequest request) {
++        settings.requireAllowed(id, userOf(user), "today", "Your role may not change the sheet's today.");
+         boolean changes = !request.today().equals(service.today(id, userOf(user)));
+         return SheetView.of(service.setToday(id, userOf(user), request.today(), () -> {
+             periods.autoClose(id, userOf(user));
+diff --git a/src/main/resources/db/migration/V110__journal_sheet_role_name.sql b/src/main/resources/db/migration/V110__journal_sheet_role_name.sql
+new file mode 100644
+index 000000000..2f50a5e18
+--- /dev/null
++++ b/src/main/resources/db/migration/V110__journal_sheet_role_name.sql
+@@ -0,0 +1,8 @@
++-- Rebuilding sheet_role (V101) left its journal trigger bound to the temporary copy table's name,
++-- so its changes were journalled under that name and no as-of view put the roles back. The trigger
++-- is created again so it journals under SHEET_ROLE; lines already written under the copy's name
++-- are given the table's own.
++DROP TRIGGER journal_sheet_role;
++CREATE TRIGGER journal_sheet_role AFTER INSERT, UPDATE, DELETE ON sheet_role FOR EACH ROW
++    CALL 'net.officefloor.hq.app.history.ChangeJournalTrigger';
++UPDATE change_journal SET table_name = 'SHEET_ROLE' WHERE table_name LIKE 'SHEET\_ROLE\_COPY\_%';
