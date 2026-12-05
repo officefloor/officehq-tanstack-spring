@@ -49,4 +49,9 @@ public class Crew {
     public Long getLeadId() {
         return leadId;
     }
+
+    /** Hand the crew's lead to another person (as when its lead is merged into them). */
+    public void leadBy(Long personId) {
+        this.leadId = personId;
+    }
 }

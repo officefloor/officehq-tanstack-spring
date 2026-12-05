@@ -134,14 +134,14 @@ public class ClaimService {
 
     /**
      * Quick-add: a DRAFT claim of this amount, dated the sheet's today with an empty note, for the
-     * person going by this name (or alias); a name not on the sheet first adds that person with grade A. One
+     * person going by this name (or alias); a name not on the sheet first adds that person with the sheet's default grade. One
      * change: a refused claim rolls back the person added for it, and writes nothing.
      */
     @Transactional
     public Claim quickAdd(String sheetId, String user, String name, BigDecimal amount) {
-        sheets.load(sheetId, user);
+        String grade = sheets.load(sheetId, user).getDefaultGrade();
         Person person = people.findOneGoingBy(sheetId, Person.keyOf(name))
-                .orElseGet(() -> personService.add(sheetId, user, name, "A", null, null));
+                .orElseGet(() -> personService.add(sheetId, user, name, grade, null, null));
         return add(sheetId, user, person.getId(), amount, null, "", null, null, null);
     }
 

@@ -121,6 +121,21 @@ public class Sheet {
                 .orElse(List.of());
     }
 
+    /** The default grade key: not dated; blank (none) is grade A. */
+    public static final String DEFAULT_GRADE = "default-grade";
+
+    /** The grade a person added by the quick-add bar, or by an import line with a blank grade, takes: A unless set. */
+    public String getDefaultGrade() {
+        String set = getDefaultGradeSet();
+        return set == null ? "A" : set;
+    }
+
+    /** The default grade as set (A, B or C), null when blank. */
+    public String getDefaultGradeSet() {
+        return inForce(DEFAULT_GRADE, null).map(DatedSetting::getValue).filter(v -> v != null && !v.isBlank())
+                .orElse(null);
+    }
+
     /** The alert threshold key: not dated; blank (none) is off. */
     public static final String ALERT_THRESHOLD = "alert-threshold";
 

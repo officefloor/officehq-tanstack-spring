@@ -187,7 +187,8 @@ public class SettingsService {
      * review threshold when {@code setReviewThreshold} (null: none), then the escalation gap when
      * {@code setEscalateAfter} (null: off; not dated), then the review SLA when {@code setReviewSla}
      * (null: none; not dated), then the proof kinds when {@code setProofKinds} (blank: none; not dated —
-     * a kind other than receipt or photo is refused before anything is saved). Each
+     * a kind other than receipt or photo is refused before anything is saved), then the default grade when
+     * {@code setDefaultGrade} (A, B or C; blank: A; not dated — anything else refused before anything is saved). Each
      * dated setting (all but the policy date and the period numbering date) is recorded from its
      * from-date in {@code from}, by key, or from the sheet's today when none is given.
      */
@@ -202,10 +203,11 @@ public class SettingsService {
             String parent, boolean setFiscalStartMonth, Integer fiscalStartMonth, boolean setAlertThreshold,
             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
             BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter, boolean setReviewSla,
-            Integer reviewSla, boolean setProofKinds, String proofKinds) {
+            Integer reviewSla, boolean setProofKinds, String proofKinds, boolean setDefaultGrade, String defaultGrade) {
         Sheet saved = sheets.load(sheetId, user);
         String roundingValue = setRounding ? roundingValue(rounding) : null;
         String proofKindsValue = setProofKinds ? proofKindsValue(proofKinds) : null;
+        String defaultGradeValue = setDefaultGrade ? defaultGradeValue(defaultGrade) : null;
         if (setParent) {
             checkParent(sheetId, parent);
         }
@@ -309,6 +311,9 @@ public class SettingsService {
         if (setProofKinds) {
             saved = setProofKinds(sheetId, user, proofKindsValue);
         }
+        if (setDefaultGrade) {
+            saved = setDefaultGrade(sheetId, user, defaultGradeValue);
+        }
         return saved;
     }
 
@@ -333,6 +338,25 @@ public class SettingsService {
             listed.add(kind);
         }
         return listed.isEmpty() ? null : String.join(",", listed);
+    }
+
+    /** A default grade as it is recorded: A, B or C; null (none: A) for blank. Anything else is refused (400). */
+    private static String defaultGradeValue(String grade) {
+        if (grade == null || grade.isBlank()) {
+            return null;
+        }
+        String g = grade.trim();
+        if (!GRADES.contains(g)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The default grade is A, B or C.");
+        }
+        return g;
+    }
+
+    /** Change the sheet's default grade (null: A). Not dated; no one's grade changes. */
+    @Transactional
+    public Sheet setDefaultGrade(String sheetId, String user, String grade) {
+        return sheets.record(sheetId, user, Sheet.DEFAULT_GRADE, null, grade, false, () -> audit.change(
+                "SETTING_CHANGED", sheetId, user, "key=" + Sheet.DEFAULT_GRADE, "value=" + (grade == null ? "" : grade)));
     }
 
     /** Change the sheet's proof kinds (null: none). Not dated; no figure in the audit moves. */

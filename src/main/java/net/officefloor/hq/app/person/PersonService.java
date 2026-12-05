@@ -103,7 +103,7 @@ public class PersonService {
 
     /**
      * Import people: each non-blank line is name,grade,terms,contact (terms and contact may be absent
-     * or blank). A line whose name matches a person on the sheet (by name or alias, as names are
+     * or blank; a blank grade is the sheet's default grade). A line whose name matches a person on the sheet (by name or alias, as names are
      * compared) updates that person as the edit form would: their grade from the sheet's today, and
      * their terms and contact when the line gives them. Other lines add a person as the person form
      * would. One change: every line is first held to the forms' rules (a new name already used on the
@@ -113,7 +113,7 @@ public class PersonService {
      */
     @Transactional
     public ImportResult importPeople(String sheetId, String user, String text) {
-        sheets.load(sheetId, user);
+        String defaultGrade = sheets.load(sheetId, user).getDefaultGrade();
         List<String> lines = text == null ? List.of() : text.lines().filter(l -> !l.isBlank()).toList();
         if (lines.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Paste at least one line");
@@ -134,7 +134,7 @@ public class PersonService {
             if (name.isBlank() || name.trim().length() > 200) {
                 throw invalidLine(n, "the name must be given, at most 200 characters");
             }
-            String grade = parts[1].trim();
+            String grade = parts[1].isBlank() ? defaultGrade : parts[1].trim();
             if (!grade.matches("[ABC]")) {
                 throw invalidLine(n, "the grade must be A, B or C");
             }

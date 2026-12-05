@@ -9,6 +9,10 @@ import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.patron.Patronage;
 import net.officefloor.hq.app.patron.PatronageRepository;
+import net.officefloor.hq.app.crew.Crew;
+import net.officefloor.hq.app.crew.CrewMember;
+import net.officefloor.hq.app.crew.CrewMemberRepository;
+import net.officefloor.hq.app.crew.CrewRepository;
 import net.officefloor.hq.app.pool.PoolMember;
 import net.officefloor.hq.app.pool.PoolMemberRepository;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -30,7 +34,9 @@ import org.springframework.web.server.ResponseStatusException;
  * statement stays theirs, or, having none, becomes the merged person's last); their name and aliases become the other's aliases; their
  * patrons are added to the other's (not the other themselves, no repeats), anyone naming them as
  * patron names the other instead (no repeats, no one their own patron), and their pool memberships
- * move to the other (shares added where the other is already a member). Their holds,
+ * move to the other (shares added where the other is already a member), as do their crews: a crew they
+ * lead is led by the other (who then stops being its member), and their crew memberships move to the
+ * other (dropped where the other already leads or is in that crew). Their holds,
  * watchers and contact are dropped, and the merged person leaves the sheet.
  */
 @Service
@@ -49,11 +55,15 @@ public class MergeService {
     private final SettingsService settings;
     private final RollupService rollup;
     private final Audit audit;
+    private final CrewRepository crews;
+    private final CrewMemberRepository crewMembers;
 
     public MergeService(PersonRepository people, ClaimRepository claims, PatronageRepository patronages,
             PoolMemberRepository members, StatementRepository statements, WatchRepository watches,
             SheetService sheets, SheetRepository sheetRows, SettingsService settings, RollupService rollup,
-            Audit audit) {
+            Audit audit, CrewRepository crews, CrewMemberRepository crewMembers) {
+        this.crews = crews;
+        this.crewMembers = crewMembers;
         this.people = people;
         this.claims = claims;
         this.patronages = patronages;
@@ -141,6 +151,27 @@ public class MergeService {
             if (!patron.equals(into.getId()) && !patronages.existsByPersonIdAndPatronId(into.getId(), patron)) {
                 patronages.saveAndFlush(new Patronage(sheetId, into.getId(), patron));
             }
+        }
+
+        // Crews: those they lead are led by the other (no longer one of its members); their memberships
+        // move to the other, dropped where the other already leads or is in the crew.
+        for (Crew crew : crews.findBySheetIdAndLeadIdOrderByIdAsc(sheetId, from.getId())) {
+            crewMembers.findByCrewIdAndPersonId(crew.getId(), into.getId()).ifPresent(m -> {
+                crewMembers.delete(m);
+                crewMembers.flush();
+            });
+            crew.leadBy(into.getId());
+            crews.saveAndFlush(crew);
+        }
+        for (CrewMember m : crewMembers.findByPersonIdOrderByIdAsc(from.getId())) {
+            Crew crew = crews.findById(m.getCrewId()).orElseThrow();
+            if (into.getId().equals(crew.getLeadId()) || crewMembers.existsByCrewIdAndPersonId(m.getCrewId(), into.getId())) {
+                crewMembers.delete(m);
+            } else {
+                m.moveTo(into.getId());
+                crewMembers.save(m);
+            }
+            crewMembers.flush();
         }
 
         // Statements go to the other (theirs stay last); watchers are dropped.

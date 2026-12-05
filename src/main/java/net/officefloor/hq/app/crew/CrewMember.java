@@ -45,4 +45,9 @@ public class CrewMember {
     public Long getPersonId() {
         return personId;
     }
+
+    /** Move the membership to another person (as when its member is merged into them). */
+    public void moveTo(Long personId) {
+        this.personId = personId;
+    }
 }

@@ -164,7 +164,7 @@ public class ClaimController {
         return view(templates.addClaim(sheetId, userOf(user), personId, request.template()));
     }
 
-    /** Quick-add a DRAFT claim for a person by name, adding the person (grade A) when new. */
+    /** Quick-add a DRAFT claim for a person by name, adding the person (the sheet's default grade) when new. */
     @PostMapping("/quick-add")
     public ClaimView quickAdd(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
