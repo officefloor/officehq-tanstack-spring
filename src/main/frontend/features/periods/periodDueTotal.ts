@@ -53,3 +53,22 @@ export function periodDueTotal(period: Period, people: Person[], claims: Claim[]
   for (const p of people) cents += personLiveCents(period, p, claims, rates, floor, late);
   return formatCents(cents);
 }
+
+/** A period's classic due-total: the due (as each claim shows it now) of the claims whose due-by
+ *  falls in it, each counted by the status it has now (OPEN, SETTLED and PENDING count), skipping
+ *  n/a, deferred claims and open claims dated within one of their person's holds; 0.00 with nothing
+ *  that counts. A closed period shows the total fixed when it was closed. */
+export function classicPeriodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[], floor: string, late: Late): string {
+  if (period.closed && period.closedTotal !== null) return period.closedTotal;
+  const held = holdsOf(people);
+  const byId = new Map(people.map((p) => [p.id, p]));
+  let cents = 0;
+  for (const c of claims) {
+    const person = byId.get(c.personId);
+    if (!person || c.dueBy < period.from || c.dueBy > period.to) continue;
+    if (!countsLive(c, held, late.today)) continue;
+    const d = claimDue(c, rateFor(rates, gradeOn(person, c.date), c.date), floor, late);
+    if (d !== NA) cents += toCents(d);
+  }
+  return formatCents(cents);
+}
