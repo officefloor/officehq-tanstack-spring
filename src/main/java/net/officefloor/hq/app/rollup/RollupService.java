@@ -118,6 +118,29 @@ public class RollupService {
     }
 
     /**
+     * How many of the sheet's counting claims are overdue (as the overdue count the screen shows:
+     * every person's, n/a figures included), by the sheet's today.
+     */
+    public long overdueCount(String sheetId) {
+        Sheet sheet = sheets.findById(sheetId).orElse(null);
+        if (sheet == null) {
+            return 0;
+        }
+        LocalDate today = sheet.getToday();
+        List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+        long count = 0;
+        for (Person p : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
+            for (Claim c : sheetClaims) {
+                if (c.getPersonId().equals(p.getId()) && p.counts(c, today)
+                        && isOverdue(c, today, sheet.lateFrom(c.getDueBy(), p.gradeOn(c.getDate()), c.getDate()))) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    /**
      * A sheet total from each person's figure (in cents): with three or more figures, the single
      * highest and the single lowest are left out.
      */
