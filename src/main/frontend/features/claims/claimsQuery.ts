@@ -15,16 +15,19 @@ export function isOpen(claim: Claim): boolean {
   return claim.status === 'OPEN' || claim.status === 'PENDING';
 }
 
-/** Whether a claim is deferred as of the sheet's today: OPEN, with a deferred-until date today has
- *  not reached. A deferred claim counts in no total, is not overdue and cannot be settled. */
+/** Whether a claim's deferral is in effect as of the sheet's today: in a counting status, not bound
+ *  by a statement, with a deferred-until date today has not reached. A deferred claim counts in no
+ *  total, is not overdue and cannot be settled; a claim deferred while bound stays in the totals until
+ *  the binding ends. */
 export function isDeferred(claim: Claim, today: string): boolean {
-  return claim.status === 'OPEN' && !!claim.deferredUntil && today !== '' && today < claim.deferredUntil;
+  return counts(claim) && deferralShown(claim, today);
 }
 
 /** Whether the claim's row shows it as deferred: it was deferred to a date today has not reached,
- *  whatever status it has moved on to since (a deferred claim voided still shows its deferral). */
+ *  whatever status it has moved on to since (a deferred claim voided still shows its deferral), unless a
+ *  statement binds it (the deferral takes effect only once the binding ends). */
 export function deferralShown(claim: Claim, today: string): boolean {
-  return !!claim.deferredUntil && today !== '' && today < claim.deferredUntil;
+  return !claim.stated && !!claim.deferredUntil && today !== '' && today < claim.deferredUntil;
 }
 
 /** Whether a claim is held to its person's latest statement's figure: stated (a PENDING claim too). */

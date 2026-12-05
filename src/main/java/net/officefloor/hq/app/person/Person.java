@@ -437,7 +437,7 @@ public class Person {
         if (status == null || !status.counts()) {
             return false;
         }
-        if (status == net.officefloor.hq.app.claim.ClaimStatus.OPEN && claim.getDeferredUntil() != null && today != null
+        if (!claim.isStated() && claim.getDeferredUntil() != null && today != null
                 && today.isBefore(claim.getDeferredUntil())) {
             return false;
         }

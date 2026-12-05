@@ -366,12 +366,14 @@ public class Claim {
     }
 
     /**
-     * Whether the claim is deferred as of the sheet's today: OPEN, with a deferred-until date the
-     * sheet's today has not reached. A deferred claim counts in no total, is not overdue and cannot
-     * be settled.
+     * Whether the claim's deferral is in effect as of the sheet's today: it has a deferred-until date
+     * the sheet's today has not reached, it is in a counting status, and no statement binds it. A claim
+     * deferred while a statement binds it stays in the totals and can be settled; the deferral takes
+     * effect only once the binding ends (the statement is cancelled, or the next one leaves it unbound).
+     * A deferred claim counts in no total, is not overdue and cannot be settled.
      */
     public boolean isDeferredOn(LocalDate today) {
-        return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
+        return !stated && status.counts() && deferredUntil != null && today != null && today.isBefore(deferredUntil);
     }
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, LocalDate dueBy, int dueTerms,

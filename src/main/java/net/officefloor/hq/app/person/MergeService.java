@@ -36,7 +36,7 @@ import org.springframework.web.server.ResponseStatusException;
  * patron names the other instead (no repeats, no one their own patron), and their pool memberships
  * move to the other (shares added where the other is already a member), as do their crews: a crew they
  * lead is led by the other (who then stops being its member), and their crew memberships move to the
- * other (dropped where the other already leads or is in that crew). Their holds,
+ * other (dropped where the other already leads or is in that crew). Their fixed period figures and opening balances are added to the other's. Their holds,
  * watchers and contact are dropped, and the merged person leaves the sheet.
  */
 @Service
@@ -59,13 +59,16 @@ public class MergeService {
     private final Audit audit;
     private final CrewRepository crews;
     private final CrewMemberRepository crewMembers;
+    private final net.officefloor.hq.app.period.PeriodRepository periods;
 
     public MergeService(PersonRepository people, ClaimRepository claims, PatronageRepository patronages,
             PoolMemberRepository members, StatementRepository statements, WatchRepository watches,
             SheetService sheets, SheetRepository sheetRows, SettingsService settings, RollupService rollup,
             Audit audit, CrewRepository crews, CrewMemberRepository crewMembers,
-            net.officefloor.hq.app.claim.ClaimShareRepository shares) {
+            net.officefloor.hq.app.claim.ClaimShareRepository shares,
+            net.officefloor.hq.app.period.PeriodRepository periods) {
         this.shares = shares;
+        this.periods = periods;
         this.crews = crews;
         this.crewMembers = crewMembers;
         this.people = people;
@@ -199,6 +202,14 @@ public class MergeService {
             }
             crewMembers.flush();
         }
+
+        // Periods: the merged person's fixed figures and opening balances are added to the other's.
+        for (net.officefloor.hq.app.period.Period period : periods.findBySheetIdOrderByFromAscIdAsc(sheetId)) {
+            if (period.mergePerson(from.getId(), into.getId())) {
+                periods.save(period);
+            }
+        }
+        periods.flush();
 
         // Statements go to the other (theirs stay last); watchers are dropped.
         statements.carry(statements.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId()), sheetId, into.getId());

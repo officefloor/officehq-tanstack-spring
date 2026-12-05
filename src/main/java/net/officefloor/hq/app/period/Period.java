@@ -206,6 +206,26 @@ public class Period {
         return true;
     }
 
+    /**
+     * Fold one person's figures into another's, as a merge does: the merged person's fixed due-total
+     * and carried figure, and opening balance, are added to the other's; false when they had none.
+     */
+    public boolean mergePerson(Long fromId, Long intoId) {
+        boolean changed = fold(closedPersonTotals, fromId, intoId);
+        changed |= fold(closedPersonCarried, fromId, intoId);
+        changed |= fold(openings, fromId, intoId);
+        return changed;
+    }
+
+    private static boolean fold(Map<Long, BigDecimal> figures, Long fromId, Long intoId) {
+        BigDecimal theirs = figures.remove(fromId);
+        if (theirs == null) {
+            return false;
+        }
+        figures.merge(intoId, theirs, BigDecimal::add);
+        return true;
+    }
+
     /** Reopen the period, making its due-total live again; false when it is not closed. */
     public boolean reopen() {
         if (!closed) {
