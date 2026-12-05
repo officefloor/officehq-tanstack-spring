@@ -1,0 +1,323 @@
+diff --git a/src/main/frontend/features/grades/gradesQuery.ts b/src/main/frontend/features/grades/gradesQuery.ts
+new file mode 100644
+index 000000000..64065e02e
+--- /dev/null
++++ b/src/main/frontend/features/grades/gradesQuery.ts
+@@ -0,0 +1,24 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson, putJson } from '../../api/http';
++import { sheetKey } from '../sheet/sheetQuery';
++
++/** A grade of the sheet (A, B, C) and whether it is retired: a retired grade cannot be chosen for a
++ *  new person or in an edit; the people on it keep it. */
++export type GradeView = { grade: string; retired: boolean };
++
++export const gradesKey = (sheetId: string) => [...sheetKey(sheetId), 'grades'] as const;
++
++const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/grades`;
++
++export function useGrades(sheetId: string, user: string) {
++  return useQuery({
++    queryKey: gradesKey(sheetId),
++    queryFn: () => getJson<GradeView[]>(base(sheetId), user),
++    enabled: sheetId !== '' && user !== '',
++  });
++}
++
++/** Retire a grade; refused for one already retired (409). Resolves to the sheet's grades now. */
++export function retireGrade(sheetId: string, grade: string, user: string) {
++  return putJson<GradeView[]>(`${base(sheetId)}/${encodeURIComponent(grade)}/retired`, {}, user);
++}
+diff --git a/src/main/frontend/features/grades/retireGrade.slot.tsx b/src/main/frontend/features/grades/retireGrade.slot.tsx
+new file mode 100644
+index 000000000..e0b4efa26
+--- /dev/null
++++ b/src/main/frontend/features/grades/retireGrade.slot.tsx
+@@ -0,0 +1,81 @@
++import { useEffect, useState } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { useSingleMutation } from '../../query/useSingleMutation';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { useCurrentUser, useSheetId } from '../session/session';
++import { GRADES } from '../people/peopleQuery';
++import { gradesKey, retireGrade, useGrades } from './gradesQuery';
++
++// The grades panel: each grade and whether it is retired, and a select and button to retire one.
++// Retiring a grade already retired is refused (the panel's error) and changes nothing.
++function Grades() {
++  const [user] = useCurrentUser();
++  const [sheetId] = useSheetId();
++  const grades = useGrades(sheetId, user);
++  const queryClient = useQueryClient();
++  const [grade, setGrade] = useState<string>(GRADES[0]);
++  const [error, setError] = useState('');
++  useEffect(() => setError(''), [sheetId]);
++
++  const retire = useSingleMutation({
++    mutationFn: (g: string) => retireGrade(sheetId, g, user),
++    onSuccess: async (now) => {
++      queryClient.setQueryData(gradesKey(sheetId), now);
++      await queryClient.invalidateQueries({ queryKey: gradesKey(sheetId) });
++    },
++    onError: () => setError('The grade could not be retired.'),
++  });
++
++  if (!user || !sheetId || !grades.data) return null;
++
++  return (
++    <section data-testid="grades-panel">
++      <h2>Grades</h2>
++      <table>
++        <tbody>
++          {grades.data.map((g) => (
++            <tr key={g.grade} data-testid={`grade-row-${g.grade}`}>
++              <td data-testid="grade-code">{g.grade}</td>
++              <td>
++                Retired: <span data-testid="grade-retired">{g.retired ? 'yes' : 'no'}</span>
++              </td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++      <select
++        data-testid="grade-retire-select"
++        aria-label="Grade to retire"
++        value={grade}
++        onChange={(e) => {
++          setGrade(e.target.value);
++          setError('');
++        }}
++      >
++        {GRADES.map((g) => (
++          <option key={g} value={g}>
++            {g}
++          </option>
++        ))}
++      </select>{' '}
++      <button
++        type="button"
++        data-testid="grade-retire"
++        disabled={retire.isPending}
++        onClick={() => {
++          setError('');
++          retire.mutate(grade);
++        }}
++      >
++        Retire grade
++      </button>
++      {error && (
++        <span data-testid="grade-error" role="alert">
++          {error}
++        </span>
++      )}
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 11.6, Component: Grades });
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 732be8841..9a9c9b624 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -142,7 +142,7 @@ public class ClaimService {
+      */
+     @Transactional
+     public Claim quickAdd(String sheetId, String user, String name, BigDecimal amount) {
+-        String grade = sheets.load(sheetId, user).getDefaultGrade();
++        String grade = sheets.load(sheetId, user).getQuickAddGrade();
+         Person person = people.findOneGoingBy(sheetId, Person.keyOf(name))
+                 .orElseGet(() -> personService.add(sheetId, user, name, grade, null, null));
+         return add(sheetId, user, person.getId(), amount, null, "", null, null, null);
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 1cb6cf345..5a440dca3 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -9,6 +9,7 @@ import java.util.Set;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.settings.SettingsService;
++import net.officefloor.hq.app.sheet.Sheet;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.http.HttpStatus;
+@@ -60,7 +61,9 @@ public class PersonService {
+     @Transactional
+     public Person add(String sheetId, String user, String name, String grade, Integer terms, LocalDate termsFrom,
+             String contact, String tags) {
+-        sheets.load(sheetId, user);
++        if (sheets.load(sheetId, user).isGradeRetired(grade)) {
++            throw gradeRetired(grade);
++        }
+         if (people.existsBySheetIdAndNameKey(sheetId, Person.keyOf(name))
+                 || people.existsAlias(sheetId, Person.keyOf(name))
+                 || treeKeys(sheetId).contains(Person.keyOf(name))) {
+@@ -113,7 +116,8 @@ public class PersonService {
+      */
+     @Transactional
+     public ImportResult importPeople(String sheetId, String user, String text) {
+-        String defaultGrade = sheets.load(sheetId, user).getDefaultGrade();
++        Sheet sheet = sheets.load(sheetId, user);
++        String defaultGrade = sheet.getDefaultGrade();
+         List<String> lines = text == null ? List.of() : text.lines().filter(l -> !l.isBlank()).toList();
+         if (lines.isEmpty()) {
+             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Paste at least one line");
+@@ -170,6 +174,11 @@ public class PersonService {
+                     throw contactInUse();
+                 }
+             }
++            // a retired grade cannot be chosen: only a person already on it may keep it
++            if (sheet.isGradeRetired(grade)
++                    && (existing == null || !grade.equals(existing.gradeOn(sheets.today(sheetId, user))))) {
++                throw invalidLine(n, "grade " + grade + " is retired");
++            }
+             parsed.add(new ImportLine(name, grade, terms, contact, existing));
+         }
+         int added = 0;
+@@ -189,6 +198,10 @@ public class PersonService {
+         return new ImportResult(added, updated);
+     }
+ 
++    private static ResponseStatusException gradeRetired(String grade) {
++        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Grade " + grade + " is retired");
++    }
++
+     private static ResponseStatusException invalidLine(int n, String why) {
+         return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Line " + n + ": " + why);
+     }
+@@ -227,6 +240,11 @@ public class PersonService {
+         if (person.getVersion() != version) {
+             throw editedMeanwhile();
+         }
++        // a retired grade cannot be chosen; a person on it keeps it by leaving it as it is, with no from-date
++        if ((gradeFrom != null || !grade.equals(person.gradeOn(today)))
++                && sheets.load(sheetId, user).isGradeRetired(grade)) {
++            throw gradeRetired(grade);
++        }
+         if (people.existsBySheetIdAndNameKeyAndIdNot(sheetId, Person.keyOf(name), id)
+                 || people.existsAlias(sheetId, Person.keyOf(name))) {
+             throw nameInUse();
+diff --git a/src/main/java/net/officefloor/hq/app/settings/GradeController.java b/src/main/java/net/officefloor/hq/app/settings/GradeController.java
+new file mode 100644
+index 000000000..634efca52
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/settings/GradeController.java
+@@ -0,0 +1,53 @@
++package net.officefloor.hq.app.settings;
++
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Pattern;
++import jakarta.validation.constraints.Size;
++import java.util.List;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PutMapping;
++import org.springframework.web.bind.annotation.RequestHeader;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++/** A sheet's grades and whether each is retired. The signed-in name travels in the X-User header. */
++@RestController
++@RequestMapping("/api/sheets/{sheetId}/grades")
++@Validated
++public class GradeController {
++
++    /** A grade as the screen shows it. */
++    public record GradeView(String grade, boolean retired) {
++    }
++
++    private final SettingsService service;
++
++    public GradeController(SettingsService service) {
++        this.service = service;
++    }
++
++    @GetMapping
++    public List<GradeView> grades(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @RequestHeader(name = "X-User", defaultValue = "") String user) {
++        return service.gradesRetired(sheetId, userOf(user)).entrySet().stream()
++                .map(e -> new GradeView(e.getKey(), e.getValue())).toList();
++    }
++
++    /** Retire a grade (A, B or C); one already retired is refused (409). */
++    @PutMapping("/{grade}/retired")
++    public List<GradeView> retire(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @PathVariable @NotBlank @Size(max = 10) String grade,
++            @RequestHeader(name = "X-User", defaultValue = "") String user) {
++        String u = userOf(user);
++        service.retireGrade(sheetId, u, grade.trim());
++        return grades(sheetId, user);
++    }
++
++    private static String userOf(String user) {
++        return user == null || user.isBlank() ? "?" : user.trim();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+index 132daccbc..a038aa3cb 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+@@ -577,6 +577,33 @@ public class SettingsService {
+                 "SETTING_CHANGED", sheetId, user, "key=" + Sheet.ENTRY_DATE, "value=" + (value == null ? "" : value)));
+     }
+ 
++    /** Each grade (A, B, C), in order, and whether it is retired on the sheet. */
++    @Transactional
++    public Map<String, Boolean> gradesRetired(String sheetId, String user) {
++        Sheet sheet = sheets.load(sheetId, user);
++        Map<String, Boolean> out = new LinkedHashMap<>();
++        for (String grade : GRADES) {
++            out.put(grade, sheet.isGradeRetired(grade));
++        }
++        return out;
++    }
++
++    /**
++     * Retire a grade: it can no longer be chosen for a new person or in an edit; the people on it
++     * keep it. Refused (400) for a grade that is not A, B or C, and (409) for one already retired.
++     */
++    @Transactional
++    public Sheet retireGrade(String sheetId, String user, String grade) {
++        if (!GRADES.contains(grade)) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A grade is A, B or C.");
++        }
++        if (sheets.load(sheetId, user).isGradeRetired(grade)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "Grade " + grade + " is already retired.");
++        }
++        return sheets.record(sheetId, user, Sheet.gradeRetiredKey(grade), null, "yes", false,
++                () -> audit.change("GRADE_RETIRED", sheetId, user, "grade=" + grade));
++    }
++
+     /** The grades terms can be set for. */
+     public static final List<String> GRADES = List.of("A", "B", "C");
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index cb31f1ba4..6e6add6bc 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -168,6 +168,23 @@ public class Sheet {
+                 .orElse(null);
+     }
+ 
++    /** The key marking a grade retired ("yes"; not dated). */
++    public static String gradeRetiredKey(String grade) {
++        return "grade-retired-" + grade;
++    }
++
++    /** Whether the grade is retired: it can no longer be chosen for a new person or in an edit. */
++    public boolean isGradeRetired(String grade) {
++        return grade != null && inForce(gradeRetiredKey(grade), null).map(DatedSetting::getValue).map("yes"::equals)
++                .orElse(false);
++    }
++
++    /** The grade a person added by the quick-add bar takes: the default grade, falling back to A when it is retired. */
++    public String getQuickAddGrade() {
++        String grade = getDefaultGrade();
++        return isGradeRetired(grade) ? "A" : grade;
++    }
++
+     /** The alert threshold key: not dated; blank (none) is off. */
+     public static final String ALERT_THRESHOLD = "alert-threshold";
+ 
