@@ -325,6 +325,38 @@ public class PersonService {
     }
 
     /**
+     * A steward merges one grade into another: every person whose grade in force on the sheet's today
+     * is {@code from} is given {@code into} from the sheet's today, in list order, each exactly as
+     * saving the person form with that grade would (PERSON_EDITED and how the figures moved), after
+     * GRADE_MERGED; then how the sheet's figures moved over the whole merge is audited. Refused (403)
+     * for anyone but a steward, (400) for a grade that is not A, B or C, and (409) for the same grade
+     * twice. Returns how many people were given the other grade.
+     */
+    @Transactional
+    public int mergeGrade(String sheetId, String user, String from, String into) {
+        LocalDate today = sheets.today(sheetId, user);
+        if (settings.roleOf(sheetId, user) != net.officefloor.hq.app.settings.Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can merge grades");
+        }
+        if (!SettingsService.GRADES.contains(from) || !SettingsService.GRADES.contains(into)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A grade is A, B or C.");
+        }
+        if (from.equals(into)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A grade cannot be merged into itself");
+        }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        audit.change("GRADE_MERGED", sheetId, user, "from=" + from, "into=" + into);
+        List<Person> on = people.findBySheetIdOrderByListPositionAscIdAsc(sheetId).stream()
+                .filter(p -> from.equals(p.gradeOn(today)))
+                .toList();
+        for (Person p : on) {
+            update(sheetId, user, p.getId(), p.getVersion(), p.getName(), into, null, p.getTerms(), p.getContact());
+        }
+        rollup.audit(sheetId, user, before);
+        return on.size();
+    }
+
+    /**
      * Retire the selected people from a date (null: the sheet's today), in list order, each exactly as
      * the row's retire would: auditing PERSON_RETIRED and how the figures moved. Refused (404),
      * changing nothing, when one of them is not on the sheet. Returns how many were retired.

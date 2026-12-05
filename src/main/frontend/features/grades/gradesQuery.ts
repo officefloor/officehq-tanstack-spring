@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { getJson, putJson } from '../../api/http';
+import { getJson, postJson, putJson } from '../../api/http';
 import { sheetKey } from '../sheet/sheetQuery';
 
 /** A grade of the sheet (A, B, C) and whether it is retired: a retired grade cannot be chosen for a
@@ -21,4 +21,16 @@ export function useGrades(sheetId: string, user: string) {
 /** Retire a grade; refused for one already retired (409). Resolves to the sheet's grades now. */
 export function retireGrade(sheetId: string, grade: string, user: string) {
   return putJson<GradeView[]>(`${base(sheetId)}/${encodeURIComponent(grade)}/retired`, {}, user);
+}
+
+
+/** A steward merges a grade into another: everyone on it today is given the other from the sheet's
+ *  today. Refused for the same grade twice (409) and for anyone but a steward (403). Resolves to how
+ *  many people were given the other grade. */
+export function mergeGrade(sheetId: string, from: string, into: string, user: string) {
+  return postJson<{ merged: number }>(
+    `/api/sheets/${encodeURIComponent(sheetId)}/people/merge-grade`,
+    { from, into },
+    user,
+  );
 }
