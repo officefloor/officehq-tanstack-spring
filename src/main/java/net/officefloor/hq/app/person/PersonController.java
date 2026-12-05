@@ -329,6 +329,17 @@ public class PersonController {
         return view(sheetId, user, merges.merge(sheetId, userOf(user), id, request.intoId()));
     }
 
+    /** The steward who made the last merge into the person undoes it, on the sheet-today it was made;
+     *  refused for anyone else (403), a person with no merge to undo, or any later day (409). */
+    @PostMapping("/{id}/merge-undo")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void mergeUndo(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader(name = "X-User", defaultValue = "") String user) {
+        merges.undo(sheetId, userOf(user), id);
+    }
+
     /** A steward transfers the person to another sheet; refused for anyone else (403), a blank or
      *  malformed sheet id (422), this sheet's own id, a retired person, or a name, alias or contact
      *  already on the other sheet (409). */

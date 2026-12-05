@@ -459,4 +459,59 @@ public class Person {
         return (retiredFrom != null && date.isAfter(retiredFrom))
                 || pastRetirements.stream().anyMatch(r -> r.refuses(date));
     }
+
+    /**
+     * The person as they are, kept by a merge so it can be undone, with the claims that came from them
+     * (by id, with their place in the list) and the names the person merged into was given.
+     */
+    MergedPerson merged(java.util.Map<Long, Long> claimOrders, List<String> givenNames) {
+        return new MergedPerson(name,
+                grades.stream().map(g -> new MergedPerson.Dated(g.getFrom(), g.getGrade())).toList(),
+                terms,
+                datedTerms.stream().map(t -> new MergedPerson.Dated(t.getFrom(),
+                        t.getTerms() == null ? null : String.valueOf(t.getTerms()))).toList(),
+                aliases.stream().map(Alias::getAlias).toList(),
+                contact, tags, originSheetId, arrivedOn, flagReason, flagUntil, approver,
+                holds.stream().map(h -> new MergedPerson.Span(h.getFrom(), h.getTo())).toList(),
+                pastRetirements.stream().map(r -> new MergedPerson.Span(r.getFrom(), r.getTo())).toList(),
+                claimOrders, givenNames);
+    }
+
+    /** Give the person (just put back by a merge's undo) the values they had before the merge; their
+     *  contact only when {@code withContact}. */
+    void restore(MergedPerson m, boolean withContact) {
+        setName(m.name());
+        grades.clear();
+        m.grades().forEach(g -> grades.add(new DatedGrade(g.from(), g.value())));
+        terms = m.terms();
+        datedTerms.clear();
+        m.datedTerms().forEach(t -> datedTerms.add(new DatedTerms(t.from(),
+                t.value() == null ? null : Integer.valueOf(t.value()))));
+        aliases.clear();
+        m.aliases().forEach(a -> aliases.add(new Alias(a)));
+        contact = withContact ? m.contact() : null;
+        tags = m.tags();
+        originSheetId = m.originSheetId();
+        arrivedOn = m.arrivedOn();
+        flagReason = m.flagReason();
+        flagUntil = m.flagUntil();
+        approver = m.approver();
+        holds.clear();
+        m.holds().forEach(h -> holds.add(new Hold(h.from(), h.to())));
+        pastRetirements.clear();
+        m.pastRetirements().forEach(r -> pastRetirements.add(new PastRetirement(r.from(), r.to())));
+    }
+
+    /** Take away one alias going by each of the names (as names are compared), where there is one. */
+    void removeAliases(List<String> names) {
+        for (String n : names) {
+            String key = keyOf(n);
+            for (int i = 0; i < aliases.size(); i++) {
+                if (aliases.get(i).getAliasKey().equals(key)) {
+                    aliases.remove(i);
+                    break;
+                }
+            }
+        }
+    }
 }

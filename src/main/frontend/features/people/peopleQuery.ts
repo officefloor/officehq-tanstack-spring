@@ -167,6 +167,12 @@ export function mergePerson(sheetId: string, id: number, intoId: number, user: s
   return postJson<Person>(`${base(sheetId)}/${id}/merge`, { intoId }, user);
 }
 
+/** The steward who made the last merge into the person undoes it, on the sheet-today it was made;
+ *  refused for anyone else, a person with no merge to undo, or any later day. */
+export function undoMerge(sheetId: string, id: number, user: string) {
+  return postJson<void>(`${base(sheetId)}/${id}/merge-undo`, {}, user);
+}
+
 /** A steward transfers the person to another sheet by its id; refused for anyone else, a retired
  *  person, this sheet's own id, or a name, alias or contact already on the other sheet. */
 export function transferPerson(sheetId: string, id: number, toSheet: string, user: string) {

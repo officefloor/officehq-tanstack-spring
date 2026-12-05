@@ -4,13 +4,15 @@ import { HttpError } from '../../api/http';
 import { useSingleMutation } from '../../query/useSingleMutation';
 import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
 import { sheetKey } from '../sheet/sheetQuery';
-import { mergePerson, usePeople } from '../people/peopleQuery';
+import { mergePerson, undoMerge, usePeople } from '../people/peopleQuery';
 import type { Person } from '../people/peopleQuery';
 import { useRowError } from '../people/rowError';
 
 // The "Merge" column of the people table: a pick of another person and the button that merges this
 // one into them (a steward only). The merged person's claims, names, patrons and pool memberships
-// move to the other and their row leaves the list, so every figure on the sheet is read again.
+// move to the other and their row leaves the list, so every figure on the sheet is read again. The
+// steward who made the last merge into this person can undo it on the same sheet-today: the merged
+// person comes back at the end of the list with their claims and aliases.
 function MergeCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const people = usePeople(sheetId, user, true);
@@ -30,6 +32,21 @@ function MergeCell({ person, sheetId, user }: { person: Person; sheetId: string;
           : e instanceof HttpError && e.status === 409
             ? 'These people cannot be merged (the same person, or one of them retired).'
             : 'The person could not be merged.',
+      ),
+  });
+
+  const undo = useSingleMutation({
+    mutationFn: () => undoMerge(sheetId, person.id, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HttpError && e.status === 403
+          ? 'Only the steward who made the merge can undo it.'
+          : e instanceof HttpError && e.status === 409
+            ? 'There is no merge into this person to undo today.'
+            : 'The merge could not be undone.',
       ),
   });
 
@@ -65,6 +82,17 @@ function MergeCell({ person, sheetId, user }: { person: Person; sheetId: string;
         }}
       >
         Merge
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="person-merge-undo"
+        disabled={undo.isPending}
+        onClick={() => {
+          setError('');
+          undo.mutate();
+        }}
+      >
+        Undo merge
       </button>
       {error && (
         <span data-testid="person-error" role="alert">
