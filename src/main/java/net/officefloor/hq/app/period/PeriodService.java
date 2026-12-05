@@ -48,7 +48,7 @@ public class PeriodService {
      * already used on the sheet or the dates overlap another period.
      */
     @Transactional
-    public Period add(String sheetId, String user, String name, LocalDate from, LocalDate to) {
+    public Period add(String sheetId, String user, String name, LocalDate from, LocalDate to, Integer cap) {
         sheets.load(sheetId, user);
         sheetRows.lockById(sheetId);
         String n = name.trim();
@@ -61,9 +61,17 @@ public class PeriodService {
         if (periods.findBySheetIdOrderByFromAscIdAsc(sheetId).stream().anyMatch(p -> p.overlaps(from, to))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A period may not overlap another period.");
         }
-        Period saved = periods.saveAndFlush(new Period(sheetId, n, from, to));
-        audit.change("PERIOD_ADDED", sheetId, user, "period=" + saved.getName(), "from=" + saved.getFrom(),
-                "to=" + saved.getTo());
+        if (cap != null && cap < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A period's cap is a whole number of at least 1.");
+        }
+        Period saved = periods.saveAndFlush(new Period(sheetId, n, from, to, cap));
+        if (saved.getCap() == null) {
+            audit.change("PERIOD_ADDED", sheetId, user, "period=" + saved.getName(), "from=" + saved.getFrom(),
+                    "to=" + saved.getTo());
+        } else {
+            audit.change("PERIOD_ADDED", sheetId, user, "period=" + saved.getName(), "from=" + saved.getFrom(),
+                    "to=" + saved.getTo(), "cap=" + saved.getCap());
+        }
         return saved;
     }
 

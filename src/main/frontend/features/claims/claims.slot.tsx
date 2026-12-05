@@ -354,6 +354,8 @@ function ClaimStatusActions({
             ? 'This claim is above the proof threshold: add a proof before it can be settled or approved.'
           : e instanceof HttpError && e.status === 422 && action === 'open'
             ? 'This claim is above the note threshold: give it a note before it can be opened.'
+          : e instanceof HttpError && e.status === 409 && action === 'open' && claim.status === 'DRAFT'
+            ? 'This claim cannot be opened: its period is closed, or its person already has as many open claims in its period as the period’s cap allows.'
             : action === 'settle' && isDeferred(claim, today)
               ? `A claim deferred until ${claim.deferredUntil} cannot be settled before then.`
             : action === 'void' && claim.status === 'SETTLED'

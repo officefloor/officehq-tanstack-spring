@@ -55,7 +55,16 @@ public class Period {
     @Column(name = "total", nullable = false)
     private Map<Long, BigDecimal> closedPersonTotals = new LinkedHashMap<>();
 
+    /** The most OPEN or PENDING claims each person may have in the period; null for no cap. */
+    @Column(name = "claim_cap")
+    private Integer cap;
+
     protected Period() {
+    }
+
+    public Period(String sheetId, String name, LocalDate from, LocalDate to, Integer cap) {
+        this(sheetId, name, from, to);
+        this.cap = cap;
     }
 
     public Period(String sheetId, String name, LocalDate from, LocalDate to) {
@@ -83,6 +92,10 @@ public class Period {
 
     public LocalDate getTo() {
         return to;
+    }
+
+    public Integer getCap() {
+        return cap;
     }
 
     /** Whether this period shares at least one date with the span from..to (inclusive). */

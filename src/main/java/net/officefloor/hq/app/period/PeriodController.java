@@ -30,19 +30,19 @@ public class PeriodController {
 
     /** A period as the screen shows it; dates are yyyy-MM-dd, both inclusive. */
     public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
-            Map<Long, String> closedPersonTotals, boolean soft) {
+            Map<Long, String> closedPersonTotals, boolean soft, Integer cap) {
         static PeriodView of(Period p) {
             Map<Long, String> personTotals = new LinkedHashMap<>();
             p.getClosedPersonTotals().forEach((person, total) -> personTotals.put(person, total.toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom().toString(), p.getTo().toString(),
                     p.isClosed(), p.getClosedTotal() == null ? null : p.getClosedTotal().toPlainString(),
-                    personTotals, p.isSoft());
+                    personTotals, p.isSoft(), p.getCap());
         }
     }
 
-    /** A period as the form submits it: a name and a from and to date. */
+    /** A period as the form submits it: a name, a from and to date, and a cap (a whole number of at least 1, null for none). */
     public record PeriodRequest(@NotBlank @Size(max = 100) String name,
-            @NotNull LocalDate from, @NotNull LocalDate to) {
+            @NotNull LocalDate from, @NotNull LocalDate to, @Min(1) Integer cap) {
     }
 
     private final PeriodService service;
@@ -64,7 +64,8 @@ public class PeriodController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid PeriodRequest request) {
-        return PeriodView.of(service.add(sheetId, userOf(user), request.name(), request.from(), request.to()));
+        return PeriodView.of(service.add(sheetId, userOf(user), request.name(), request.from(), request.to(),
+                request.cap()));
     }
 
     /** A month-by-month generation: a from and a to date, each blank for the sheet's today. */

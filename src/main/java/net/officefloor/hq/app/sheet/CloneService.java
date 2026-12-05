@@ -155,7 +155,7 @@ public class CloneService {
         }
         // Every period, open.
         for (Period p : periods.findBySheetIdOrderByFromAscIdAsc(sheetId)) {
-            periods.save(new Period(target, p.getName(), p.getFrom(), p.getTo()));
+            periods.save(new Period(target, p.getName(), p.getFrom(), p.getTo(), p.getCap()));
         }
         roles.flush();
         rates.flush();

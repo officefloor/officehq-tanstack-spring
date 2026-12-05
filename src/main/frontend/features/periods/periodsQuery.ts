@@ -17,8 +17,11 @@ export type Period = {
   closedPersonTotals: Record<string, string>;
   /** A soft-closed period is closed (its figures fixed), yet claims whose due-by is in it may still change. */
   soft: boolean;
+  /** The most OPEN or PENDING claims each person may have in the period; null for no cap. */
+  cap: number | null;
 };
-export type PeriodInput = { name: string; from: string; to: string };
+/** A new period; `cap` is a whole number of at least 1, null for none. */
+export type PeriodInput = { name: string; from: string; to: string; cap: number | null };
 
 // Kept under the sheet's key, so (re-)loading a sheet drops it and re-reads it from the store.
 export const periodsKey = (sheetId: string) => [...sheetKey(sheetId), 'periods'] as const;

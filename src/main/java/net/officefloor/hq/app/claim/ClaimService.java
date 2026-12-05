@@ -347,6 +347,9 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A " + was + " claim cannot become " + next);
         }
+        if (next == ClaimStatus.OPEN) {
+            requireUnderCap(sheetId, claim);
+        }
         if (next == ClaimStatus.VOID && was == ClaimStatus.SETTLED) {
             requireVoidableSettled(sheetId, user, claim);
         }
@@ -1005,6 +1008,28 @@ public class ClaimService {
         record("CLAIM_REDATED", user, person, redated, redated.getNumber(), "old=" + old, "new=" + date);
         rollup.audit(sheetId, user, before);
         return redated;
+    }
+
+    /**
+     * Refuse (409) opening a claim whose due-by falls in a period with a cap when its person already has
+     * that many OPEN or PENDING claims in that period.
+     */
+    private void requireUnderCap(String sheetId, Claim claim) {
+        Optional<Period> period = periods.periodOn(sheetId, claim.getDueBy());
+        Integer cap = period.map(Period::getCap).orElse(null);
+        if (cap == null) {
+            return;
+        }
+        Period p = period.get();
+        long open = claims.lockBySheetIdAndPersonId(sheetId, claim.getPersonId()).stream()
+                .filter(c -> !c.getId().equals(claim.getId()))
+                .filter(c -> c.getStatus() == ClaimStatus.OPEN || c.getStatus() == ClaimStatus.PENDING)
+                .filter(c -> c.getDueBy() != null && p.contains(c.getDueBy()))
+                .count();
+        if (open >= cap) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The person already has " + cap + " open claims in period " + p.getName() + ", its cap.");
+        }
     }
 
     /** How a bulk action went: how many claims it changed and how many it refused. */

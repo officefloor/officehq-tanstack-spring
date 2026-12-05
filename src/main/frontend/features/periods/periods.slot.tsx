@@ -11,6 +11,7 @@ import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
 import { fiscalYearOf, useFiscalStartMonth, useFloor, useLate } from '../settings/settingsQuery';
 import { addPeriod, closePeriod, softClosePeriod, generateFiscalYear, generatePeriods, reopenPeriod, periodsKey, usePeriods } from './periodsQuery';
+import type { PeriodInput } from './periodsQuery';
 import type { Period } from './periodsQuery';
 import { periodDueTotal } from './periodDueTotal';
 
@@ -47,6 +48,7 @@ function Periods() {
             <th>Fiscal year</th>
             <th>Due total</th>
             <th>Closed</th>
+            <th>Cap</th>
             <th></th>
           </tr>
         </thead>
@@ -61,6 +63,7 @@ function Periods() {
                 {ready || p.closed ? periodDueTotal(p, people.data ?? [], claims.data ?? [], rates.data ?? [], floor ?? '0.00', late ?? { today: '', terms: 0, latePct: '0.00' }) : ''}
               </td>
               <td data-testid="period-closed">{p.closed ? (p.soft ? 'soft' : 'yes') : 'no'}</td>
+              <td data-testid="period-cap">{p.cap ?? ''}</td>
               <td>
                 <PeriodActions sheetId={sheetId} user={user} period={p} />
               </td>
@@ -166,15 +169,17 @@ function PeriodForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [name, setName] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [cap, setCap] = useState('');
   const [error, setError] = useState('');
 
   const save = useSingleMutation({
-    mutationFn: (v: { name: string; from: string; to: string }) => addPeriod(sheetId, v, user),
+    mutationFn: (v: PeriodInput) => addPeriod(sheetId, v, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
       setName('');
       setFrom('');
       setTo('');
+      setCap('');
     },
     onError: () => setError('The period could not be added: its name is in use, or its dates overlap another period.'),
   });
@@ -197,7 +202,16 @@ function PeriodForm({ sheetId, user }: { sheetId: string; user: string }) {
       setError('A period’s to-date is on or after its from-date.');
       return;
     }
-    save.mutate({ name: n, from: f, to: t });
+    const c = cap.trim();
+    if (c !== '' && !/^[0-9]+$/.test(c)) {
+      setError('A period’s cap is a whole number, or blank for none.');
+      return;
+    }
+    if (c !== '' && Number(c) < 1) {
+      setError('A period’s cap is at least 1, or blank for none.');
+      return;
+    }
+    save.mutate({ name: n, from: f, to: t, cap: c === '' ? null : Number(c) });
   };
 
   const field = (set: (v: string) => void) => (e: { target: { value: string } }) => {
@@ -215,6 +229,9 @@ function PeriodForm({ sheetId, user }: { sheetId: string; user: string }) {
       </label>{' '}
       <label>
         To <input data-testid="period-form-to" type="date" value={to} onChange={field(setTo)} />
+      </label>{' '}
+      <label>
+        Cap <input data-testid="period-form-cap" inputMode="numeric" value={cap} onChange={field(setCap)} />
       </label>{' '}
       <button type="submit" data-testid="period-form-submit" disabled={save.isPending}>
         Add period
