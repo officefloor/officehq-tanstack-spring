@@ -8,7 +8,10 @@ import java.util.List;
 import java.util.regex.Pattern;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import java.util.Objects;
 import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.settings.Role;
+import net.officefloor.hq.app.settings.SettingsService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -27,9 +30,11 @@ public class RateService {
     private final RateChain chain;
     private final RateVersionRepository versions;
     private final ClaimRepository claims;
+    private final SettingsService settings;
 
     public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup, RateChain chain,
-            RateVersionRepository versions, ClaimRepository claims) {
+            RateVersionRepository versions, ClaimRepository claims, SettingsService settings) {
+        this.settings = settings;
         this.claims = claims;
         this.versions = versions;
         this.chain = chain;
@@ -91,6 +96,42 @@ public class RateService {
         audit.change("RATE_SET", sheetId, user, fields.toArray(String[]::new));
         rollup.audit(sheetId, user, before);
         return saved;
+    }
+
+    /**
+     * A steward withdraws the newest version of the sheet's own rate for a grade from a date (null:
+     * from the beginning of time): the version before it, when there is one, applies again; with none
+     * before it the rate is gone. Audits RATE_WITHDRAWN, then the rollup lines. Refused (403) for
+     * anyone but a steward; (404) when the sheet has no such rate.
+     */
+    @Transactional
+    public void withdraw(String sheetId, String user, String grade, LocalDate from) {
+        sheets.load(sheetId, user);
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can withdraw a rate.");
+        }
+        Rate rate = (from == null
+                ? rates.findBySheetIdAndGradeAndFromIsNull(sheetId, grade)
+                : rates.findBySheetIdAndGradeAndFrom(sheetId, grade, from))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such rate."));
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        RateVersion previous = versions.findBySheetIdAndGradeOrderByVersionAsc(sheetId, grade).stream()
+                .filter(v -> Objects.equals(v.getFrom(), from) && v.getVersion() < rate.getVersion())
+                .reduce((a, b) -> b).orElse(null);
+        if (previous == null) {
+            rates.delete(rate);
+        } else {
+            rate.restore(previous);
+            rates.save(rate);
+            versions.delete(previous);
+        }
+        rates.flush();
+        List<String> fields = new ArrayList<>(List.of("grade=" + grade));
+        if (from != null) {
+            fields.add("from=" + from);
+        }
+        audit.change("RATE_WITHDRAWN", sheetId, user, fields.toArray(String[]::new));
+        rollup.audit(sheetId, user, before);
     }
 
     private static final Pattern GRADE = Pattern.compile(Sheet.GRADE_CODE);

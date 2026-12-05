@@ -127,6 +127,17 @@ public class Rate {
         return older;
     }
 
+    /**
+     * Withdraw the newest version: the older version given (the one just before it) becomes the
+     * newest again, with its percent, to-date, forward-only claim id and number.
+     */
+    public void restore(RateVersion previous) {
+        setPct(previous.getPct());
+        this.to = previous.getTo();
+        this.afterClaim = previous.getAfterClaim();
+        this.version = previous.getVersion();
+    }
+
     /** For a forward-only rate, the highest claim id when it was saved; null when it applies to every claim. */
     public Long getAfterClaim() {
         return afterClaim;

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { getJson, postJson, putJson } from '../../api/http';
+import { deleteJson, getJson, postJson, putJson } from '../../api/http';
 import { sheetKey } from '../sheet/sheetQuery';
 import { isBound, isCorrection, toCents, formatCents } from '../claims/claimsQuery';
 import type { Claim } from '../claims/claimsQuery';
@@ -41,6 +41,13 @@ export function useRates(sheetId: string, user: string, enabled = true) {
  *  null: no end); replaces the grade's rate with the same from-date. */
 export function setRate(sheetId: string, grade: string, pct: string, from: string | null, to: string | null, user: string) {
   return putJson<Rate>(`${base(sheetId)}/${encodeURIComponent(grade)}`, { pct, from: from || null, to: to || null }, user);
+}
+
+/** A steward withdraws the newest version of a grade's rate from a date (null: from the beginning of
+ *  time): the version before it applies again, or the rate is gone when it has none. */
+export function withdrawRate(sheetId: string, grade: string, from: string | null, user: string) {
+  const q = from ? `?from=${encodeURIComponent(from)}` : '';
+  return deleteJson<void>(`${base(sheetId)}/${encodeURIComponent(grade)}${q}`, user);
 }
 
 /** Import pasted lines of grade,rate,from,to; the server checks every line first and sets none

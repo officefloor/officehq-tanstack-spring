@@ -10,7 +10,9 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,6 +20,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The rates on a sheet: per grade, one per from-date. The signed-in name travels in the X-User header. */
@@ -81,6 +85,17 @@ public class RateController {
             @RequestHeader(name = "X-User", defaultValue = "") String user,
             @RequestBody @Valid RateRequest request) {
         return RateView.of(service.set(sheetId, userOf(user), grade, request.from(), request.to(), request.pct()));
+    }
+
+    /** A steward withdraws the newest version of the grade's rate from a date (absent: from the beginning of time). */
+    @DeleteMapping("/{grade}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void withdraw(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+            @PathVariable @Pattern(regexp = "[A-Z]{1,3}") String grade,
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestParam(required = false) LocalDate from) {
+        service.withdraw(sheetId, userOf(user), grade, from);
     }
 
     /** Pasted rate lines: grade,rate,from,to (the last two may be absent or blank), one per line. */

@@ -7,4 +7,7 @@ public interface RateVersionRepository extends JpaRepository<RateVersion, Long> 
 
     /** The sheet's older rate versions, by grade, from-date then version. */
     List<RateVersion> findBySheetIdOrderByGradeAscFromAscVersionAsc(String sheetId);
+
+    /** The older versions of one grade's rates on the sheet, by from-date then version. */
+    List<RateVersion> findBySheetIdAndGradeOrderByVersionAsc(String sheetId, String grade);
 }

@@ -6,7 +6,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { GRADES } from '../people/peopleQuery';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { sheetKey, useSheet } from '../sheet/sheetQuery';
-import { NA, PCT, importRates, isOwn, rateFor, ratesKey, setRate, useRates } from './ratesQuery';
+import { NA, PCT, importRates, isOwn, rateFor, ratesKey, setRate, useRates, withdrawRate } from './ratesQuery';
 import { previewRate } from './ratePreview';
 import { useClaims } from '../claims/claimsQuery';
 import { usePeople } from '../people/peopleQuery';
@@ -25,6 +25,18 @@ function Rates() {
   const [sheetId] = useSheetId();
   const sheet = useSheet(sheetId, user);
   const rates = useRates(sheetId, user, sheet.isSuccess);
+  const queryClient = useQueryClient();
+  // The rate form's error: also where a refused withdraw is shown.
+  const [error, setError] = useState('');
+  useEffect(() => setError(''), [sheetId]);
+
+  const withdraw = useSingleMutation({
+    mutationFn: (v: { grade: string; from: string | null }) => withdrawRate(sheetId, v.grade, v.from, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
+    },
+    onError: () => setError('The rate could not be withdrawn: only a steward can withdraw a rate.'),
+  });
 
   if (!user || !sheet.data) return null;
   // The rate calendar: the first of each month of the sheet's today's calendar year (yyyy-MM).
@@ -34,7 +46,7 @@ function Rates() {
   return (
     <section data-testid="rates">
       <h2>Rates</h2>
-      <RateForm sheetId={sheetId} user={user} />
+      <RateForm sheetId={sheetId} user={user} error={error} setError={setError} />
       <RatePreview sheetId={sheetId} user={user} />
       <ImportRates sheetId={sheetId} user={user} />
       {rates.isError && <p role="alert">The rates could not be loaded.</p>}
@@ -68,7 +80,18 @@ function Rates() {
                             {' '}through <span data-testid="rate-to">{r.to}</span>
                           </>
                         )}{' '}
-                        (v<span data-testid="rate-version">{r.version ?? 1}</span>)
+                        (v<span data-testid="rate-version">{r.version ?? 1}</span>){' '}
+                        <button
+                          type="button"
+                          data-testid="rate-withdraw"
+                          disabled={withdraw.isPending}
+                          onClick={() => {
+                            setError('');
+                            withdraw.mutate({ grade: g, from: r.from });
+                          }}
+                        >
+                          Withdraw
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -90,14 +113,23 @@ function Rates() {
   );
 }
 
-function RateForm({ sheetId, user }: { sheetId: string; user: string }) {
+function RateForm({
+  sheetId,
+  user,
+  error,
+  setError,
+}: {
+  sheetId: string;
+  user: string;
+  error: string;
+  setError: (e: string) => void;
+}) {
   const grades = useSheetGrades();
   const queryClient = useQueryClient();
   const [grade, setGrade] = useState<string>('A');
   const [pct, setPct] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [error, setError] = useState('');
 
   const save = useSingleMutation({
     mutationFn: (v: { grade: string; pct: string; from: string; to: string }) =>
