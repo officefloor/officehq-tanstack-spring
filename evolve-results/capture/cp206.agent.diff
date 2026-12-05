@@ -1,0 +1,304 @@
+diff --git a/src/main/frontend/features/crews/crews.slot.tsx b/src/main/frontend/features/crews/crews.slot.tsx
+index f436c6f1a..22794d547 100644
+--- a/src/main/frontend/features/crews/crews.slot.tsx
++++ b/src/main/frontend/features/crews/crews.slot.tsx
+@@ -50,6 +50,7 @@ function CrewRow({ crew, people, sheetId, user }: { crew: Crew; people: Person[]
+     onSuccess: async () => {
+       // a crew is also a pool: its pool follows the crew
+       await queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) });
++      await queryClient.invalidateQueries({ queryKey: peopleShownKey(sheetId) });
+       await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+     },
+     onError: (e) =>
+@@ -146,6 +147,7 @@ function Crews() {
+     onSuccess: async () => {
+       // a crew is also a pool: its pool follows the crew
+       await queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) });
++      await queryClient.invalidateQueries({ queryKey: peopleShownKey(sheetId) });
+       await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+       setName('');
+     },
+diff --git a/src/main/frontend/features/crews/crewsQuery.ts b/src/main/frontend/features/crews/crewsQuery.ts
+index 1c52cc7fc..4dcd5a51b 100644
+--- a/src/main/frontend/features/crews/crewsQuery.ts
++++ b/src/main/frontend/features/crews/crewsQuery.ts
+@@ -1,6 +1,7 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson, postJson } from '../../api/http';
+ import { sheetKey } from '../sheet/sheetQuery';
++import { peopleKey } from '../people/peopleQuery';
+ 
+ /** A member of a crew (never its lead). */
+ export type CrewMember = { personId: number; name: string };
+@@ -32,3 +33,19 @@ export function addCrew(sheetId: string, name: string, leadId: number, user: str
+ export function addCrewMember(sheetId: string, crewId: number, personId: number, user: string) {
+   return postJson<void>(`${base(sheetId)}/${crewId}/members`, { personId }, user);
+ }
++
++/** The rows of the people list the signed-in user sees: every person unless `restricted`, then only
++ *  the people in `ids` (their own person and the leads and members of the crews it leads or belongs to). */
++export type PeopleShown = { restricted: boolean; ids: number[] };
++
++// Kept under the people's key, so any change to the people re-reads it too.
++export const peopleShownKey = (sheetId: string) => [...peopleKey(sheetId), 'shown'] as const;
++
++/** Which rows of the people list the signed-in user sees. */
++export function usePeopleShown(sheetId: string, user: string, enabled = true) {
++  return useQuery({
++    queryKey: peopleShownKey(sheetId),
++    queryFn: () => getJson<PeopleShown>(`${base(sheetId)}/shown`, user),
++    enabled: enabled && sheetId !== '' && user !== '',
++  });
++}
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 282efe075..e62e744aa 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -20,6 +20,7 @@ import type { Rate } from '../rates/ratesQuery';
+ import { dueTotal } from '../rates/dueTotal';
+ import { useSheetToday } from '../sheet/sheetQuery';
+ import { useFloor, useLate } from '../settings/settingsQuery';
++import { usePeopleShown } from '../crews/crewsQuery';
+ import type { Late } from '../claims/overdue';
+ 
+ /** The keys the people list can be sorted by on the screen; `added` is list order. */
+@@ -66,6 +67,8 @@ function People() {
+   const [sheetId] = useSheetId();
+   const sheet = useSheet(sheetId, user);
+   const people = usePeople(sheetId, user, sheet.isSuccess);
++  // A restricted user sees only some of the rows; until that is known, no row is shown.
++  const shown = usePeopleShown(sheetId, user, sheet.isSuccess);
+   const [editingId, setEditingId] = useSearchParam('editPerson', asNumber);
+   const [showRetired] = useShowRetired();
+   // How this user's screen sorts the list (URL search param `sort`); list order by default.
+@@ -135,7 +138,9 @@ function People() {
+         </thead>
+         <tbody>
+           {sortPeople(
+-            (people.data ?? []).filter((p) => showRetired || !p.retired),
++            (shown.data ? (people.data ?? []) : [])
++              .filter((p) => showRetired || !p.retired)
++              .filter((p) => !shown.data?.restricted || shown.data.ids.includes(p.id)),
+             sortKey,
+             { claims: claims.data, rates: rates.data, today, floor, late },
+           ).map((p) => (
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 3785b57db..196541a16 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -5,6 +5,7 @@ import { useSingleMutation } from '../../query/useSingleMutation';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { useCurrentUser, useSheetId } from '../session/session';
+ import { useSheet } from '../sheet/sheetQuery';
++import { peopleShownKey } from '../crews/crewsQuery';
+ import { ALERT_THRESHOLD, CAP, DATED_KEYS, DEFAULT_GRADE, FISCAL_START_MONTH, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PARENT, POT, PROOF_KINDS, PROOF_THRESHOLD, ROLES, ROUNDING, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+ import { poolsKey } from '../pools/poolsQuery';
+ import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuery';
+@@ -970,6 +971,7 @@ function RoleForm({ sheetId, user }: { sheetId: string; user: string }) {
+     mutationFn: (v: { name: string; role: string }) => setRole(sheetId, v.name, v.role, user),
+     onSuccess: async () => {
+       await queryClient.invalidateQueries({ queryKey: rolesKey(sheetId) });
++      await queryClient.invalidateQueries({ queryKey: peopleShownKey(sheetId) });
+       setName('');
+       setRoleValue('');
+     },
+diff --git a/src/main/frontend/features/settings/settingsQuery.ts b/src/main/frontend/features/settings/settingsQuery.ts
+index d580caa0c..8bc131269 100644
+--- a/src/main/frontend/features/settings/settingsQuery.ts
++++ b/src/main/frontend/features/settings/settingsQuery.ts
+@@ -52,8 +52,9 @@ export type DatedKey = (typeof DATED_KEYS)[number];
+ export const GRADES = ['A', 'B', 'C'] as const;
+ export type Grade = (typeof GRADES)[number];
+ 
+-/** The roles a user name can be given: a viewer sees everything and can change nothing. */
+-export const ROLES = ['clerk', 'steward', 'viewer'] as const;
++/** The roles a user name can be given: a viewer sees everything and can change nothing; a restricted
++ *  user sees on the people list only their own person and the people of the crews it leads or belongs to. */
++export const ROLES = ['clerk', 'steward', 'viewer', 'restricted'] as const;
+ 
+ /** The roles a permission entry can name. */
+ export const PERM_ROLE_NAMES = ['clerk', 'steward'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/crew/CrewController.java b/src/main/java/net/officefloor/hq/app/crew/CrewController.java
+index f6609f18b..4690e4e94 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/CrewController.java
++++ b/src/main/java/net/officefloor/hq/app/crew/CrewController.java
+@@ -36,9 +36,20 @@ public class CrewController {
+     }
+ 
+     private final CrewService service;
++    private final PeopleShownService shown;
+ 
+-    public CrewController(CrewService service) {
++    public CrewController(CrewService service, PeopleShownService shown) {
+         this.service = service;
++        this.shown = shown;
++    }
++
++    /** The rows of the people list the signed-in user sees: all of them, unless they are restricted
++     *  (then only their own person and the people of the crews it leads or belongs to). */
++    @GetMapping("/shown")
++    public PeopleShownService.PeopleShown shown(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @RequestHeader(name = "X-User", defaultValue = "") String user) {
++        return shown.shown(sheetId, userOf(user));
+     }
+ 
+     @GetMapping
+diff --git a/src/main/java/net/officefloor/hq/app/crew/PeopleShownService.java b/src/main/java/net/officefloor/hq/app/crew/PeopleShownService.java
+new file mode 100644
+index 000000000..f3373bfc3
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/crew/PeopleShownService.java
+@@ -0,0 +1,73 @@
++package net.officefloor.hq.app.crew;
++
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.Set;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.settings.Role;
++import net.officefloor.hq.app.settings.SettingsService;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * Which rows of the people list a user sees. Everyone sees every person, but a restricted user: they
++ * see only the person with their name (by name or alias) and the leads and members of the crews that
++ * person leads or belongs to. Every other figure on the screen is still over everyone on the sheet.
++ */
++@Service
++public class PeopleShownService {
++
++    /** The people a user sees on the people list: all of them when {@code restricted} is false, else
++     *  only those whose ids are in {@code ids}. */
++    public record PeopleShown(boolean restricted, List<Long> ids) {
++    }
++
++    private final SettingsService settings;
++    private final SheetService sheets;
++    private final PersonRepository people;
++    private final CrewRepository crews;
++    private final CrewMemberRepository members;
++
++    public PeopleShownService(SettingsService settings, SheetService sheets, PersonRepository people,
++            CrewRepository crews, CrewMemberRepository members) {
++        this.settings = settings;
++        this.sheets = sheets;
++        this.people = people;
++        this.crews = crews;
++        this.members = members;
++    }
++
++    @Transactional
++    public PeopleShown shown(String sheetId, String user) {
++        sheets.load(sheetId, user);
++        if (settings.roleOf(sheetId, user) != Role.RESTRICTED) {
++            return new PeopleShown(false, List.of());
++        }
++        Person me = people.findOneGoingBy(sheetId, Person.keyOf(user)).orElse(null);
++        if (me == null) {
++            return new PeopleShown(true, List.of());
++        }
++        Set<Long> crewIds = new LinkedHashSet<>();
++        for (Crew c : crews.findBySheetIdAndLeadIdOrderByIdAsc(sheetId, me.getId())) {
++            crewIds.add(c.getId());
++        }
++        for (CrewMember m : members.findByPersonIdOrderByIdAsc(me.getId())) {
++            crewIds.add(m.getCrewId());
++        }
++        Set<Long> ids = new LinkedHashSet<>();
++        ids.add(me.getId());
++        for (Crew c : crews.findBySheetIdOrderByIdAsc(sheetId)) {
++            if (crewIds.contains(c.getId()) && c.getLeadId() != null) {
++                ids.add(c.getLeadId());
++            }
++        }
++        for (CrewMember m : members.findBySheetIdOrderByIdAsc(sheetId)) {
++            if (crewIds.contains(m.getCrewId())) {
++                ids.add(m.getPersonId());
++            }
++        }
++        return new PeopleShown(true, List.copyOf(ids));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/settings/Role.java b/src/main/java/net/officefloor/hq/app/settings/Role.java
+index 4772b262f..f4beb8aff 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/Role.java
++++ b/src/main/java/net/officefloor/hq/app/settings/Role.java
+@@ -2,9 +2,13 @@ package net.officefloor.hq.app.settings;
+ 
+ import java.util.Optional;
+ 
+-/** The role a user name holds on a sheet. Any name without one is a clerk. A viewer sees everything and can change nothing. */
++/**
++ * The role a user name holds on a sheet. Any name without one is a clerk. A viewer sees everything and can change nothing.
++ * A restricted user acts as a clerk, but the people list shows them only the people of the crews they lead or belong to
++ * (by the person with the user's name) and that person themselves.
++ */
+ public enum Role {
+-    CLERK, STEWARD, VIEWER;
++    CLERK, STEWARD, VIEWER, RESTRICTED;
+ 
+     /** The role as it is written (lower case). */
+     public String value() {
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingsController.java b/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
+index 27c5d64cf..8054e2a99 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingsController.java
+@@ -167,7 +167,7 @@ public class SettingsController {
+         return service.roles(sheetId, userOf(user)).stream().map(RoleView::of).toList();
+     }
+ 
+-    /** Assign a role (clerk, steward or viewer) to a user name; any other role is refused (400). */
++    /** Assign a role (clerk, steward, viewer or restricted) to a user name; any other role is refused (400). */
+     @PutMapping("/roles/{name}")
+     public RoleView setRole(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
+@@ -175,7 +175,7 @@ public class SettingsController {
+             @RequestHeader(name = "X-User", defaultValue = "") String user,
+             @RequestBody @Valid @NotNull RoleRequest request) {
+         Role role = Role.parse(request.role().trim())
+-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "A role is clerk, steward or viewer"));
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "A role is clerk, steward, viewer or restricted"));
+         return RoleView.of(service.setRole(sheetId, userOf(user), name.trim(), role));
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+index ef248dba7..2008b85ce 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingsService.java
+@@ -110,7 +110,7 @@ public class SettingsService {
+             return out;
+         }
+         for (String part : value.split(",", -1)) {
+-            Role r = Role.parse(part.trim()).filter(x -> x != Role.VIEWER).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
++            Role r = Role.parse(part.trim()).filter(x -> x != Role.VIEWER && x != Role.RESTRICTED).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                     "A permission is a comma separated list of roles: clerk, steward"));
+             if (!out.contains(r)) {
+                 out.add(r);
+@@ -125,7 +125,9 @@ public class SettingsService {
+         Sheet sheet = sheets.load(sheetId, user);
+         List<Role> roles = sheet.inForce(permissionKey(action), null).map(DatedSetting::getValue)
+                 .map(SettingsService::parseRoles).filter(r -> !r.isEmpty()).orElse(PERMISSIONS.get(action));
+-        return roles.contains(roleOf(sheetId, user));
++        Role role = roleOf(sheetId, user);
++        // a restricted user takes actions as a clerk does: only what they see is restricted
++        return roles.contains(role == Role.RESTRICTED ? Role.CLERK : role);
+     }
+ 
+     /** Refuse (403) an action the user name's role is not allowed on the sheet. */
+diff --git a/src/main/resources/db/migration/V101__role_restricted.sql b/src/main/resources/db/migration/V101__role_restricted.sql
+new file mode 100644
+index 000000000..ba0d8938f
+--- /dev/null
++++ b/src/main/resources/db/migration/V101__role_restricted.sql
+@@ -0,0 +1,7 @@
++-- A user name can be restricted: the people list shows them only the people of the crews they lead
++-- or belong to, and that person themselves. The role column is replaced so its check allows it.
++ALTER TABLE sheet_role ADD COLUMN role_new VARCHAR(20) NOT NULL DEFAULT 'clerk'
++    CHECK (role_new IN ('clerk', 'steward', 'viewer', 'restricted'));
++UPDATE sheet_role SET role_new = role;
++ALTER TABLE sheet_role DROP COLUMN role;
++ALTER TABLE sheet_role ALTER COLUMN role_new RENAME TO role;
