@@ -480,14 +480,14 @@ public class ClaimService {
         }
         claim.moveTo(next);
         if (next == ClaimStatus.OPEN) {
-            number(sheetId, user, claim);
+            // numbered only when it is settled
             claim.openedBy(user);
         } else if (next == ClaimStatus.REVIEW) {
-            // numbered only once a steward's review opens it
             claim.openedBy(user);
             claim.sentToReviewOn(sheets.today(sheetId, user));
         } else if (next == ClaimStatus.SETTLED) {
             claim.fixDue(settling);
+            numberAtSettlement(sheetId, user, claim);
         } else if (next == ClaimStatus.VOID) {
             claim.voidedFor(reason);
         }
@@ -535,8 +535,8 @@ public class ClaimService {
     }
 
     /**
-     * A steward reviews a REVIEW claim: it becomes OPEN and is numbered then (CLAIM_REVIEWED, then
-     * CLAIM_OPENED with its number). It keeps the user who opened it. Anyone but a steward is refused
+     * A steward reviews a REVIEW claim: it becomes OPEN (CLAIM_REVIEWED, then
+     * CLAIM_OPENED); it is numbered only when settled. It keeps the user who opened it. Anyone but a steward is refused
      * (403); a claim not REVIEW, or one in a closed period (409).
      */
     @Transactional
@@ -557,7 +557,6 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         claim.moveTo(ClaimStatus.OPEN);
-        number(sheetId, user, claim);
         Claim moved = claims.saveAndFlush(claim);
         logStatus(sheetId, user, person, moved);
         record("CLAIM_REVIEWED", user, person, moved, null);
@@ -800,9 +799,9 @@ public class ClaimService {
     /**
      * Split an amount (more than 0.00, less than the claim's amount) off an OPEN claim: the claim
      * keeps the rest and loses any figure a statement bound it to; a new OPEN claim with the
-     * split-off amount, the same date and note, the next number, opened by the user and with a due-by
+     * split-off amount, the same date and note, no number (numbered only when settled), opened by the user and with a due-by
      * fixed now from the terms in force on the date, is listed as its person's newest claim and names
-     * the original's number as split-from. Refused (403) for a role that may not open a claim; (409)
+     * the original's number (if it has one) as split-from. Refused (403) for a role that may not open a claim; (409)
      * for a claim not OPEN, deferred, or whose due-by is in a closed period (the original claim alone is
      * judged); (422) for an amount out of range. The part is a late entry when its due-by is in a soft-closed period.
      */
@@ -836,7 +835,6 @@ public class ClaimService {
         Claim part = new Claim(sheetId, person.getId(), amount, on, dueBy, terms, kept.getNote(), null);
         part.listAt(claims.nextListOrder());
         part.moveTo(ClaimStatus.OPEN);
-        number(sheetId, user, part);
         part.openedBy(user);
         part.splitFrom(kept.getNumber());
         part.tag(kept.getTags());
@@ -849,7 +847,7 @@ public class ClaimService {
         }
         Claim added = claims.saveAndFlush(part);
         logStatus(sheetId, user, person, added);
-        record("CLAIM_SPLIT", user, person, kept, kept.getNumber(), "into=" + added.getNumber());
+        record("CLAIM_SPLIT", user, person, kept, kept.getNumber(), "into=" + (added.getNumber() == null ? "" : added.getNumber()));
         record("CLAIM_OPENED", user, person, added, added.getNumber());
         rollup.audit(sheetId, user, before);
         return added;
@@ -873,6 +871,7 @@ public class ClaimService {
         requireProof(sheetId, user, person, claim, due, "approved");
         claim.moveTo(ClaimStatus.SETTLED);
         claim.fixDue(due);
+        numberAtSettlement(sheetId, user, claim);
         Claim moved = claims.saveAndFlush(claim);
         logStatus(sheetId, user, person, moved);
         record("CLAIM_APPROVED", user, person, moved, moved.getNumber(), "due=" + dueText(moved.getSettledDue()));
@@ -939,7 +938,7 @@ public class ClaimService {
 
     /**
      * A user whose role may reassign (a steward, unless the permission matrix says otherwise) moves a DRAFT, OPEN or PENDING claim to another person on the sheet. It keeps its date
-     * and takes the next number in the sequence it would be numbered in (a draft has none to take); it loses any figure a statement bound it to, and is listed as the new person's newest claim.
+     * and, if it was numbered before numbering moved to settlement, takes the next number in its sequence (an unsettled claim otherwise has none); it loses any figure a statement bound it to, and is listed as the new person's newest claim.
      * A role the permission matrix does not allow is refused (403); a SETTLED or VOID claim, the claim's own person, a claim in a closed
      * period, or a date after the new person's retirement (409).
      */
@@ -1142,7 +1141,7 @@ public class ClaimService {
     }
 
     /**
-     * Number a claim as it opens: while the sheet's period numbering is on (a from-date on or before
+     * Number a claim as it is settled (or approved): while the sheet's period numbering is on (a from-date on or before
      * the sheet's today), within the period its due-by falls in (&lt;period&gt;-&lt;n&gt;), or X-&lt;n&gt;
      * when it is in no period; otherwise the next number of the sequence the sheets of its tree share.
      * Taken under the sheet row's lock.
@@ -1168,6 +1167,13 @@ public class ClaimService {
         String prefix = period.map(Period::getName).orElse("X");
         long n = nextInSequence(sheetId, seq);
         claim.number(prefix + "-" + n, seq, n);
+    }
+
+    /** Number a claim as it is settled or approved; one already numbered keeps its number. */
+    private void numberAtSettlement(String sheetId, String user, Claim claim) {
+        if (claim.getNumber() == null) {
+            number(sheetId, user, claim);
+        }
     }
 
     /** The next place in a per-period sequence: after every place a claim holds or has given up. */

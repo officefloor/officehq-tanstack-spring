@@ -46,8 +46,8 @@ public class AuditViewController {
 
     /**
      * A claim's timeline: the sheet's audit lines about it, newest first, each as the file holds it.
-     * A numbered claim's lines are those carrying number=&lt;its number&gt;; a claim with no number's
-     * are the lines without a number naming its person, amount and date together
+     * A numbered claim's lines are those carrying number=&lt;its number&gt;, and (for every claim)
+     * the lines without a number naming its person, amount and date together
      * (person=&lt;name&gt; amount=&lt;amount&gt; date=&lt;date&gt;). An unknown claim is 404.
      */
     @GetMapping("/claims/{id}/timeline")
@@ -57,19 +57,17 @@ public class AuditViewController {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         String number = claim.getNumber();
-        String naming = null;
-        if (number == null || number.isBlank()) {
-            Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-            naming = " person=" + person.getName() + " amount=" + claim.getAmount().toPlainString()
-                    + " date=" + claim.getDate();
-        }
+        boolean numbered = number != null && !number.isBlank();
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        String naming = " person=" + person.getName() + " amount=" + claim.getAmount().toPlainString()
+                + " date=" + claim.getDate();
         List<String> out = new ArrayList<>();
         for (String line : audit.linesOf(sheetId)) {
             List<String> words = List.of(line.split(" "));
-            boolean about = naming == null
-                    ? words.contains("number=" + number)
-                    : words.stream().noneMatch(w -> w.startsWith("number=")) && (line + " ").contains(naming + " ");
+            // a claim is numbered only once settled: its lines before then carry no number
+            boolean about = (numbered && words.contains("number=" + number))
+                    || (words.stream().noneMatch(w -> w.startsWith("number=")) && (line + " ").contains(naming + " "));
             if (about) {
                 out.add(line);
             }

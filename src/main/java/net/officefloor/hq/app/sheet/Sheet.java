@@ -175,7 +175,7 @@ public class Sheet {
     @Column(name = "policy_date")
     private LocalDate policyDate;
 
-    /** From this date (on or before the sheet's today) claims opened are numbered within their period; null: off. */
+    /** From this date (on or before the sheet's today) claims settled are numbered within their period; null: off. */
     @Column(name = "period_numbering_from")
     private LocalDate periodNumberingFrom;
 

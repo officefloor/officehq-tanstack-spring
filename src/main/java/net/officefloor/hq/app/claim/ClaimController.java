@@ -368,7 +368,7 @@ public class ClaimController {
         return view(service.approve(sheetId, userOf(user), id));
     }
 
-    /** Review a REVIEW claim (a steward): it is OPEN, numbered now. */
+    /** Review a REVIEW claim (a steward): it is OPEN (numbered only when settled). */
     @PostMapping("/claims/{id}/review")
     public ClaimView review(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,

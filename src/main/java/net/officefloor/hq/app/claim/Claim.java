@@ -40,7 +40,7 @@ public class Claim {
     @Column(name = "status", nullable = false, length = 10)
     private ClaimStatus status = ClaimStatus.DRAFT;
 
-    /** The sheet's number for this claim, given when it is opened; none while DRAFT; a VOID claim keeps the number it had. */
+    /** The sheet's number for this claim, given when it is settled or approved (none while DRAFT, OPEN, PENDING or REVIEW; one numbered earlier keeps it); a VOID claim keeps the number it had. */
     @Column(name = "claim_number")
     private String number;
 
