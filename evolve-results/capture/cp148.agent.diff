@@ -1,0 +1,33 @@
+diff --git a/src/main/frontend/features/claims/claimsQuery.ts b/src/main/frontend/features/claims/claimsQuery.ts
+index 260af4cd3..ed8f167ff 100644
+--- a/src/main/frontend/features/claims/claimsQuery.ts
++++ b/src/main/frontend/features/claims/claimsQuery.ts
+@@ -251,9 +251,10 @@ export function formatCents(cents: number): string {
+ }
+ 
+ /** The sum of the counting (OPEN, PENDING and SETTLED) claims' amounts, with two decimals, leaving out the
+- *  open claims dated within a hold of their person and the claims deferred as of the sheet's today. */
++ *  open claims dated within a hold of their person, the claims deferred as of the sheet's today, and
++ *  the claims that correct another (corrections). */
+ export function claimed(claims: Claim[], held: Holds, today: string): string {
+-  return formatCents(claims.filter((c) => countsLive(c, held, today)).reduce((sum, c) => sum + toCents(c.amount), 0));
++  return formatCents(claims.filter((c) => countsLive(c, held, today) && !isCorrection(c)).reduce((sum, c) => sum + toCents(c.amount), 0));
+ }
+ 
+ /** Open the given claims together, in list order; those that cannot be opened are left as they are. */
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 17556f87e..94e3a7e2a 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -82,7 +82,10 @@ public class RollupService {
+                 if (!c.getPersonId().equals(p.getId()) || !p.counts(c, today)) {
+                     continue;
+                 }
+-                claimed += cents(c.getAmount());
++                if (!c.isCorrection()) {
++                    // claimed leaves out the claims that correct another
++                    claimed += cents(c.getAmount());
++                }
+                 BigDecimal figure = charged(sheet, figure(sheet, sheetClaims, sheetRates, p, c), c, p.gradeOn(c.getDate()));
+                 if (figure == null) {
+                     continue;
