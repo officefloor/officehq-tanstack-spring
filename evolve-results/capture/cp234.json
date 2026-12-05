@@ -1,0 +1,64 @@
+{
+  "checkpoint": 234,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp234_tree-export",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A button downloads the people of the whole tree as a CSV file: a header line\nsheet,name,grade,due-total then one line per person, this sheet first in list order, then the\nother sheets of the tree by sheet id.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA button downloads the people of the whole tree as a CSV file: a header line\nsheet,name,grade,due-total then one line per person, this sheet first in list order, then the\nother sheets of the tree by sheet id.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "8328e60fb2acb8ecefdb1219a3f106ddd7d8c85e",
+  "reset_sha": "",
+  "preagent_sha": "027ada806bb7ece3a543dc9664b5ce6bbbcba388",
+  "prev_sha": "027ada806bb7ece3a543dc9664b5ce6bbbcba388",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8953198000000002,
+    "input_tokens": 58,
+    "output_tokens": 11039,
+    "cache_read_tokens": 1252579,
+    "cache_creation_tokens": 52974,
+    "num_turns": 30,
+    "duration_ms": 1554845,
+    "duration_api_ms": 124505,
+    "model": "claude-opus-5-5",
+    "session_id": "b907b785-e1c9-4c9b-b51b-31c160b2e680",
+    "stop_reason": "success",
+    "result_text": "I added the tree export button. On the final `bin/e2e` run all 4 tests passed, but one of the older tests (scenario 1) fails about half the time whether or not my change is in, so the suite won't reliably come out green.\n\n**What I changed**\n- **Server:** a new `GET /api/sheets/{id}/tree-people` endpoint in `search/TreePeopleController.java`. It returns everyone in the tree: this sheet's people first in list order, then the other sheets by sheet id. It reuses the tree search code with an empty search (new `treePeople` method in `TreeSearchService`), so grade and due-total come out exactly as the search shows them (`n/a` when there's no rate). It only reads, so nothing goes to the audit file.\n- **Front end:** `features/export/exportTree.slot.tsx` adds the `export-tree` button next to the other exports. Each press fetches fresh data and downloads `tree-<sheet>.csv` with the header `sheet,name,grade,due-total`, using the same CSV quoting as the other exports.\n\n**Test results**\n- The new \"tree export\" test passed every time I ran it with the change in.\n- Scenarios 2 and 3 passed in every full run.\n- **Scenario 1 is flaky, and not because of this change.** With my button removed it still failed 3 of 5 runs, mostly at the step where a second user tries to split a claim, and once at the add-crew step. With the button in place it failed in some runs and passed in others, including the final one.\n  - My best guess for the split step: person rows can show before their claims have loaded. The test then records an empty claim list for the person and mistakes the existing claim for a new one.\n  - I tried making rows wait for claims to load, but it didn't help, so I reverted it. I don't know yet what causes the add-crew failure.\n  - Fixing this is outside this change, but it's worth looking into separately.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8953198000000002,
+        "num_turns": 30,
+        "duration_ms": 1554845,
+        "duration_api_ms": 124505,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp234.agent.jsonl",
+  "agent_diff_file": "cp234.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
