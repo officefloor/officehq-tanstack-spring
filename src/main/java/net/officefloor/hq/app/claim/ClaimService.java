@@ -598,15 +598,26 @@ public class ClaimService {
     /**
      * Refuse (422) settling or approving a claim whose due is above the proof threshold in force on
      * the claim's date while it has no proof: its person's grade's (the grade on the claim's date)
-     * when one is set then, else the sheet's. A due of n/a and a date with no threshold pass.
+     * when one is set then, else the sheet's. While the sheet's proof kinds are set, such a claim also
+     * needs at least one proof of each listed kind. A due of n/a and a date with no threshold pass.
      */
     private void requireProof(String sheetId, String user, Person person, Claim claim, BigDecimal due, String verb) {
         BigDecimal threshold = sheets.load(sheetId, user)
                 .proofThresholdFor(person.gradeOn(claim.getDate()), claim.getDate());
-        if (claim.getProofs() == 0 && due != null && threshold != null && due.compareTo(threshold) > 0) {
+        if (due == null || threshold == null || due.compareTo(threshold) <= 0) {
+            return;
+        }
+        if (claim.getProofs() == 0) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
                     "A claim whose due is above the proof threshold (" + threshold.toPlainString()
                             + ") cannot be " + verb + " without a proof");
+        }
+        for (String kind : sheets.load(sheetId, user).getProofKinds()) {
+            if (claim.proofsOf(kind) == 0) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,
+                        "A claim whose due is above the proof threshold (" + threshold.toPlainString()
+                                + ") cannot be " + verb + " without a proof of kind " + kind);
+            }
         }
     }
 
@@ -625,10 +636,15 @@ public class ClaimService {
 
     /**
      * Raise a claim's proofs count by one. Refused (409) for a SETTLED or VOID claim, and for a claim
-     * in a closed period (as an edit of it would be).
+     * in a closed period (as an edit of it would be). The proof is of a kind, receipt or photo (null or
+     * blank: none chosen, a receipt); any other kind is refused (400).
      */
     @Transactional
-    public Claim addProof(String sheetId, String user, long id) {
+    public Claim addProof(String sheetId, String user, long id, String kind) {
+        String chosen = kind == null || kind.isBlank() ? null : kind.trim();
+        if (chosen != null && !chosen.equals(Claim.RECEIPT) && !chosen.equals(Claim.PHOTO)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A proof's kind is receipt or photo");
+        }
         sheets.load(sheetId, user);
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
@@ -640,9 +656,14 @@ public class ClaimService {
         periods.requireOpen(sheetId, claim.getDueBy());
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-        claim.addProof();
+        claim.addProof(chosen == null ? Claim.RECEIPT : chosen);
         Claim proved = claims.saveAndFlush(claim);
-        record("CLAIM_PROOF_ADDED", user, person, proved, proved.getNumber(), "proofs=" + proved.getProofs());
+        if (chosen == null) {
+            record("CLAIM_PROOF_ADDED", user, person, proved, proved.getNumber(), "proofs=" + proved.getProofs());
+        } else {
+            record("CLAIM_PROOF_ADDED", user, person, proved, proved.getNumber(), "proofs=" + proved.getProofs(),
+                    "kind=" + chosen);
+        }
         return proved;
     }
 

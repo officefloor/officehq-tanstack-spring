@@ -5,7 +5,7 @@ import { useSingleMutation } from '../../query/useSingleMutation';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useCurrentUser, useSheetId } from '../session/session';
 import { useSheet } from '../sheet/sheetQuery';
-import { ALERT_THRESHOLD, CAP, DATED_KEYS, FISCAL_START_MONTH, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PARENT, POT, PROOF_THRESHOLD, ROLES, ROUNDING, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
+import { ALERT_THRESHOLD, CAP, DATED_KEYS, FISCAL_START_MONTH, FLOOR, GRACE_DAYS, GRADES, LATE_PCT, LIMIT, NOTE_THRESHOLD, PERM_ACTIONS, PERM_ROLES, PERM_ROLE_NAMES, PERM_STANDING, POLICY_DATE, PARENT, POT, PROOF_KINDS, PROOF_THRESHOLD, ROLES, ROUNDING, TERMS, rolesKey, saveSettings, setRole, settingsKey, useRoles, useSettings } from './settingsQuery';
 import { poolsKey } from '../pools/poolsQuery';
 import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuery';
 
@@ -30,7 +30,9 @@ import type { DatedKey, Grade, PermAction, SettingsChange } from './settingsQuer
 // this one falls back to when a grade has no rate of its own on a date (then its parent's, up to
 // three sheets up); it is not dated. The fiscal year start month (1 to 12, 1 unless set) is the
 // month each fiscal year starts in; it is not dated. The alert threshold (blank: off) writes an ALERT
-// audit line when a person's due-total rises above it; it is not dated.
+// audit line when a person's due-total rises above it; it is not dated. The proof kinds (a comma
+// separated list of receipt and photo; blank: none) are the kinds a claim above the proof threshold
+// needs at least one proof of each before it can be settled or approved; they are not dated.
 // The settings that carry a figure (all but the policy date and the period numbering date) are
 // dated: each is saved from a from-date (blank: the sheet's today), and the panel shows the value
 // in force on the sheet's today.
@@ -135,6 +137,10 @@ function SettingsPanel() {
         {settings.data && (settings.data.pot ?? null) === null && ' (none)'}
       </p>
       <p>
+        Proof kinds: <span data-testid="setting-proof-kinds-current">{settings.data?.proofKinds ?? ''}</span>
+        {settings.data && (settings.data.proofKinds ?? null) === null && ' (none)'}
+      </p>
+      <p>
         Alert threshold: <span data-testid="setting-alert-threshold-current">{settings.data?.alertThreshold ?? ''}</span>
         {settings.data && (settings.data.alertThreshold ?? null) === null && ' (off)'}
       </p>
@@ -176,9 +182,9 @@ function SettingsPanel() {
 
 // The settings form: the clerk limit, the floor, the terms, the late percent, the policy date and the period numbering from-date (blank: off). Only a field touched since the last save is
 // saved — one left alone keeps its value; a touched, blank clerk limit means no limit; a touched, blank policy date means the sheet's today.
-type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; reviewSla: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean };
+type Touched = { limit: boolean; floor: boolean; terms: boolean; latePct: boolean; policyDate: boolean; periodNumberingFrom: boolean; cap: boolean; proofThreshold: boolean; graceDays: boolean; escalateAfter: boolean; reviewSla: boolean; noteThreshold: boolean; reviewThreshold: boolean; entryDate: boolean; pot: boolean; parent: boolean; fiscalStartMonth: boolean; alertThreshold: boolean; rounding: boolean; proofKinds: boolean };
 
-const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, reviewSla: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false };
+const UNTOUCHED: Touched = { limit: false, floor: false, terms: false, latePct: false, policyDate: false, periodNumberingFrom: false, cap: false, proofThreshold: false, graceDays: false, escalateAfter: false, reviewSla: false, noteThreshold: false, reviewThreshold: false, entryDate: false, pot: false, parent: false, fiscalStartMonth: false, alertThreshold: false, rounding: false, proofKinds: false };
 
 function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
@@ -206,6 +212,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [fiscalStartMonth, setFiscalStartMonth] = useState('');
   const [alertThreshold, setAlertThreshold] = useState('');
   const [rounding, setRounding] = useState('');
+  const [proofKinds, setProofKinds] = useState('');
   const [touched, setTouched] = useState<Touched>(UNTOUCHED);
   // A permission entry touched since the last save is saved, blank meaning the standing rule.
   const [perms, setPerms] = useState<Partial<Record<PermAction, string>>>({});
@@ -239,6 +246,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setFiscalStartMonth('');
       setAlertThreshold('');
       setRounding('');
+      setProofKinds('');
       setFrom({});
       setPerms({});
       setTouched(UNTOUCHED);
@@ -437,6 +445,14 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       change.rounding = rm;
+    }
+    const pk = proofKinds.trim();
+    if (touched.proofKinds) {
+      if (pk !== '' && !PROOF_KINDS.test(pk)) {
+        setError('Proof kinds are a comma separated list of receipt and photo, or blank for none.');
+        return;
+      }
+      change.proofKinds = pk;
     }
     for (const a of PERM_ACTIONS) {
       const v = perms[a];
@@ -772,6 +788,20 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setPot(e.target.value);
             touch('pot');
+            setError('');
+          }}
+        />
+      </label>{' '}
+      <label>
+        Proof kinds{' '}
+        <input
+          data-testid="setting-proof-kinds"
+          placeholder="none"
+          value={proofKinds}
+          onFocus={() => touch('proofKinds')}
+          onChange={(e) => {
+            setProofKinds(e.target.value);
+            touch('proofKinds');
             setError('');
           }}
         />

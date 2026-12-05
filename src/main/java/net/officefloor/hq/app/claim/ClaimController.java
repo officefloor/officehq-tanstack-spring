@@ -43,7 +43,7 @@ public class ClaimController {
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note,
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate dueBy, List<LogLine> log, LocalDate deferredUntil,
-            int proofs, String splitFrom, String lockedBy, boolean lateEntry,
+            int proofs, int proofReceipts, int proofPhotos, String splitFrom, String lockedBy, boolean lateEntry,
             LocalDate remindedOn, String ref, String tags, String voidReason, List<CommentLine> comments,
             Integer batch, List<LineView> lines, Long seq, LocalDate reviewDay, boolean waived) {
         static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, List<ClaimLine> lines) {
@@ -52,7 +52,7 @@ public class ClaimController {
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(), c.getOpenedBy(),
                     c.isStated(), c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
                     c.getCorrects(), c.getDueBy(), log.stream().map(LogLine::of).toList(), c.getDeferredUntil(),
-                    c.getProofs(), c.getSplitFrom(), c.getLockedBy(), c.isLateEntry(),
+                    c.getProofs(), c.getProofReceipts(), c.getProofPhotos(), c.getSplitFrom(), c.getLockedBy(), c.isLateEntry(),
                     c.getRemindedOn(), c.getRef() == null ? "" : c.getRef(),
                     c.getTags() == null ? "" : c.getTags(), c.getVoidReason(),
                     comments.stream().map(CommentLine::of).toList(), c.getSettleBatch(),
@@ -370,13 +370,18 @@ public class ClaimController {
         return view(service.reassign(sheetId, userOf(user), id, request.personId()));
     }
 
+    /** A proof as it is added: its kind, receipt or photo; null or blank when none is chosen (a receipt). */
+    public record ProofRequest(@Size(max = 40) String kind) {
+    }
+
     /** Raise a claim's proofs count by one; refused for a SETTLED or VOID claim, or one in a closed period. */
     @PostMapping("/claims/{id}/proof")
     public ClaimView addProof(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
             @PathVariable long id,
-            @RequestHeader(name = "X-User", defaultValue = "") String user) {
-        return view(service.addProof(sheetId, userOf(user), id));
+            @RequestHeader(name = "X-User", defaultValue = "") String user,
+            @RequestBody(required = false) @Valid ProofRequest request) {
+        return view(service.addProof(sheetId, userOf(user), id, request == null ? null : request.kind()));
     }
 
     /** Add a line to a DRAFT claim; its amount becomes its lines' total. */

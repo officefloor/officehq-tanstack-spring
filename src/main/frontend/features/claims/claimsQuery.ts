@@ -58,6 +58,10 @@ export type Claim = {
   deferredUntil: string | null;
   /** How many proofs the claim has (raised by one at a time). */
   proofs: number;
+  /** How many of its proofs are receipts (a proof added with no kind chosen is a receipt). */
+  proofReceipts?: number;
+  /** How many of its proofs are photos. */
+  proofPhotos?: number;
   /** The last sheet-today a reminder was written for it (yyyy-MM-dd); null when never reminded. */
   remindedOn?: string | null;
   /** The number of the bulk settle batch that settled it (or sent it PENDING); null when none did. */
@@ -194,9 +198,13 @@ export function commentClaim(sheetId: string, id: number, text: string, user: st
   return postJson<Claim>(`${base(sheetId)}/claims/${id}/comments`, { text }, user);
 }
 
-/** Raise a claim's proofs count by one; the server refuses (409) a SETTLED or VOID claim, or one in a closed period. */
-export function addProof(sheetId: string, id: number, user: string) {
-  return postJson<Claim>(`${base(sheetId)}/claims/${id}/proof`, {}, user);
+/** The kinds a proof may be. */
+export const PROOF_KINDS = ['receipt', 'photo'] as const;
+export type ProofKind = (typeof PROOF_KINDS)[number];
+
+/** Raise a claim's proofs count by one, a proof of a kind ('': none chosen, a receipt); the server refuses (409) a SETTLED or VOID claim, or one in a closed period. */
+export function addProof(sheetId: string, id: number, user: string, kind: ProofKind | '' = '') {
+  return postJson<Claim>(`${base(sheetId)}/claims/${id}/proof`, kind === '' ? {} : { kind }, user);
 }
 
 /** Move a claim to a new status; the server refuses (409) a change its status does not allow, and (403) a role the permission matrix does not allow to open, settle or void, its opener or last editor settling or approving it, or a clerk approving or rejecting (or re-settling, which a steward does to a SETTLED claim). A reject carries its reason; a void carries the reason chosen from the sheet's list (`voidReason`), which it needs (422) while that list is not empty. */

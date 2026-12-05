@@ -7,7 +7,7 @@ import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/peopleQuery';
 import { gradeOn, usePeople } from '../people/peopleQuery';
 import { claimDue, useRates, claimRate } from '../rates/ratesQuery';
-import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, waiveClaim, splitClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
+import { AMOUNT, SIGNED_AMOUNT, addClaim, addClaimLine, addProof, PROOF_KINDS, type ProofKind, claimAction, commentClaim, claimsKey, deferClaim, deferralShown, lockClaim, unlockClaim, isDeferred, reassignClaim, redateClaim, remindClaim, waiveClaim, splitClaim, tagsShown, toCents, updateClaim, updateClaimAmount, useClaims } from './claimsQuery';
 import type { Claim, ClaimAction, ClaimInput } from './claimsQuery';
 import { HttpError } from '../../api/http';
 import { periodOf, usePeriods } from '../periods/periodsQuery';
@@ -202,6 +202,8 @@ function ClaimsCell({ person, sheetId, user }: { person: Person; sheetId: string
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
             <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
             <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
+            (receipts <span data-testid="claim-proofs-receipt">{c.proofReceipts ?? 0}</span>, photos{' '}
+            <span data-testid="claim-proofs-photo">{c.proofPhotos ?? 0}</span>){' '}
             <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
             <span data-testid="claim-batch">{c.batch ?? ''}</span>{' '}
             <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
@@ -295,7 +297,9 @@ const ACTIONS: { action: ClaimAction; label: string }[] = [
 // clerk approving or rejecting it), and the refusal shows on the claim. A reject carries the reason
 // typed beside it. A claim above the proof threshold with no proof cannot be settled or approved;
 // a claim above the note threshold with an empty note cannot be opened;
-// the proof button raises its proofs count by one. The refusal shows on the claim — as does a refused edit of the claim (`refused`), cleared by the next action.
+// the proof button raises its proofs count by one, a proof of the kind chosen beside it (receipt when
+// none is chosen); while the sheet's proof kinds are set, a claim above the proof threshold needs a
+// proof of each listed kind too. The refusal shows on the claim — as does a refused edit of the claim (`refused`), cleared by the next action.
 function ClaimStatusActions({
   sheetId,
   user,
@@ -360,7 +364,7 @@ function ClaimStatusActions({
           : e instanceof HttpError && e.status === 400
             ? 'A rejection needs a reason.'
           : e instanceof HttpError && e.status === 422 && (action === 'settle' || action === 'approve')
-            ? 'This claim is above the proof threshold: add a proof before it can be settled or approved.'
+            ? 'This claim is above the proof threshold: add a proof (one of each of the sheet’s proof kinds, when set) before it can be settled or approved.'
           : e instanceof HttpError && e.status === 422 && action === 'open'
             ? 'This claim is above the note threshold: give it a note before it can be opened.'
           : e instanceof HttpError && e.status === 409 && action === 'open' && claim.status === 'DRAFT'
@@ -393,9 +397,13 @@ function ClaimStatusActions({
       ),
   });
 
+  const [proofKind, setProofKind] = useState<ProofKind | ''>('');
   const proof = useSingleMutation({
-    mutationFn: () => addProof(sheetId, claim.id, user),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+    mutationFn: (kind: ProofKind | '') => addProof(sheetId, claim.id, user, kind),
+    onSuccess: () => {
+      setProofKind('');
+      return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
     onError: () =>
       setError(
         claim.status === 'SETTLED' || claim.status === 'VOID'
@@ -612,6 +620,21 @@ function ClaimStatusActions({
       >
         Reassign
       </button>{' '}
+      <select
+        data-testid="claim-proof-kind"
+        value={proofKind}
+        onChange={(e) => {
+          setProofKind(e.target.value as ProofKind | '');
+          setError('');
+        }}
+      >
+        <option value="">kind (receipt)</option>
+        {PROOF_KINDS.map((k) => (
+          <option key={k} value={k}>
+            {k}
+          </option>
+        ))}
+      </select>{' '}
       <button
         type="button"
         data-testid="claim-proof"
@@ -619,7 +642,7 @@ function ClaimStatusActions({
         onClick={() => {
           setError('');
           onAct();
-          proof.mutate();
+          proof.mutate(proofKind);
         }}
       >
         Add proof

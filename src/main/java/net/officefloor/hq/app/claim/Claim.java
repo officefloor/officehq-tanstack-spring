@@ -119,6 +119,14 @@ public class Claim {
     @Column(name = "proofs", nullable = false)
     private int proofs;
 
+    /** How many of the claim's proofs are receipts. */
+    @Column(name = "proof_receipts", nullable = false)
+    private int proofReceipts;
+
+    /** How many of the claim's proofs are photos. */
+    @Column(name = "proof_photos", nullable = false)
+    private int proofPhotos;
+
     /** The number of the claim this one was split off; null unless it was split off another. */
     @Column(name = "split_from", length = 220)
     private String splitFrom;
@@ -240,7 +248,6 @@ public class Claim {
         return splitFrom;
     }
 
-    /** Raise the claim's proofs count by one. */
     /** Who has this claim's editor open; null when no one does. */
     public String getLockedBy() {
         return lockedBy;
@@ -256,8 +263,30 @@ public class Claim {
         return lockedBy != null && !lockedBy.equals(user);
     }
 
-    public void addProof() {
+    /** The kinds a proof may be. */
+    public static final String RECEIPT = "receipt", PHOTO = "photo";
+
+    /** Raise the claim's proofs count by one, a proof of a kind (receipt or photo). */
+    public void addProof(String kind) {
         this.proofs++;
+        if (PHOTO.equals(kind)) {
+            this.proofPhotos++;
+        } else {
+            this.proofReceipts++;
+        }
+    }
+
+    /** How many of the claim's proofs are of a kind (receipt or photo). */
+    public int proofsOf(String kind) {
+        return PHOTO.equals(kind) ? proofPhotos : RECEIPT.equals(kind) ? proofReceipts : 0;
+    }
+
+    public int getProofReceipts() {
+        return proofReceipts;
+    }
+
+    public int getProofPhotos() {
+        return proofPhotos;
     }
 
     public int getProofs() {
@@ -356,6 +385,8 @@ public class Claim {
         c.escalated = escalated;
         c.reviewDay = reviewDay;
         c.proofs = proofs;
+        c.proofReceipts = proofReceipts;
+        c.proofPhotos = proofPhotos;
         c.splitFrom = splitFrom;
         c.lateEntry = lateEntry;
         c.tags = tags;

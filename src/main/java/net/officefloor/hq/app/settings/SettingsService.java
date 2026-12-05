@@ -5,9 +5,11 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.delegation.DelegationService;
 import net.officefloor.hq.app.sheet.DatedSetting;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -184,7 +186,8 @@ public class SettingsService {
      * {@code setRounding} (half-up or half-even; blank: none; anything else refused before anything is saved), then the
      * review threshold when {@code setReviewThreshold} (null: none), then the escalation gap when
      * {@code setEscalateAfter} (null: off; not dated), then the review SLA when {@code setReviewSla}
-     * (null: none; not dated). Each
+     * (null: none; not dated), then the proof kinds when {@code setProofKinds} (blank: none; not dated —
+     * a kind other than receipt or photo is refused before anything is saved). Each
      * dated setting (all but the policy date and the period numbering date) is recorded from its
      * from-date in {@code from}, by key, or from the sheet's today when none is given.
      */
@@ -199,9 +202,10 @@ public class SettingsService {
             String parent, boolean setFiscalStartMonth, Integer fiscalStartMonth, boolean setAlertThreshold,
             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
             BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter, boolean setReviewSla,
-            Integer reviewSla) {
+            Integer reviewSla, boolean setProofKinds, String proofKinds) {
         Sheet saved = sheets.load(sheetId, user);
         String roundingValue = setRounding ? roundingValue(rounding) : null;
+        String proofKindsValue = setProofKinds ? proofKindsValue(proofKinds) : null;
         if (setParent) {
             checkParent(sheetId, parent);
         }
@@ -302,7 +306,40 @@ public class SettingsService {
         if (setReviewSla) {
             saved = setReviewSla(sheetId, user, reviewSla);
         }
+        if (setProofKinds) {
+            saved = setProofKinds(sheetId, user, proofKindsValue);
+        }
         return saved;
+    }
+
+    /**
+     * Proof kinds as they are recorded: the kinds listed (receipt, photo), trimmed, comma separated, each
+     * once in the order first listed; null (none) for blank. Any other kind is refused (400) before
+     * anything is saved.
+     */
+    private static String proofKindsValue(String kinds) {
+        if (kinds == null || kinds.isBlank()) {
+            return null;
+        }
+        LinkedHashSet<String> listed = new LinkedHashSet<>();
+        for (String k : kinds.split(",")) {
+            String kind = k.trim();
+            if (kind.isEmpty()) {
+                continue;
+            }
+            if (!kind.equals(Claim.RECEIPT) && !kind.equals(Claim.PHOTO)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A proof kind is receipt or photo.");
+            }
+            listed.add(kind);
+        }
+        return listed.isEmpty() ? null : String.join(",", listed);
+    }
+
+    /** Change the sheet's proof kinds (null: none). Not dated; no figure in the audit moves. */
+    @Transactional
+    public Sheet setProofKinds(String sheetId, String user, String kinds) {
+        return sheets.record(sheetId, user, Sheet.PROOF_KINDS, null, kinds, false, () -> audit.change(
+                "SETTING_CHANGED", sheetId, user, "key=" + Sheet.PROOF_KINDS, "value=" + (kinds == null ? "" : kinds)));
     }
 
     /**

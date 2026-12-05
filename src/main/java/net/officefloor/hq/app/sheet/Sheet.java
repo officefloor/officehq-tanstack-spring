@@ -108,6 +108,19 @@ public class Sheet {
         return amountOn(POT, null, null);
     }
 
+    /** The proof kinds key: not dated; blank (none) is no kinds required. */
+    public static final String PROOF_KINDS = "proof-kinds";
+
+    /**
+     * The sheet's proof kinds, in the order listed: while any are set, a claim above the proof threshold
+     * needs at least one proof of each before it can be settled or approved; empty when none.
+     */
+    public List<String> getProofKinds() {
+        return inForce(PROOF_KINDS, null).map(DatedSetting::getValue).filter(v -> v != null && !v.isBlank())
+                .map(v -> java.util.Arrays.stream(v.split(",")).map(String::trim).filter(k -> !k.isEmpty()).toList())
+                .orElse(List.of());
+    }
+
     /** The alert threshold key: not dated; blank (none) is off. */
     public static final String ALERT_THRESHOLD = "alert-threshold";
 
