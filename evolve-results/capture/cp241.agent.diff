@@ -1,0 +1,17 @@
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 9126a8c06..23cc286b1 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -276,8 +276,10 @@ public class PersonService {
+         person.setContact(contactKey);
+         person.setTags(tags);
+         boolean termsChanged = termsFrom == null
+-                ? !Objects.equals(terms, person.getTerms())
+-                : person.getDatedTerms().stream().noneMatch(t -> t.getFrom().equals(termsFrom)
++                // terms from the beginning of time are audited when they differ from those recorded
++                // so, or from the terms in force on the sheet's today
++                ? !Objects.equals(terms, person.getTerms()) || !Objects.equals(terms, person.termsOn(today))
++                :person.getDatedTerms().stream().noneMatch(t -> t.getFrom().equals(termsFrom)
+                         && Objects.equals(t.getTerms(), terms));
+         person.setTermsFrom(termsFrom, terms);
+         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
