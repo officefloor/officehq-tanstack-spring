@@ -1,0 +1,330 @@
+diff --git a/src/main/frontend/features/aliases/aliases.slot.tsx b/src/main/frontend/features/aliases/aliases.slot.tsx
+index 1b1547361..1dc4a8614 100644
+--- a/src/main/frontend/features/aliases/aliases.slot.tsx
++++ b/src/main/frontend/features/aliases/aliases.slot.tsx
+@@ -1,3 +1,4 @@
++import { Col } from '../columns/columns';
+ import { useState } from 'react';
+ import { useQueryClient } from '@tanstack/react-query';
+ import { useSingleMutation } from '../../query/useSingleMutation';
+@@ -25,7 +26,7 @@ function AliasCell({ person, sheetId, user }: { person: Person; sheetId: string;
+ 
+   return (
+     <td>
+-      <span data-testid="person-aliases">{(person.aliases ?? []).join(', ')}</span>{' '}
++      <Col id="aliases"><span data-testid="person-aliases">{(person.aliases ?? []).join(', ')}</span>{' '}</Col>
+       <input
+         data-testid="person-alias-input"
+         aria-label="Alias"
+diff --git a/src/main/frontend/features/claims/claimed.slot.tsx b/src/main/frontend/features/claims/claimed.slot.tsx
+index ee2a200aa..9e675eec4 100644
+--- a/src/main/frontend/features/claims/claimed.slot.tsx
++++ b/src/main/frontend/features/claims/claimed.slot.tsx
+@@ -1,3 +1,4 @@
++import { Col } from '../columns/columns';
+ import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
+ import type { Person } from '../people/peopleQuery';
+ import { claimed, holdsOf, useClaims } from './claimsQuery';
+@@ -9,10 +10,10 @@ function ClaimedCell({ person, sheetId, user }: { person: Person; sheetId: strin
+   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
+   const held = holdsOf([person]);
+   const today = useSheetToday(sheetId, user);
+-  return <td data-testid="person-claimed">{claims.data ? claimed(mine, held, today) : ''}</td>;
++  return <Col id="claimed"><td data-testid="person-claimed">{claims.data ? claimed(mine, held, today) : ''}</td></Col>;
+ }
+ 
+ export const contributions = [
+-  PersonColumnHeads.fill({ order: 10, Component: () => <th>Claimed</th> }),
++  PersonColumnHeads.fill({ order: 10, Component: () => <Col id="claimed"><th>Claimed</th></Col> }),
+   PersonColumnCells.fill({ order: 10, Component: ClaimedCell }),
+ ];
+diff --git a/src/main/frontend/features/claims/overdue.slot.tsx b/src/main/frontend/features/claims/overdue.slot.tsx
+index 64561f3ae..b2db7deed 100644
+--- a/src/main/frontend/features/claims/overdue.slot.tsx
++++ b/src/main/frontend/features/claims/overdue.slot.tsx
+@@ -1,3 +1,4 @@
++import { Col } from '../columns/columns';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
+ import type { Person } from '../people/peopleQuery';
+@@ -61,8 +62,8 @@ function OverdueCells({ person, sheetId, user }: { person: Person; sheetId: stri
+   const o = inputs ? overdueOf(person, inputs.claims, inputs.rates, inputs.floor, inputs.late) : undefined;
+   return (
+     <>
+-      <td data-testid="person-overdue-count">{o ? String(o.count) : ''}</td>
+-      <td data-testid="person-overdue-total">{o ? formatCents(o.cents) : ''}</td>
++      <Col id="overdue-count"><td data-testid="person-overdue-count">{o ? String(o.count) : ''}</td></Col>
++      <Col id="overdue-total"><td data-testid="person-overdue-total">{o ? formatCents(o.cents) : ''}</td></Col>
+     </>
+   );
+ }
+@@ -94,7 +95,7 @@ function OverdueTotal() {
+ }
+ 
+ export const contributions = [
+-  PersonColumnHeads.fill({ order: 16, Component: () => (<><th>Overdue</th><th>Overdue total</th></>) }),
++  PersonColumnHeads.fill({ order: 16, Component: () => (<><Col id="overdue-count"><th>Overdue</th></Col><Col id="overdue-total"><th>Overdue total</th></Col></>) }),
+   PersonColumnCells.fill({ order: 16, Component: OverdueCells }),
+   HomeMain.fill({ order: 22, Component: OverdueTotal }),
+ ];
+diff --git a/src/main/frontend/features/columns/columns.slot.tsx b/src/main/frontend/features/columns/columns.slot.tsx
+new file mode 100644
+index 000000000..fd38d6082
+--- /dev/null
++++ b/src/main/frontend/features/columns/columns.slot.tsx
+@@ -0,0 +1,35 @@
++import { HomeMain } from '../../slots/defs/homeMain';
++import { useCurrentUser, useSheetId } from '../session/session';
++import { useSheet } from '../sheet/sheetQuery';
++import { COLUMNS, useHiddenColumns } from './columns';
++
++// The column chooser: a checkbox per column of the people list, for this user's screen only.
++function ColumnChooser() {
++  const [user] = useCurrentUser();
++  const [sheetId] = useSheetId();
++  const sheet = useSheet(sheetId, user);
++  const [hidden, setHidden] = useHiddenColumns();
++
++  if (!user || !sheet.data) return null;
++
++  return (
++    <fieldset data-testid="columns">
++      <legend>Columns</legend>
++      {COLUMNS.map((c) => (
++        <label key={c}>
++          <input
++            type="checkbox"
++            data-testid={`column-${c}`}
++            checked={!hidden.includes(c)}
++            onChange={(e) =>
++              setHidden(e.target.checked ? hidden.filter((h) => h !== c) : [...hidden, c])
++            }
++          />{' '}
++          {c}{' '}
++        </label>
++      ))}
++    </fieldset>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 6, Component: ColumnChooser });
+diff --git a/src/main/frontend/features/columns/columns.tsx b/src/main/frontend/features/columns/columns.tsx
+new file mode 100644
+index 000000000..e312bfd71
+--- /dev/null
++++ b/src/main/frontend/features/columns/columns.tsx
+@@ -0,0 +1,41 @@
++import type { ReactNode } from 'react';
++import { asString, useSearchParam } from '../../url/useSearchParam';
++
++/** The columns of the people list a user can switch off on their own screen. */
++export const COLUMNS = [
++  'claimed',
++  'due-total',
++  'excess',
++  'statement-count',
++  'stated-total',
++  'statement-date',
++  'overdue-count',
++  'overdue-total',
++  'patrons',
++  'backing',
++  'hold',
++  'retired',
++  'terms',
++  'contact',
++  'aliases',
++] as const;
++export type Column = (typeof COLUMNS)[number];
++
++
++/** The columns this screen has switched off (URL search param `hideCols`, comma separated): every
++ *  column is shown when the screen is first opened, and loading a sheet leaves the choice as it is. */
++export function useHiddenColumns(): [Column[], (hidden: Column[]) => void] {
++  const [raw, setRaw] = useSearchParam('hideCols', asString);
++  const hidden = raw.split(',').filter((c): c is Column => (COLUMNS as readonly string[]).includes(c));
++  return [hidden, (next) => setRaw(next.length ? next.join(',') : undefined)];
++}
++
++export function useColumnShown(column: Column): boolean {
++  return !useHiddenColumns()[0].includes(column);
++}
++
++/** Renders its children only while the column is shown on this screen: a switched-off column has
++ *  no cell at all. */
++export function Col({ id, children }: { id: Column; children: ReactNode }) {
++  return useColumnShown(id) ? <>{children}</> : null;
++}
+diff --git a/src/main/frontend/features/hold/hold.slot.tsx b/src/main/frontend/features/hold/hold.slot.tsx
+index f31525700..e907d28c5 100644
+--- a/src/main/frontend/features/hold/hold.slot.tsx
++++ b/src/main/frontend/features/hold/hold.slot.tsx
+@@ -1,3 +1,4 @@
++import { Col } from '../columns/columns';
+ import { useState } from 'react';
+ import { useQueryClient } from '@tanstack/react-query';
+ import { useSingleMutation } from '../../query/useSingleMutation';
+@@ -30,7 +31,7 @@ function HoldCell({ person, sheetId, user }: { person: Person; sheetId: string;
+ 
+   return (
+     <td>
+-      <span data-testid="person-hold">{person.held ? 'yes' : 'no'}</span>
++      <Col id="hold"><span data-testid="person-hold">{person.held ? 'yes' : 'no'}</span></Col>
+       <ul>
+         {(person.holds ?? []).map((h, i) => (
+           <li key={i} data-testid="person-hold-line">
+diff --git a/src/main/frontend/features/patrons/patrons.slot.tsx b/src/main/frontend/features/patrons/patrons.slot.tsx
+index d523aeeb9..1ef4322db 100644
+--- a/src/main/frontend/features/patrons/patrons.slot.tsx
++++ b/src/main/frontend/features/patrons/patrons.slot.tsx
+@@ -1,3 +1,4 @@
++import { Col } from '../columns/columns';
+ import { useState } from 'react';
+ import { useQueryClient } from '@tanstack/react-query';
+ import { HttpError } from '../../api/http';
+@@ -103,7 +104,7 @@ function PatronCells({ person, sheetId, user }: { person: Person; sheetId: strin
+   return (
+     <>
+       <td>
+-        <span data-testid="person-patrons">{names.join(', ')}</span>{' '}
++        <Col id="patrons"><span data-testid="person-patrons">{names.join(', ')}</span>{' '}</Col>
+         <select
+           data-testid="person-patron-select"
+           aria-label="Patron"
+@@ -143,12 +144,12 @@ function PatronCells({ person, sheetId, user }: { person: Person; sheetId: strin
+           </span>
+         )}
+       </td>
+-      <td data-testid="person-backing">{backing}</td>
++      <Col id="backing"><td data-testid="person-backing">{backing}</td></Col>
+     </>
+   );
+ }
+ 
+ export const contributions = [
+-  PersonColumnHeads.fill({ order: 50, Component: () => (<><th>Patrons</th><th>Backing</th></>) }),
++  PersonColumnHeads.fill({ order: 50, Component: () => (<><th>Patrons</th><Col id="backing"><th>Backing</th></Col></>) }),
+   PersonColumnCells.fill({ order: 50, Component: PatronCells }),
+ ];
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 823439cd8..49f3b6023 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -1,3 +1,4 @@
++import { Col } from '../columns/columns';
+ import { useEffect, useRef, useState } from 'react';
+ import type { FormEvent } from 'react';
+ import { useQueryClient } from '@tanstack/react-query';
+@@ -119,8 +120,8 @@ function People() {
+           <tr>
+             <th>Name</th>
+             <th>Grade</th>
+-            <th>Terms</th>
+-            <th>Contact</th>
++            <Col id="terms"><th>Terms</th></Col>
++            <Col id="contact"><th>Contact</th></Col>
+             <th>Tags</th>
+             <th>From sheet</th>
+             <PersonColumnHeads.Slot />
+@@ -136,8 +137,8 @@ function People() {
+             <tr key={p.id} data-testid={`person-row-${p.id}`}>
+               <td data-testid="person-name">{p.name}</td>
+               <td data-testid="person-grade">{p.grade}</td>
+-              <td data-testid="person-terms">{p.terms ?? ''}</td>
+-              <td data-testid="person-contact">{p.contact ?? ''}</td>
++              <Col id="terms"><td data-testid="person-terms">{p.terms ?? ''}</td></Col>
++              <Col id="contact"><td data-testid="person-contact">{p.contact ?? ''}</td></Col>
+               <td data-testid="person-tags">{personTagsShown(p)}</td>
+               <td data-testid="person-origin">{p.origin ?? ''}</td>
+               <PersonColumnCells.Slot person={p} sheetId={sheetId} user={user} />
+diff --git a/src/main/frontend/features/rates/due.slot.tsx b/src/main/frontend/features/rates/due.slot.tsx
+index b592ac1ad..59abcdb4e 100644
+--- a/src/main/frontend/features/rates/due.slot.tsx
++++ b/src/main/frontend/features/rates/due.slot.tsx
+@@ -1,3 +1,4 @@
++import { Col } from '../columns/columns';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { PersonColumnCells, PersonColumnHeads } from '../../slots/defs/personColumns';
+ import { formatCents, toCents, useClaims } from '../claims/claimsQuery';
+@@ -20,9 +21,11 @@ function DueCell({ person, sheetId, user }: { person: Person; sheetId: string; u
+   const floor = useFloor(sheetId, user);
+   const late = useLate(sheetId, user);
+   return (
+-    <td data-testid="person-due-total">
+-      {claims.data && rates.data && today && floor && late ? dueTotal(person, claims.data, rates.data, today, floor, late) : ''}
+-    </td>
++    <Col id="due-total">
++      <td data-testid="person-due-total">
++        {claims.data && rates.data && today && floor && late ? dueTotal(person, claims.data, rates.data, today, floor, late) : ''}
++      </td>
++    </Col>
+   );
+ }
+ 
+@@ -34,9 +37,11 @@ function ExcessCell({ person, sheetId, user }: { person: Person; sheetId: string
+   const floor = useFloor(sheetId, user);
+   const late = useLate(sheetId, user);
+   return (
+-    <td data-testid="person-excess">
+-      {claims.data && rates.data && today && floor && late ? excess(person, claims.data, rates.data, today, floor, late) : ''}
+-    </td>
++    <Col id="excess">
++      <td data-testid="person-excess">
++        {claims.data && rates.data && today && floor && late ? excess(person, claims.data, rates.data, today, floor, late) : ''}
++      </td>
++    </Col>
+   );
+ }
+ 
+@@ -209,9 +214,9 @@ function MonthTotals() {
+ }
+ 
+ export const contributions = [
+-  PersonColumnHeads.fill({ order: 15, Component: () => <th>Due</th> }),
++  PersonColumnHeads.fill({ order: 15, Component: () => <Col id="due-total"><th>Due</th></Col> }),
+   PersonColumnCells.fill({ order: 15, Component: DueCell }),
+-  PersonColumnHeads.fill({ order: 15.5, Component: () => <th>Excess</th> }),
++  PersonColumnHeads.fill({ order: 15.5, Component: () => <Col id="excess"><th>Excess</th></Col> }),
+   PersonColumnCells.fill({ order: 15.5, Component: ExcessCell }),
+   PersonColumnHeads.fill({
+     order: 15.6,
+diff --git a/src/main/frontend/features/retire/retire.slot.tsx b/src/main/frontend/features/retire/retire.slot.tsx
+index 65cc0608e..18e5c8a6d 100644
+--- a/src/main/frontend/features/retire/retire.slot.tsx
++++ b/src/main/frontend/features/retire/retire.slot.tsx
+@@ -1,3 +1,4 @@
++import { Col } from '../columns/columns';
+ import { useState } from 'react';
+ import { useQueryClient } from '@tanstack/react-query';
+ import { useSingleMutation } from '../../query/useSingleMutation';
+@@ -43,7 +44,7 @@ function RetireCell({ person, sheetId, user }: { person: Person; sheetId: string
+ 
+   return (
+     <td>
+-      <span data-testid="person-retired">{person.retired ? 'yes' : 'no'}</span>{' '}
++      <Col id="retired"><span data-testid="person-retired">{person.retired ? 'yes' : 'no'}</span>{' '}</Col>
+       <span data-testid="person-retired-from">{person.retiredFrom ?? ''}</span>{' '}
+       <input
+         data-testid="person-retire-date"
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 60ce9d5ec..b33190ae6 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -1,3 +1,4 @@
++import { Col } from '../columns/columns';
+ import { useQueryClient } from '@tanstack/react-query';
+ import { useState } from 'react';
+ import { useSingleMutation } from '../../query/useSingleMutation';
+@@ -76,9 +77,9 @@ function StatementCell({ person, sheetId, user }: { person: Person; sheetId: str
+       >
+         Cancel statement
+       </button>{' '}
+-      <span data-testid="person-statement-count">{statements.data ? (mine?.count ?? 0) : ''}</span>{' '}
+-      <span data-testid="person-stated-total">{mine?.dueTotal ?? ''}</span>{' '}
+-      <span data-testid="person-statement-date">{mine?.date ?? ''}</span>
++      <Col id="statement-count"><span data-testid="person-statement-count">{statements.data ? (mine?.count ?? 0) : ''}</span>{' '}</Col>
++      <Col id="stated-total"><span data-testid="person-stated-total">{mine?.dueTotal ?? ''}</span>{' '}</Col>
++      <Col id="statement-date"><span data-testid="person-statement-date">{mine?.date ?? ''}</span></Col>
+       {error && (
+         <span data-testid="person-error" role="alert">
+           {error}
