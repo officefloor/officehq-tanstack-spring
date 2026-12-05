@@ -1,5 +1,7 @@
 import { AppHeader } from '../../slots/defs/appHeader';
-import { formatCents, useClaims } from '../claims/claimsQuery';
+import { formatCents, toCents, useClaims } from '../claims/claimsQuery';
+import { crewDueTotal } from '../crews/crews.slot';
+import { useCrews } from '../crews/crewsQuery';
 import { overdueOf, sheetOverdue, useOverdueInputs } from '../claims/overdue.slot';
 import { usePeople } from '../people/peopleQuery';
 import { sheetDueCents } from '../rates/due.slot';
@@ -33,6 +35,7 @@ function HeaderCounters() {
   const floor = useFloor(sheetId, user, sheet.isSuccess);
   const late = useLate(sheetId, user, sheet.isSuccess);
   const overdueInputs = useOverdueInputs(sheetId, user, sheet.isSuccess);
+  const crews = useCrews(sheetId, user, sheet.isSuccess);
 
   if (!user || !sheet.data) return null;
   const today = sheet.data.today ?? '';
@@ -56,6 +59,14 @@ function HeaderCounters() {
     me && overdueInputs
       ? formatCents(overdueOf(me, overdueInputs.claims, overdueInputs.rates, overdueInputs.floor, overdueInputs.late).cents)
       : '';
+  // the user's crew total: the due-totals of the crews their person leads, added up; blank when they lead none
+  const led = me && crews.data ? crews.data.filter((c) => c.leadId === me.id) : [];
+  const myCrewDue =
+    led.length > 0 && people.data && claims.data && rates.data && today && floor && late
+      ? formatCents(
+          led.reduce((sum, c) => sum + toCents(crewDueTotal(c, people.data!, claims.data!, rates.data!, today, floor, late)), 0),
+        )
+      : '';
 
   return (
     <section data-testid="header-counters">
@@ -69,7 +80,8 @@ function HeaderCounters() {
       Due total: <strong data-testid="header-due-total">{due}</strong>{' '}
       Overdue total: <strong data-testid="header-overdue-total">{overdue}</strong>{' '}
       My due total: <strong data-testid="my-due-total">{myDue}</strong>{' '}
-      My overdue total: <strong data-testid="my-overdue-total">{myOverdue}</strong>
+      My overdue total: <strong data-testid="my-overdue-total">{myOverdue}</strong>{' '}
+      My crew due total: <strong data-testid="my-crew-due-total">{myCrewDue}</strong>
     </section>
   );
 }
