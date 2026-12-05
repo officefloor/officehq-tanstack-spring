@@ -1,0 +1,70 @@
+{
+  "checkpoint": 204,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp204_trim-at-consolidation",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    110,
+    201
+  ],
+  "replaced_tests": [
+    "cp110_consolidated-figures.spec.ts::consolidated figures",
+    "cp201_consolidated-grades.spec.ts::consolidated grades"
+  ],
+  "request": {
+    "spec": "The trim rule now applies once over the whole tree: the consolidated due-total and overdue-total\nleave out the single highest and the single lowest person's figure over all people of the tree\nwhen three or more have one, instead of adding up each sheet's trimmed total. The consolidated\npeople count counts each person once across the tree: people whose names or aliases match (as names\nare compared) are one person.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe trim rule now applies once over the whole tree: the consolidated due-total and overdue-total\nleave out the single highest and the single lowest person's figure over all people of the tree\nwhen three or more have one, instead of adding up each sheet's trimmed total. The consolidated\npeople count counts each person once across the tree: people whose names or aliases match (as names\nare compared) are one person.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "89afaed3362723be5e11c72c12b55292d5fcf25d",
+  "reset_sha": "",
+  "preagent_sha": "b4338e1ac217a12e1c1ee1bdb4f7b5c49cd6567a",
+  "prev_sha": "b4338e1ac217a12e1c1ee1bdb4f7b5c49cd6567a",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.4761542,
+    "input_tokens": 26,
+    "output_tokens": 5707,
+    "cache_read_tokens": 394711,
+    "cache_creation_tokens": 35371,
+    "num_turns": 14,
+    "duration_ms": 336607,
+    "duration_api_ms": 53725,
+    "model": "claude-opus-5-5",
+    "session_id": "ffc90805-a11c-4a23-a8ad-ba026c735cf2",
+    "stop_reason": "success",
+    "result_text": "The consolidated header now applies the trim once across the whole tree, and all 4 acceptance tests pass with `bin/e2e`.\n\n- **Due-total and overdue-total:** each sheet now passes up every person's untrimmed figure instead of its own trimmed total. The figures from all people in the tree are pooled, and the existing trim rule runs once on that pool: when three or more people have a figure, the single highest and single lowest are left out. People with an n/a due-total are still skipped for the due-total, as before.\n- **People count:** people whose name or any alias matches count as one person. Names are compared the way the app already does it: surrounding spaces trimmed, case ignored. Matching chains, so if A matches B and B matches C, all three count once.\n\nMatched people are counted once, but their figures are not added together before trimming; each person record keeps its own figure. The first test's numbers depend on this: with the two Adas combined, the due-total would be 7.00 instead of the expected 9.00.\n\nThe main change is in `src/main/frontend/features/header/consolidated.slot.tsx`. I added two small helpers that return each person's untrimmed figures, `sheetDueFigures` in `rates/due.slot.tsx` and `sheetOverdueFigures` in `claims/overdue.slot.tsx`. A single sheet's own due and overdue totals and header counters are calculated exactly as before. The server, stored data and audit records didn't need changes.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.4761542,
+        "num_turns": 14,
+        "duration_ms": 336607,
+        "duration_api_ms": 53725,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp204.agent.jsonl",
+  "agent_diff_file": "cp204.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
