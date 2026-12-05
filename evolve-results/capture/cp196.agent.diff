@@ -1,0 +1,97 @@
+diff --git a/src/main/frontend/features/rates/dueTotal.ts b/src/main/frontend/features/rates/dueTotal.ts
+index d1fbf6574..e7497ccf0 100644
+--- a/src/main/frontend/features/rates/dueTotal.ts
++++ b/src/main/frontend/features/rates/dueTotal.ts
+@@ -11,7 +11,7 @@ import type { Rate } from './ratesQuery';
+  * claim's frozen figure, else a stated claim's bound figure, else live at the grade's rate on the
+  * claim's date), skipping n/a; 0.00 with nothing that counts. When the grade has no rate on the
+  * sheet's today it is n/a, unless a settled or stated claim, one priced at another grade, or one dated by today (priced at a rate since ended) keeps a figure: then it is the sum of
+- * the figures there are. An OPEN, overdue claim's late charge is added to its figure, and the floor in force on its date is applied last. Their open (OPEN or PENDING) claims dated within one of their holds count for nothing, unless a statement binds them.
++ * the figures there are. The floor in force on a claim's date is applied to its figure first, and an OPEN, overdue claim's late charge is worked out on that floored figure and added. Their open (OPEN or PENDING) claims dated within one of their holds count for nothing, unless a statement binds them.
+  * It is at most the sheet's cap (when there is one); n/a is not capped.
+  */
+ export function dueTotal(person: Person, claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): string {
+diff --git a/src/main/frontend/features/rates/ratesQuery.ts b/src/main/frontend/features/rates/ratesQuery.ts
+index 30e50d4cc..8d256e9f7 100644
+--- a/src/main/frontend/features/rates/ratesQuery.ts
++++ b/src/main/frontend/features/rates/ratesQuery.ts
+@@ -136,8 +136,8 @@ export function claimFigure(claim: Claim, pct: string | undefined, _floor: strin
+   return formatCents(dueCents(claim.amount, pct, halfUp(claim, late)));
+ }
+ 
+-/** A claim's due: the greater of the floor in force on its date and its figure with the late charge of an
+- *  open (OPEN or PENDING), overdue claim on top (two decimals); n/a when its figure is. A settled claim's
++/** A claim's due: the greater of the floor in force on its date and its figure (the floored figure), with the
++ *  late charge of an open (OPEN or PENDING), overdue claim worked out on that floored figure on top (two decimals); n/a when its figure is. A settled claim's
+  *  figure stays frozen (it already holds the charge and floor); a correction has no floor and no late charge. */
+ export function claimDue(claim: Claim, pct: string | undefined, floor: string, late: Late): string {
+   const figure = claimFigure(claim, pct, floor, late);
+@@ -145,6 +145,8 @@ export function claimDue(claim: Claim, pct: string | undefined, floor: string, l
+   const cents = toCents(figure);
+   // a settled claim's figure stays frozen; a stated claim's bound due is as shown when it was bound
+   if (isCorrection(claim) || claim.settledDue !== null || isBound(claim)) return formatCents(cents);
+-  return formatCents(Math.max(cents + lateCents(claim, cents, late), toCents(floorOn(late, claim.date, floor))));
++  // the floor in force on its date is applied first; the late charge is worked out on the floored figure
++  const floored = Math.max(cents, toCents(floorOn(late, claim.date, floor)));
++  return formatCents(floored + lateCents(claim, floored, late));
+ }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 7c7c1fb61..a99786e96 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -905,9 +905,8 @@ public class ClaimService {
+         BigDecimal old = claim.getSettledDue();
+         BigDecimal due = dueNow(sheetId, person, claim);
+         if (!claim.isCorrection()) {
+-            due = sheets.floored(sheetId,
+-                    sheets.withLateCharge(sheetId, user, due, !claim.isWaived(), claim.getDate(), claim.getDueBy(),
+-                person.gradeOn(claim.getDate())), claim.getDate());
++            due = sheets.withLateCharge(sheetId, user, sheets.floored(sheetId, due, claim.getDate()),
++                    !claim.isWaived(), claim.getDate(), claim.getDueBy(), person.gradeOn(claim.getDate()));
+         }
+         claim.fixDue(due);
+         Claim moved = claims.saveAndFlush(claim);
+@@ -1468,8 +1467,8 @@ public class ClaimService {
+     }
+ 
+     /**
+-     * The due a claim shows: the greater of the floor in force on its date and its {@link #figure} with
+-     * the late charge it has as of the sheet's today on top (an open — OPEN or PENDING — overdue
++     * The due a claim shows: the greater of the floor in force on its date and its {@link #figure}, with
++     * the late charge worked out on that floored figure as of the sheet's today on top (an open — OPEN or PENDING — overdue
+      * claim's); a settled claim's frozen due; a correction's figure as it is; null for n/a.
+      */
+     public BigDecimal shown(String sheetId, String user, Person person, Claim claim) {
+@@ -1489,10 +1488,9 @@ public class ClaimService {
+             return figure; // a statement bound the due as shown then, late charge and floor included
+         }
+         boolean open = status.isOpen() && !claim.isWaived() && !claim.isDeferredOn(sheets.today(sheetId, user));
+-        // The late charge is worked out on the figure alone; the floor in force on the claim's date is applied last.
+-        return sheets.floored(sheetId, sheets.withLateCharge(sheetId, user, figure, open,
+-                claim.getDate(), claim.getDueBy(),
+-                person.gradeOn(claim.getDate())), claim.getDate());
++        // The floor in force on the claim's date is applied first; the late charge is worked out on the floored figure.
++        return sheets.withLateCharge(sheetId, user, sheets.floored(sheetId, figure, claim.getDate()), open,
++                claim.getDate(), claim.getDueBy(), person.gradeOn(claim.getDate()));
+     }
+ 
+     /**
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 4e3855a84..dc7f4f6a3 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -361,9 +361,10 @@ public class RollupService {
+         if (sheet == null) {
+             return figure == null || figure.compareTo(Sheet.DEFAULT_FLOOR) >= 0 ? figure : Sheet.DEFAULT_FLOOR;
+         }
+-        // The late charge is worked out on the figure alone; the floor is applied last.
+-        return sheet.floored(sheet.withLateCharge(figure, claim.getStatus().isOpen() && !claim.isWaived() && !claim.isDeferredOn(sheet.getToday()),
+-                claim.getDate(), claim.getDueBy(), grade), claim.getDate());
++        // The floor is applied first; the late charge is worked out on the floored figure.
++        return sheet.withLateCharge(sheet.floored(figure, claim.getDate()),
++                claim.getStatus().isOpen() && !claim.isWaived() && !claim.isDeferredOn(sheet.getToday()),
++                claim.getDate(), claim.getDueBy(), grade);
+     }
+ 
+     private static long cents(BigDecimal amount) {
