@@ -172,6 +172,15 @@ public class Sheet {
     @Column(name = "last_settle_batch", nullable = false)
     private int lastSettleBatch;
 
+    /** The sheet this one was cloned from; null when it was not made as a clone. */
+    @Column(name = "cloned_from")
+    private String clonedFrom;
+
+    /** The sheet this one was cloned from; null when it was not made as a clone. */
+    public String getClonedFrom() {
+        return clonedFrom;
+    }
+
     public int getLastSettleBatch() {
         return lastSettleBatch;
     }
@@ -196,10 +205,12 @@ public class Sheet {
 
     /**
      * A new sheet, {@code id}, cloned from this one: its today, settings, policy date and period
-     * numbering; not archived, with no claim numbered and no settle batch yet.
+     * numbering; not archived, with no claim numbered and no settle batch yet. It remembers this
+     * sheet as the one it was cloned from.
      */
     public Sheet cloneAs(String id, String createdBy, Instant createdAt) {
         Sheet s = new Sheet(id, createdBy, createdAt, today);
+        s.clonedFrom = this.id;
         settings.forEach(d -> s.settings.add(new DatedSetting(d.getKey(), d.getFrom(), d.getValue())));
         s.policyDate = policyDate;
         s.periodNumberingFrom = periodNumberingFrom;

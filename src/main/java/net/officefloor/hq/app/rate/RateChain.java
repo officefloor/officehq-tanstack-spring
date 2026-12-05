@@ -14,7 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The rates a sheet prices by: its own, then its parent's, its parent's parent's and so on, up to
- * {@link #LEVELS} sheets up, each tagged with its level (see {@link Rate#inForce}).
+ * {@link #LEVELS} sheets up; then, for a sheet made as a clone, those of the sheet it was cloned from,
+ * taken the same way (its own, its parents', then its source's, and so on). Each is tagged with its
+ * level (see {@link Rate#inForce}), counting on past the parents into the source's.
  */
 @Component
 public class RateChain {
@@ -38,20 +40,40 @@ public class RateChain {
      */
     @Transactional(readOnly = true)
     public List<Rate> of(String sheetId) {
+        List<String> lineage = lineage(sheetId);
         List<Rate> chain = new ArrayList<>(withOlder(sheetId));
-        Set<String> seen = new HashSet<>(Set.of(sheetId));
-        String at = sheetId;
-        for (int level = 1; level <= LEVELS; level++) {
-            String parent = sheets.findById(at).map(Sheet::getParent).orElse(null);
-            if (parent == null || !seen.add(parent)) {
-                break;
-            }
-            for (Rate r : withOlder(parent)) {
+        for (int level = 1; level < lineage.size(); level++) {
+            for (Rate r : withOlder(lineage.get(level))) {
                 chain.add(r.inherited(level));
             }
-            at = parent;
         }
         return chain;
+    }
+
+    /**
+     * The sheets a sheet's rates are looked for on, in order: the sheet, its parents up to
+     * {@link #LEVELS} up, then (for a clone) the sheet it was cloned from and its own lineage the same
+     * way. Each sheet appears once.
+     */
+    @Transactional(readOnly = true)
+    public List<String> lineage(String sheetId) {
+        List<String> lineage = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        String base = sheetId;
+        while (base != null && seen.add(base)) {
+            lineage.add(base);
+            String at = base;
+            for (int level = 1; level <= LEVELS; level++) {
+                String parent = sheets.findById(at).map(Sheet::getParent).orElse(null);
+                if (parent == null || !seen.add(parent)) {
+                    break;
+                }
+                lineage.add(parent);
+                at = parent;
+            }
+            base = sheets.findById(base).map(Sheet::getClonedFrom).orElse(null);
+        }
+        return lineage;
     }
 
     /** The sheet's own rates, each with its older versions attached (oldest first). */

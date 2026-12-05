@@ -159,29 +159,43 @@ public class SheetHistory {
 
     /**
      * Put back, as they stood at the end of {@code date}, the rates of the ancestors the sheet falls
-     * back to (its parent, the parent's parent, ... up to {@link RateChain#LEVELS} up), so the rates
+     * back to (its parent, the parent's parent, ... up to {@link RateChain#LEVELS} up, then the sheet it
+     * was cloned from and its own the same way), so the rates
      * read as of the date are those of the date on every level. Returns the sheet and the ancestors
      * whose rows were put back.
      */
     private Set<String> restoreAncestorRates(String sheetId, LocalDate date, Map<String, List<String>> columns) {
-        Set<String> seen = new java.util.LinkedHashSet<>(Set.of(sheetId));
-        String at = sheetId;
-        for (int level = 1; level <= RateChain.LEVELS; level++) {
-            List<String> parents = jdbc.queryForList(
-                    "SELECT setting_value FROM sheet_setting WHERE sheet_id = ? AND setting_key = ? AND from_date IS NULL",
-                    String.class, at, PARENT_KEY);
-            String parent = parents.isEmpty() ? null : parents.get(0);
-            if (parent == null || parent.isBlank() || !seen.add(parent)) {
-                return seen;
+        Set<String> seen = new java.util.LinkedHashSet<>();
+        String base = sheetId;
+        while (base != null && !base.isBlank() && seen.add(base)) {
+            if (!base.equals(sheetId)) {
+                restoreRates(base, date, columns);
             }
-            List<Object[]> rates = replay(parent, date, columns).get(RATE.name());
-            jdbc.update("DELETE FROM rate WHERE sheet_id = ?", parent);
-            for (Object[] row : rates) {
-                insert(RATE, columns.get(RATE.name()), row);
+            String at = base;
+            for (int level = 1; level <= RateChain.LEVELS; level++) {
+                List<String> parents = jdbc.queryForList(
+                        "SELECT setting_value FROM sheet_setting WHERE sheet_id = ? AND setting_key = ? AND from_date IS NULL",
+                        String.class, at, PARENT_KEY);
+                String parent = parents.isEmpty() ? null : parents.get(0);
+                if (parent == null || parent.isBlank() || !seen.add(parent)) {
+                    break;
+                }
+                restoreRates(parent, date, columns);
+                at = parent;
             }
-            at = parent;
+            List<String> sources = jdbc.queryForList("SELECT cloned_from FROM sheet WHERE id = ?", String.class, base);
+            base = sources.isEmpty() ? null : sources.get(0);
         }
         return seen;
+    }
+
+    /** Put back the sheet's rates as they stood at the end of {@code date}. */
+    private void restoreRates(String sheetId, LocalDate date, Map<String, List<String>> columns) {
+        List<Object[]> rates = replay(sheetId, date, columns).get(RATE.name());
+        jdbc.update("DELETE FROM rate WHERE sheet_id = ?", sheetId);
+        for (Object[] row : rates) {
+            insert(RATE, columns.get(RATE.name()), row);
+        }
     }
 
     /** Each table's rows for the sheet after the journal's changes made on or before the date, in order. */
