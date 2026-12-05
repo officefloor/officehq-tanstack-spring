@@ -168,6 +168,23 @@ public class Sheet {
                 .orElse(null);
     }
 
+    /** The key marking a grade retired ("yes"; not dated). */
+    public static String gradeRetiredKey(String grade) {
+        return "grade-retired-" + grade;
+    }
+
+    /** Whether the grade is retired: it can no longer be chosen for a new person or in an edit. */
+    public boolean isGradeRetired(String grade) {
+        return grade != null && inForce(gradeRetiredKey(grade), null).map(DatedSetting::getValue).map("yes"::equals)
+                .orElse(false);
+    }
+
+    /** The grade a person added by the quick-add bar takes: the default grade, falling back to A when it is retired. */
+    public String getQuickAddGrade() {
+        String grade = getDefaultGrade();
+        return isGradeRetired(grade) ? "A" : grade;
+    }
+
     /** The alert threshold key: not dated; blank (none) is off. */
     public static final String ALERT_THRESHOLD = "alert-threshold";
 

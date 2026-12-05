@@ -577,6 +577,33 @@ public class SettingsService {
                 "SETTING_CHANGED", sheetId, user, "key=" + Sheet.ENTRY_DATE, "value=" + (value == null ? "" : value)));
     }
 
+    /** Each grade (A, B, C), in order, and whether it is retired on the sheet. */
+    @Transactional
+    public Map<String, Boolean> gradesRetired(String sheetId, String user) {
+        Sheet sheet = sheets.load(sheetId, user);
+        Map<String, Boolean> out = new LinkedHashMap<>();
+        for (String grade : GRADES) {
+            out.put(grade, sheet.isGradeRetired(grade));
+        }
+        return out;
+    }
+
+    /**
+     * Retire a grade: it can no longer be chosen for a new person or in an edit; the people on it
+     * keep it. Refused (400) for a grade that is not A, B or C, and (409) for one already retired.
+     */
+    @Transactional
+    public Sheet retireGrade(String sheetId, String user, String grade) {
+        if (!GRADES.contains(grade)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A grade is A, B or C.");
+        }
+        if (sheets.load(sheetId, user).isGradeRetired(grade)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Grade " + grade + " is already retired.");
+        }
+        return sheets.record(sheetId, user, Sheet.gradeRetiredKey(grade), null, "yes", false,
+                () -> audit.change("GRADE_RETIRED", sheetId, user, "grade=" + grade));
+    }
+
     /** The grades terms can be set for. */
     public static final List<String> GRADES = List.of("A", "B", "C");
 

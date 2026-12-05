@@ -142,7 +142,7 @@ public class ClaimService {
      */
     @Transactional
     public Claim quickAdd(String sheetId, String user, String name, BigDecimal amount) {
-        String grade = sheets.load(sheetId, user).getDefaultGrade();
+        String grade = sheets.load(sheetId, user).getQuickAddGrade();
         Person person = people.findOneGoingBy(sheetId, Person.keyOf(name))
                 .orElseGet(() -> personService.add(sheetId, user, name, grade, null, null));
         return add(sheetId, user, person.getId(), amount, null, "", null, null, null);

@@ -9,6 +9,7 @@ import java.util.Set;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.settings.SettingsService;
+import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -60,7 +61,9 @@ public class PersonService {
     @Transactional
     public Person add(String sheetId, String user, String name, String grade, Integer terms, LocalDate termsFrom,
             String contact, String tags) {
-        sheets.load(sheetId, user);
+        if (sheets.load(sheetId, user).isGradeRetired(grade)) {
+            throw gradeRetired(grade);
+        }
         if (people.existsBySheetIdAndNameKey(sheetId, Person.keyOf(name))
                 || people.existsAlias(sheetId, Person.keyOf(name))
                 || treeKeys(sheetId).contains(Person.keyOf(name))) {
@@ -113,7 +116,8 @@ public class PersonService {
      */
     @Transactional
     public ImportResult importPeople(String sheetId, String user, String text) {
-        String defaultGrade = sheets.load(sheetId, user).getDefaultGrade();
+        Sheet sheet = sheets.load(sheetId, user);
+        String defaultGrade = sheet.getDefaultGrade();
         List<String> lines = text == null ? List.of() : text.lines().filter(l -> !l.isBlank()).toList();
         if (lines.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Paste at least one line");
@@ -170,6 +174,11 @@ public class PersonService {
                     throw contactInUse();
                 }
             }
+            // a retired grade cannot be chosen: only a person already on it may keep it
+            if (sheet.isGradeRetired(grade)
+                    && (existing == null || !grade.equals(existing.gradeOn(sheets.today(sheetId, user))))) {
+                throw invalidLine(n, "grade " + grade + " is retired");
+            }
             parsed.add(new ImportLine(name, grade, terms, contact, existing));
         }
         int added = 0;
@@ -187,6 +196,10 @@ public class PersonService {
             }
         }
         return new ImportResult(added, updated);
+    }
+
+    private static ResponseStatusException gradeRetired(String grade) {
+        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Grade " + grade + " is retired");
     }
 
     private static ResponseStatusException invalidLine(int n, String why) {
@@ -226,6 +239,11 @@ public class PersonService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         if (person.getVersion() != version) {
             throw editedMeanwhile();
+        }
+        // a retired grade cannot be chosen; a person on it keeps it by leaving it as it is, with no from-date
+        if ((gradeFrom != null || !grade.equals(person.gradeOn(today)))
+                && sheets.load(sheetId, user).isGradeRetired(grade)) {
+            throw gradeRetired(grade);
         }
         if (people.existsBySheetIdAndNameKeyAndIdNot(sheetId, Person.keyOf(name), id)
                 || people.existsAlias(sheetId, Person.keyOf(name))) {
