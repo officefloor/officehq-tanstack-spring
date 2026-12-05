@@ -168,7 +168,8 @@ public class PeriodService {
      * {@link #generateFiscalYear} does; then add each person's open figure at the end of the old
      * year's last period (their counting claims belonging to a period of the old year, OPEN or
      * PENDING at that period's end) to their opening balance for the new year's first period, each
-     * written as OPENING_SET (none for a figure of 0.00); then ROLLOVER fy=FY&lt;year&gt; periods=&lt;made&gt;.
+     * written as OPENING_SET (none for a figure of 0.00); then ROLLOVER fy=FY&lt;year&gt; periods=&lt;made&gt;; then every period of the old year still open
+     * is soft-closed, in start-date order, as {@link #softClose} would (PERIOD_SOFT_CLOSED).
      * A period belongs to a fiscal year when its from-date is inside it. Refused (403) for anyone
      * but a steward, (409) when the old year has no periods. Returns how many periods were made.
      */
@@ -211,6 +212,12 @@ public class PeriodService {
         }
         rollovers.saveAndFlush(new Rollover(sheetId, user, sheet.getToday(), year, generated, set));
         audit.change("ROLLOVER", sheetId, user, "fy=FY" + year, "periods=" + made);
+        // every period of the old year still open is soft-closed, in start-date order
+        for (Period p : inFiscalYear(sheetId, sheet.getFiscalStartMonth(), year)) {
+            if (!p.isClosed()) {
+                close(sheetId, user, p, false, true);
+            }
+        }
         return made;
     }
 
