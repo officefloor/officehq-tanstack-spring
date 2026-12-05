@@ -203,7 +203,8 @@ public class SettingsService {
             String parent, boolean setFiscalStartMonth, Integer fiscalStartMonth, boolean setAlertThreshold,
             BigDecimal alertThreshold, boolean setRounding, String rounding, boolean setReviewThreshold,
             BigDecimal reviewThreshold, boolean setEscalateAfter, Integer escalateAfter, boolean setReviewSla,
-            Integer reviewSla, boolean setProofKinds, String proofKinds, boolean setDefaultGrade, String defaultGrade) {
+            Integer reviewSla, boolean setProofKinds, String proofKinds, boolean setDefaultGrade, String defaultGrade,
+            Map<String, BigDecimal> gradeClerkLimit) {
         Sheet saved = sheets.load(sheetId, user);
         String roundingValue = setRounding ? roundingValue(rounding) : null;
         String proofKindsValue = setProofKinds ? proofKindsValue(proofKinds) : null;
@@ -217,6 +218,15 @@ public class SettingsService {
         Map<String, LocalDate> froms = from == null ? Map.of() : from;
         if (setLimit) {
             saved = record(sheetId, user, Sheet.CLERK_LIMIT, froms.get(Sheet.CLERK_LIMIT), amount(limit), false);
+        }
+        if (gradeClerkLimit != null) {
+            for (String grade : GRADES) {
+                if (gradeClerkLimit.containsKey(grade)) {
+                    // no figure moves: the limit only decides whether a clerk's settle goes PENDING
+                    String key = Sheet.gradeClerkLimitKey(grade);
+                    saved = record(sheetId, user, key, froms.get(key), amount(gradeClerkLimit.get(grade)), false);
+                }
+            }
         }
         if (floor != null) {
             saved = record(sheetId, user, Sheet.FLOOR, froms.get(Sheet.FLOOR), amount(floor), true);
@@ -455,7 +465,8 @@ public class SettingsService {
             Sheet.gradeTermsKey("A"), Sheet.gradeTermsKey("B"), Sheet.gradeTermsKey("C"), Sheet.LATE_PCT, Sheet.CAP,
             Sheet.PROOF_THRESHOLD, Sheet.NOTE_THRESHOLD, Sheet.graceKey("A"), Sheet.graceKey("B"), Sheet.graceKey("C"),
             Sheet.gradeProofThresholdKey("A"), Sheet.gradeProofThresholdKey("B"), Sheet.gradeProofThresholdKey("C"),
-            Sheet.ROUNDING, Sheet.REVIEW_THRESHOLD);
+            Sheet.ROUNDING, Sheet.REVIEW_THRESHOLD,
+            Sheet.gradeClerkLimitKey("A"), Sheet.gradeClerkLimitKey("B"), Sheet.gradeClerkLimitKey("C"));
 
     /** An amount as it is recorded: two decimals; null (none) stays null. */
     private static String amount(BigDecimal value) {

@@ -54,6 +54,13 @@ function SettingsPanel() {
         <span data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</span>
         {settings.data && settings.data.clerkLimit === null && ' (none)'}
       </p>
+      {GRADES.map((g) => (
+        <p key={`clerk-limit-${g}`}>
+          Clerk limit in force for grade {g}:{' '}
+          <span data-testid={`setting-clerk-limit-${g}-current`}>{settings.data?.gradeClerkLimit?.[g] ?? ''}</span>
+          {settings.data && (settings.data.gradeClerkLimit?.[g] ?? null) === null && " (none: the sheet's)"}
+        </p>
+      ))}
       <p>
         Floor in force: <span data-testid="setting-floor-current">{settings.data?.floor ?? ''}</span>
       </p>
@@ -200,6 +207,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
   const [gradeGrace, setGradeGrace] = useState<Partial<Record<Grade, string>>>({});
   // A grade's proof threshold touched since the last save is saved, blank meaning none (the sheet's applies).
   const [gradeProof, setGradeProof] = useState<Partial<Record<Grade, string>>>({});
+  const [gradeLimit, setGradeLimit] = useState<Partial<Record<Grade, string>>>({});
   const [latePct, setLatePct] = useState('');
   const [policyDate, setPolicyDate] = useState('');
   const [periodNumberingFrom, setPeriodNumberingFrom] = useState('');
@@ -235,6 +243,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
       setGradeTerms({});
       setGradeGrace({});
       setGradeProof({});
+      setGradeLimit({});
       setLatePct('');
       setPolicyDate('');
       setPeriodNumberingFrom('');
@@ -279,6 +288,16 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         return;
       }
       change.clerkLimit = l;
+    }
+    for (const g of GRADES) {
+      const v = gradeLimit[g];
+      if (v === undefined) continue;
+      const gl = v.trim();
+      if (gl !== '' && !LIMIT.test(gl)) {
+        setError(`A clerk limit for grade ${g} is an amount, 0.00 or more, with up to two decimals, or blank for none.`);
+        return;
+      }
+      change.gradeClerkLimit = { ...change.gradeClerkLimit, [g]: gl };
     }
     if (touched.floor && f !== '') {
       if (!FLOOR.test(f)) {
@@ -480,6 +499,7 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
     }
     const saved = new Set<DatedKey>();
     if (change.clerkLimit !== undefined) saved.add('clerk-limit');
+    for (const g of GRADES) if (change.gradeClerkLimit?.[g] !== undefined) saved.add(`clerk-limit-${g}`);
     if (change.floor !== undefined) saved.add('floor');
     if (change.terms !== undefined) saved.add('terms');
     for (const g of GRADES) if (change.gradeTerms?.[g] !== undefined) saved.add(`terms-${g}`);
@@ -539,6 +559,24 @@ function SettingsForm({ sheetId, user }: { sheetId: string; user: string }) {
         />{' '}
         {fromInput('clerk-limit')}
       </label>{' '}
+      {GRADES.map((g) => (
+        <label key={`clerk-limit-${g}`}>
+          Clerk limit for grade {g}{' '}
+          <input
+            data-testid={`setting-clerk-limit-${g}`}
+            inputMode="decimal"
+            placeholder="unchanged"
+            value={gradeLimit[g] ?? ''}
+            onFocus={() => setGradeLimit((cur) => (cur[g] === undefined ? { ...cur, [g]: '' } : cur))}
+            onChange={(e) => {
+              const v = e.target.value;
+              setGradeLimit((cur) => ({ ...cur, [g]: v }));
+              setError('');
+            }}
+          />{' '}
+          {fromInput(`clerk-limit-${g}`)}{' '}
+        </label>
+      ))}
       <label>
         Floor{' '}
         <input

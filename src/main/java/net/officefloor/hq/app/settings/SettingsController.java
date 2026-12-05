@@ -65,14 +65,16 @@ public class SettingsController {
      *  two decimals, null for none (dated, key review-threshold). escalateAfter is the escalation gap in
      *  days, null when off; not dated. reviewSla is the review SLA in days, null for none; not dated.
      *  proofKinds is the sheet's proof kinds as a comma separated list (receipt, photo), null for none; not dated.
-     *  defaultGrade is the sheet's default grade (A, B or C), null when blank (A); not dated. */
+     *  defaultGrade is the sheet's default grade (A, B or C), null when blank (A); not dated.
+     *  gradeClerkLimit is, by grade (A, B, C), the grade's own clerk limit in force (two decimals), null for none
+     *  (the sheet's applies). */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
             String periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
             Map<String, List<DatedView>> dated, String proofThreshold, Map<String, String> permissions,
             Integer graceDays, String noteThreshold, String entryDate, Map<String, Integer> gradeGrace,
             Map<String, String> gradeProofThreshold, String pot, String parent, int fiscalStartMonth,
             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter,
-            Integer reviewSla, String proofKinds, String defaultGrade) {
+            Integer reviewSla, String proofKinds, String defaultGrade, Map<String, String> gradeClerkLimit) {
     }
 
     /** A dated setting's value (null: none) from its from-date (yyyy-MM-dd; null: the beginning of time). */
@@ -115,6 +117,8 @@ public class SettingsController {
      * changeProofKinds is true; not dated.
      * defaultGrade (A, B or C; anything else refused), or null/blank for A — changed only when
      * changeDefaultGrade is true; not dated.
+     * gradeClerkLimit gives, by grade (A, B, C), the grade's own clerk limit (0.00 or more, up to two decimals),
+     * null for none — a grade not given is left as it is; dated (keys clerk-limit-A, clerk-limit-B, clerk-limit-C).
      */
     public record SettingsRequest(@DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal clerkLimit,
             boolean keepClerkLimit,
@@ -146,7 +150,8 @@ public class SettingsController {
             @Min(0) @Max(36500) Integer escalateAfter, boolean changeEscalateAfter,
             @Min(0) @Max(36500) Integer reviewSla, boolean changeReviewSla,
             @Size(max = 200) String proofKinds, boolean changeProofKinds,
-            @Size(max = 10) String defaultGrade, boolean changeDefaultGrade) {
+            @Size(max = 10) String defaultGrade, boolean changeDefaultGrade,
+            Map<String, @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal> gradeClerkLimit) {
     }
 
     private final SettingsService service;
@@ -207,6 +212,13 @@ public class SettingsController {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A grade is A, B or C");
             }
         }
+        Map<String, BigDecimal> gradeClerkLimit = request.gradeClerkLimit() == null ? Map.of()
+                : request.gradeClerkLimit();
+        for (String grade : gradeClerkLimit.keySet()) {
+            if (!SettingsService.GRADES.contains(grade)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A grade is A, B or C");
+            }
+        }
         Map<String, LocalDate> from = request.from() == null ? Map.of() : request.from();
         for (String key : from.keySet()) {
             if (!SettingsService.DATED_KEYS.contains(key)) {
@@ -231,7 +243,7 @@ public class SettingsController {
                 request.changeRounding(), request.rounding(), request.changeReviewThreshold(),
                 request.reviewThreshold(), request.changeEscalateAfter(), request.escalateAfter(),
                 request.changeReviewSla(), request.reviewSla(), request.changeProofKinds(), request.proofKinds(),
-                request.changeDefaultGrade(), request.defaultGrade());
+                request.changeDefaultGrade(), request.defaultGrade(), gradeClerkLimit);
         if (!permissions.isEmpty()) {
             saved = service.savePermissions(sheetId, u, permissions);
         }
@@ -251,6 +263,11 @@ public class SettingsController {
         for (String grade : SettingsService.GRADES) {
             BigDecimal t = s.gradeProofThresholdOn(grade, s.getToday());
             gradeProofThreshold.put(grade, t == null ? null : t.toPlainString());
+        }
+        Map<String, String> gradeClerkLimit = new LinkedHashMap<>();
+        for (String grade : SettingsService.GRADES) {
+            BigDecimal l = s.getGradeClerkLimit(grade);
+            gradeClerkLimit.put(grade, l == null ? null : l.toPlainString());
         }
         BigDecimal limit = s.getClerkLimit();
         LocalDate policyDate = s.getPolicyDate();
@@ -273,7 +290,7 @@ public class SettingsController {
                 alertThreshold == null ? null : alertThreshold.toPlainString(), s.getRounding(),
                 reviewThreshold == null ? null : reviewThreshold.toPlainString(), s.getEscalateAfter(),
                 s.getReviewSla(), s.getProofKinds().isEmpty() ? null : String.join(",", s.getProofKinds()),
-                s.getDefaultGradeSet());
+                s.getDefaultGradeSet(), gradeClerkLimit);
     }
 
     private static Map<String, String> permissions(Sheet s) {

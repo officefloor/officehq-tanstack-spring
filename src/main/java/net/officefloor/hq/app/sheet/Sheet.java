@@ -289,6 +289,22 @@ public class Sheet {
         return amountOn(CLERK_LIMIT, today, null);
     }
 
+    /** The key of a grade's own clerk limit. */
+    public static String gradeClerkLimitKey(String grade) {
+        return CLERK_LIMIT + "-" + grade;
+    }
+
+    /** A grade's own clerk limit in force on the sheet's today; null when none (blank, or nothing recorded). */
+    public BigDecimal getGradeClerkLimit(String grade) {
+        return grade == null ? null : amountOn(gradeClerkLimitKey(grade), today, null);
+    }
+
+    /** The clerk limit for a claim of a person of this grade: the grade's own in force on the sheet's today when set, else the sheet's; null for none. */
+    public BigDecimal clerkLimitFor(String grade) {
+        BigDecimal own = getGradeClerkLimit(grade);
+        return own != null ? own : getClerkLimit();
+    }
+
     /** The cap in force on the sheet's today: a person's due-total is at most this; null for none. */
     public BigDecimal getCap() {
         return amountOn(CAP, today, null);
