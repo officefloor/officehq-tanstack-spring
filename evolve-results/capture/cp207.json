@@ -1,0 +1,64 @@
+{
+  "checkpoint": 207,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp207_year-end-rollover",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can roll the year over: a year entry and a button. It generates the next fiscal year's\ntwelve periods exactly as the fiscal year generator does, and for each person their open figure at\nthe end of the old year's last period (the due of their claims that count, belonging to a period of\nthe old year, OPEN or PENDING at that period's end) is added to their carried figure for the new\nyear's first period as OPENING_SET lines; then ROLLOVER fy=<old FY> periods=<made> is written. A year\nwith no periods, anyone but a steward, or a bad year is refused with an error.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can roll the year over: a year entry and a button. It generates the next fiscal year's\ntwelve periods exactly as the fiscal year generator does, and for each person their open figure at\nthe end of the old year's last period (the due of their claims that count, belonging to a period of\nthe old year, OPEN or PENDING at that period's end) is added to their carried figure for the new\nyear's first period as OPENING_SET lines; then ROLLOVER fy=<old FY> periods=<made> is written. A year\nwith no periods, anyone but a steward, or a bad year is refused with an error.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "8c3061910804832ba774e2c128c1be7bbf6f68d6",
+  "reset_sha": "",
+  "preagent_sha": "58ed909533da0b68498a66150b0c16e752cee609",
+  "prev_sha": "58ed909533da0b68498a66150b0c16e752cee609",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.2961059999999998,
+    "input_tokens": 58,
+    "output_tokens": 14755,
+    "cache_read_tokens": 1739830,
+    "cache_creation_tokens": 81601,
+    "num_turns": 29,
+    "duration_ms": 409614,
+    "duration_api_ms": 145104,
+    "model": "claude-opus-5-5",
+    "session_id": "301d52f2-c9ca-45a4-8306-835814f545b4",
+    "stop_reason": "success",
+    "result_text": "I added the year-end rollover. Three of the four tests in `bin/e2e` pass, including the main rollover test. \"Scenario 2\" fails, and I traced the failure to code this change doesn't touch.\n\n**What I changed**\n- **Server:** `PeriodService.rollover` and a `POST /api/sheets/{id}/periods/rollover` endpoint. It refuses anyone who isn't a steward and any fiscal year with no periods; the endpoint also refuses a year that isn't a number. Otherwise it:\n  1. finds the old year's periods (those starting inside that fiscal year) and its last period;\n  2. works out each person's open figure as of that last period's end date: claims that count, fall due in one of the old year's periods, and were OPEN or PENDING then;\n  3. creates next year's periods using the existing fiscal-year generator;\n  4. adds each open figure to that person's opening balance for the new year's first period, writing an `OPENING_SET` line for each;\n  5. writes `ROLLOVER fy=FY<year> periods=<made>`.\n- **Shared calculation:** I moved the open-figure calculation out of `RollupService.carried` into a new `openFigures` method, so the existing carried figure and the rollover use the same code. The existing carried figure behaves exactly as before.\n- **Front end:** a new `features/periods/rollover.slot.tsx` with the year box, the button, the count of periods made and the error message.\n\n**Two choices of mine:**\n- A person whose open figure is 0.00 gets no `OPENING_SET` line. The test doesn't cover this case.\n- The year box can't be left blank.\n\n**Why scenario 2 fails:** it fails at `acceptance.spec.ts:1528`. The test expects `rate-month-C-2026-04` to show `12.50` while the sheet is viewed as of 2026-03-20, and the screen shows `n/a`. That scenario never uses rollover. The cause is the as-of view:\n- The parent sheet is a new sheet, so its \"today\" starts as the real date (2026-12-05).\n- Its rates are therefore recorded as made on 2026-12-05.\n- Viewing the child as of 2026-03-20 restores the parent's rates as they stood on that date, which is none. With the child's own rate ended after 03-25, April falls back to nothing and shows `n/a`.\n\nThe expected `12.50` only comes out if the real date is on or before 2026-03-20, so the test's expectations were probably recorded earlier in the year. It will fail on today's date with or without this change. Making it pass would mean changing how the as-of view dates parent rates, which is outside this request, so I left it alone.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.2961059999999998,
+        "num_turns": 29,
+        "duration_ms": 409614,
+        "duration_api_ms": 145104,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp207.agent.jsonl",
+  "agent_diff_file": "cp207.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

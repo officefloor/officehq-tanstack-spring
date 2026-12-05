@@ -1,0 +1,246 @@
+diff --git a/src/main/frontend/features/periods/periodsQuery.ts b/src/main/frontend/features/periods/periodsQuery.ts
+index dcf969a23..8f13e9c53 100644
+--- a/src/main/frontend/features/periods/periodsQuery.ts
++++ b/src/main/frontend/features/periods/periodsQuery.ts
+@@ -110,3 +110,11 @@ export function lockPeriod(sheetId: string, id: number, lock: boolean, user: str
+ export function periodOf(periods: Period[] | undefined, date: string): Period | undefined {
+   return (periods ?? []).find((p) => p.from <= date && date <= p.to);
+ }
++
++/** Roll a fiscal year over: generate the next fiscal year's periods as the fiscal year generator
++ *  does, and carry each person's open figure at the old year's end into the new year's first period
++ *  as an opening balance. The server refuses (403) anyone but a steward, (409) a year with no
++ *  periods and (400) a year that is not one. Resolves to how many periods were made. */
++export function rolloverYear(sheetId: string, year: number, user: string) {
++  return postJson<{ made: number }>(`${base(sheetId)}/rollover`, { year }, user);
++}
+diff --git a/src/main/frontend/features/periods/rollover.slot.tsx b/src/main/frontend/features/periods/rollover.slot.tsx
+new file mode 100644
+index 000000000..9c63fe780
+--- /dev/null
++++ b/src/main/frontend/features/periods/rollover.slot.tsx
+@@ -0,0 +1,85 @@
++import { useEffect, useState } from 'react';
++import type { FormEvent } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { useSingleMutation } from '../../query/useSingleMutation';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { useCurrentUser, useSheetId } from '../session/session';
++import { useSheet, sheetKey } from '../sheet/sheetQuery';
++import { periodsKey, rolloverYear } from './periodsQuery';
++
++// The year-end rollover (a steward's): a fiscal year and a button. Generates the next fiscal year's
++// periods and carries each person's open figure into its first period. Shows how many periods were
++// made; the count is cleared while a new rollover runs.
++function Rollover() {
++  const [user] = useCurrentUser();
++  const [sheetId] = useSheetId();
++  const sheet = useSheet(sheetId, user);
++  const queryClient = useQueryClient();
++  const [year, setYear] = useState('');
++  const [made, setMade] = useState<number | null>(null);
++  const [error, setError] = useState('');
++  useEffect(() => {
++    setMade(null);
++    setError('');
++  }, [sheetId]);
++
++  const run = useSingleMutation({
++    mutationFn: (y: number) => rolloverYear(sheetId, y, user),
++    onSuccess: async (r) => {
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) }),
++        queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) }),
++      ]);
++      setMade(r.made);
++    },
++    onError: () =>
++      setError('The year could not be rolled over: only a steward may, and the year must have periods.'),
++  });
++
++  if (!user || !sheet.data) return null;
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    setMade(null);
++    setError('');
++    const y = year.trim();
++    if (!/^\d{1,4}$/.test(y) || Number(y) < 1 || Number(y) > 9997) {
++      setError('A fiscal year is a year (yyyy).');
++      return;
++    }
++    run.mutate(Number(y));
++  };
++
++  return (
++    <form onSubmit={submit} data-testid="rollover-panel">
++      <label>
++        Roll over FY{' '}
++        <input
++          data-testid="rollover-year"
++          inputMode="numeric"
++          placeholder="yyyy"
++          value={year}
++          onChange={(e) => {
++            setYear(e.target.value);
++            setError('');
++          }}
++        />
++      </label>{' '}
++      <button type="submit" data-testid="rollover" disabled={run.isPending}>
++        Roll year over
++      </button>
++      {made !== null && (
++        <span>
++          {' '}Periods made: <span data-testid="rollover-made">{made}</span>
++        </span>
++      )}
++      {error && (
++        <span data-testid="rollover-error" role="alert">
++          {error}
++        </span>
++      )}
++    </form>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 6.2, Component: Rollover });
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+index 084dba97a..df2829f2f 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -113,6 +113,18 @@ public class PeriodController {
+         return new GenerateResult(service.generateQuarters(sheetId, userOf(user), request.year()));
+     }
+ 
++    /** A year-end rollover: the fiscal year (FY<yyyy>) to roll over into the next. */
++    public record RolloverRequest(@NotNull @Min(1) @Max(9997) Integer year) {
++    }
++
++    @PostMapping("/rollover")
++    public GenerateResult rollover(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9._-]+") String sheetId,
++            @RequestHeader(name = "X-User", defaultValue = "") String user,
++            @RequestBody @Valid @NotNull RolloverRequest request) {
++        return new GenerateResult(service.rollover(sheetId, userOf(user), request.year()));
++    }
++
+     /** Pasted opening balances: lines of name,period,amount. */
+     public record OpeningsRequest(@NotNull @Size(max = 100_000) String text) {
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index 09e6b8e41..378ebc8cb 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -155,6 +155,56 @@ public class PeriodService {
+         return generate(sheetId, user, from, from.plusYears(1).minusDays(1));
+     }
+ 
++    /**
++     * Roll fiscal year {@code year} over: generate the next fiscal year's twelve periods exactly as
++     * {@link #generateFiscalYear} does; then add each person's open figure at the end of the old
++     * year's last period (their counting claims belonging to a period of the old year, OPEN or
++     * PENDING at that period's end) to their opening balance for the new year's first period, each
++     * written as OPENING_SET (none for a figure of 0.00); then ROLLOVER fy=FY&lt;year&gt; periods=&lt;made&gt;.
++     * A period belongs to a fiscal year when its from-date is inside it. Refused (403) for anyone
++     * but a steward, (409) when the old year has no periods. Returns how many periods were made.
++     */
++    @Transactional
++    public int rollover(String sheetId, String user, int year) {
++        var sheet = sheets.load(sheetId, user);
++        sheetRows.lockById(sheetId);
++        if (settings.roleOf(sheetId, user) != net.officefloor.hq.app.settings.Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward may roll the year over.");
++        }
++        List<Period> oldYear = inFiscalYear(sheetId, sheet.getFiscalStartMonth(), year);
++        if (oldYear.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "The fiscal year has no periods.");
++        }
++        Period last = oldYear.stream().max(java.util.Comparator.comparing(Period::getTo).thenComparing(Period::getId))
++                .orElseThrow();
++        Map<Long, Long> open = rollup.openFigures(sheetId, oldYear, last.getTo());
++        int made = generateFiscalYear(sheetId, user, year + 1);
++        Period first = inFiscalYear(sheetId, sheet.getFiscalStartMonth(), year + 1).stream().findFirst().orElse(null);
++        if (first != null) {
++            for (Person p : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
++                long cents = open.getOrDefault(p.getId(), 0L);
++                if (cents == 0) {
++                    continue;
++                }
++                BigDecimal amount = BigDecimal.valueOf(cents, 2);
++                first.addOpening(p.getId(), amount);
++                periods.saveAndFlush(first);
++                audit.change("OPENING_SET", sheetId, user, "name=" + p.getName(), "period=" + first.getName(),
++                        "amount=" + amount.toPlainString());
++            }
++        }
++        audit.change("ROLLOVER", sheetId, user, "fy=FY" + year, "periods=" + made);
++        return made;
++    }
++
++    /** The sheet's periods whose from-date is inside fiscal year {@code year}, by from-date. */
++    private List<Period> inFiscalYear(String sheetId, int startMonth, int year) {
++        LocalDate start = LocalDate.of(year, startMonth, 1);
++        LocalDate end = start.plusYears(1);
++        return periods.findBySheetIdOrderByFromAscIdAsc(sheetId).stream()
++                .filter(p -> !p.getFrom().isBefore(start) && p.getFrom().isBefore(end)).toList();
++    }
++
+     /**
+      * Close a period (open or soft-closed), fixing its due-total as the screen shows it now. Refused
+      * (403) for a role the permission matrix does not allow, (409) when it is already closed outright.
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index dc7f4f6a3..477f63f8d 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -224,18 +224,32 @@ public class RollupService {
+      */
+     public Map<Long, String> carried(String sheetId, net.officefloor.hq.app.period.Period period,
+             List<net.officefloor.hq.app.period.Period> sheetPeriods) {
++        List<net.officefloor.hq.app.period.Period> earlier = sheetPeriods.stream()
++                .filter(p -> p.getTo().isBefore(period.getFrom())).toList();
++        Map<Long, String> carried = new LinkedHashMap<>();
++        openFigures(sheetId, earlier, period.getTo()).forEach((person, due) -> carried.put(person,
++                format(due + cents(period.openingOf(person)))));
++        return carried;
++    }
++
++    /**
++     * Each person's open figure at the end of a day, in cents by person id in the order added: the
++     * figures (as {@link #dueTotals} takes them) of their counting claims that belong to one of the
++     * given periods (a claim's period is the one containing its due-by) and were OPEN or PENDING at
++     * the end of the day by their status log.
++     */
++    public Map<Long, Long> openFigures(String sheetId, List<net.officefloor.hq.app.period.Period> within,
++            LocalDate day) {
+         Sheet sheet = sheets.findById(sheetId).orElse(null);
+         List<Rate> sheetRates = rateChain.of(sheetId);
+         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+         LocalDate today = sheet == null ? null : sheet.getToday();
+-        Map<Long, ClaimStatus> asOf = statusesAsOf(sheetId, period.getTo());
+-        List<net.officefloor.hq.app.period.Period> earlier = sheetPeriods.stream()
+-                .filter(p -> p.getTo().isBefore(period.getFrom())).toList();
+-        Map<Long, String> carried = new LinkedHashMap<>();
++        Map<Long, ClaimStatus> asOf = statusesAsOf(sheetId, day);
++        Map<Long, Long> open = new LinkedHashMap<>();
+         for (Person p : people.findBySheetIdOrderByListPositionAscIdAsc(sheetId)) {
+             long due = 0;
+             for (Claim c : sheetClaims) {
+-                if (!c.getPersonId().equals(p.getId()) || earlier.stream().noneMatch(e -> e.contains(c.getDueBy()))) {
++                if (!c.getPersonId().equals(p.getId()) || within.stream().noneMatch(e -> e.contains(c.getDueBy()))) {
+                     continue;
+                 }
+                 ClaimStatus status = asOf.get(c.getId());
+@@ -250,10 +264,9 @@ public class RollupService {
+                     due += cents(figure);
+                 }
+             }
+-            due += cents(period.openingOf(p.getId()));
+-            carried.put(p.getId(), format(due));
++            open.put(p.getId(), due);
+         }
+-        return carried;
++        return open;
+     }
+ 
+     /**
