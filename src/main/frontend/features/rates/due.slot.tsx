@@ -118,6 +118,41 @@ function SplitTotals() {
   );
 }
 
+// The sheet's aged due: everyone's age buckets (0-30, 31-60, 61+ days) simply added up (not trimmed).
+function AgedTotals() {
+  const [user] = useCurrentUser();
+  const [sheetId] = useSheetId();
+  const sheet = useSheet(sheetId, user);
+  const people = usePeople(sheetId, user, sheet.isSuccess);
+  const claims = useClaims(sheetId, user, sheet.isSuccess);
+  const rates = useRates(sheetId, user, sheet.isSuccess);
+  const floor = useFloor(sheetId, user, sheet.isSuccess);
+  const late = useLate(sheetId, user, sheet.isSuccess);
+
+  if (!user || !sheet.data) return null;
+
+  let totals: string[] = ['', '', ''];
+  const today = sheet.data?.today ?? '';
+  if (people.data && claims.data && rates.data && today && floor && late) {
+    const sums = [0, 0, 0];
+    for (const p of people.data) {
+      const a = agedDue(p, claims.data, rates.data, today, floor, late);
+      sums[0] += toCents(a.d0to30);
+      sums[1] += toCents(a.d31to60);
+      sums[2] += toCents(a.d61);
+    }
+    totals = sums.map(formatCents);
+  }
+
+  return (
+    <section data-testid="rollup-aged">
+      Aged due: 0-30 days <strong data-testid="rollup-aged-0-30">{totals[0]}</strong>, 31-60 days{' '}
+      <strong data-testid="rollup-aged-31-60">{totals[1]}</strong>, 61+ days{' '}
+      <strong data-testid="rollup-aged-61">{totals[2]}</strong>
+    </section>
+  );
+}
+
 /** The sheet's due-total in cents: everyone's due-total added up, skipping n/a, trimmed (see {@link trimmedSum}). */
 export function sheetDueCents(people: Person[], claims: Claim[], rates: Rate[], today: string, floor: string, late: Late): number {
   const figures: number[] = [];
@@ -227,6 +262,7 @@ export const contributions = [
   PersonColumnCells.fill({ order: 15.65, Component: SplitCells }),
   HomeMain.fill({ order: 21, Component: DueTotal }),
   HomeMain.fill({ order: 21.1, Component: SplitTotals }),
+  HomeMain.fill({ order: 21.15, Component: AgedTotals }),
   HomeMain.fill({ order: 21.2, Component: TagTotals }),
   HomeMain.fill({ order: 21.3, Component: MonthTotals }),
 ];

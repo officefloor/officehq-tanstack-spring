@@ -10,7 +10,7 @@ import { cancelStatement, statementsKey, takeStatement, useStatements } from './
 
 // The "Statements" column of the people table: the button that takes a statement, how many have
 // been taken, and the last one's due-total and date. A date beside the button takes the statement
-// as of that date (blank: now). Below them, one line per statement still standing, oldest first.
+// as of that date (blank: now). Below them, one line per statement still standing, in the order taken.
 function StatementCell({ person, sheetId, user }: { person: Person; sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const statements = useStatements(sheetId, user);

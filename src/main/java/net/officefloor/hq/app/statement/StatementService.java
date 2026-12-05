@@ -81,7 +81,6 @@ public class StatementService {
         byPerson.forEach((personId, theirs) -> {
             Statement last = theirs.get(theirs.size() - 1);
             List<Line> lines = theirs.stream()
-                    .sorted(java.util.Comparator.comparing(Statement::getTakenOn).thenComparing(Statement::getId))
                     .map(s -> new Line(s.getTakenOn(), s.getDueTotal()))
                     .toList();
             summaries.add(new Summary(personId, theirs.size(), last.getDueTotal(), last.getTakenOn(), lines));
