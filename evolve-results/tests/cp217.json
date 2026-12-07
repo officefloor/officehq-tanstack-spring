@@ -1,0 +1,66 @@
+{
+  "checkpoint": 217,
+  "checkpoint_id": "cp217_shared-claims",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 8,
+  "branch": "evolve/202611221-ts/just-solve/chain8",
+  "commit_sha": "f80b4b05a2e2eaa41a3d31f98e23a986040b3e75",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-07T11:25:47",
+  "seconds": 255,
+  "build_log_file": "cp217.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp217_shared-claims.spec.ts::shared claims": true,
+      "cp217_shared-claims.spec.ts::shared claims scenario 1": true,
+      "cp217_shared-claims.spec.ts::shared claims scenario 2": true,
+      "cp217_shared-claims.spec.ts::shared claims scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp217_shared-claims.spec.ts::shared claims",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 27917,
+        "failure": ""
+      },
+      {
+        "test_id": "cp217_shared-claims.spec.ts::shared claims scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 41920,
+        "failure": ""
+      },
+      {
+        "test_id": "cp217_shared-claims.spec.ts::shared claims scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 47535,
+        "failure": ""
+      },
+      {
+        "test_id": "cp217_shared-claims.spec.ts::shared claims scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 43169,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

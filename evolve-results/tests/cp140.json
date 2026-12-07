@@ -1,0 +1,36 @@
+{
+  "checkpoint": 140,
+  "checkpoint_id": "cp140_remainder-to-smallest",
+  "kind": "full",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 8,
+  "branch": "evolve/202611221-ts/just-solve/chain8",
+  "commit_sha": "d182d307101b724387156946576e3f04175fe67a",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-06T15:22:52",
+  "seconds": 406,
+  "build_log_file": "cp140.test.log",
+  "replaced_tests": [
+    "cp106_pool-cuts.spec.ts::pool cuts",
+    "cp109_parent-sheet-rates.spec.ts::parent sheet rates scenario 2",
+    "cp119_cut-totals.spec.ts::cut totals"
+  ],
+  "tests": {
+    "gated": true,
+    "scope": "full",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 0,
+    "results": {},
+    "detail": [],
+    "error": "serve failed: app did not become ready at http://localhost:3007/actuator/health on both attempts \u2014 the app under test is broken",
+    "gate_invalid": false,
+    "app_broken": true,
+    "gate_attempts": 2,
+    "seed_contract": null
+  }
+}

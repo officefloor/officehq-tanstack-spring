@@ -1,0 +1,66 @@
+{
+  "checkpoint": 173,
+  "checkpoint_id": "cp173_opening-balances",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 8,
+  "branch": "evolve/202611221-ts/just-solve/chain8",
+  "commit_sha": "7018087f0cf91af6bc07a28b1ae81b3adc11b95c",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-06T20:50:47",
+  "seconds": 161,
+  "build_log_file": "cp173.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp173_opening-balances.spec.ts::opening balances": true,
+      "cp173_opening-balances.spec.ts::opening balances scenario 1": true,
+      "cp173_opening-balances.spec.ts::opening balances scenario 2": true,
+      "cp173_opening-balances.spec.ts::opening balances scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp173_opening-balances.spec.ts::opening balances",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13701,
+        "failure": ""
+      },
+      {
+        "test_id": "cp173_opening-balances.spec.ts::opening balances scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 26250,
+        "failure": ""
+      },
+      {
+        "test_id": "cp173_opening-balances.spec.ts::opening balances scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16923,
+        "failure": ""
+      },
+      {
+        "test_id": "cp173_opening-balances.spec.ts::opening balances scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 33152,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

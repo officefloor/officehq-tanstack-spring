@@ -1,0 +1,66 @@
+{
+  "checkpoint": 187,
+  "checkpoint_id": "cp187_cut-history",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 8,
+  "branch": "evolve/202611221-ts/just-solve/chain8",
+  "commit_sha": "742eb3b201fe46bd10ec0365a3dd8111c280b5e3",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-06T23:13:30",
+  "seconds": 212,
+  "build_log_file": "cp187.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp187_cut-history.spec.ts::cut history": true,
+      "cp187_cut-history.spec.ts::cut history scenario 1": true,
+      "cp187_cut-history.spec.ts::cut history scenario 2": true,
+      "cp187_cut-history.spec.ts::cut history scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp187_cut-history.spec.ts::cut history",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 15696,
+        "failure": ""
+      },
+      {
+        "test_id": "cp187_cut-history.spec.ts::cut history scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 31115,
+        "failure": ""
+      },
+      {
+        "test_id": "cp187_cut-history.spec.ts::cut history scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 27602,
+        "failure": ""
+      },
+      {
+        "test_id": "cp187_cut-history.spec.ts::cut history scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 44352,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

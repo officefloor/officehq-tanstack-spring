@@ -1,0 +1,66 @@
+{
+  "checkpoint": 171,
+  "checkpoint_id": "cp171_review-sla",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 8,
+  "branch": "evolve/202611221-ts/just-solve/chain8",
+  "commit_sha": "013e7b547e34709547f39086ef9ccdec6c275797",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-06T20:45:10",
+  "seconds": 164,
+  "build_log_file": "cp171.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp171_review-sla.spec.ts::review sla": true,
+      "cp171_review-sla.spec.ts::review sla scenario 1": true,
+      "cp171_review-sla.spec.ts::review sla scenario 2": true,
+      "cp171_review-sla.spec.ts::review sla scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp171_review-sla.spec.ts::review sla",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13436,
+        "failure": ""
+      },
+      {
+        "test_id": "cp171_review-sla.spec.ts::review sla scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 25477,
+        "failure": ""
+      },
+      {
+        "test_id": "cp171_review-sla.spec.ts::review sla scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 25858,
+        "failure": ""
+      },
+      {
+        "test_id": "cp171_review-sla.spec.ts::review sla scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 25061,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}
