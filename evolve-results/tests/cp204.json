@@ -1,0 +1,69 @@
+{
+  "checkpoint": 204,
+  "checkpoint_id": "cp204_trim-at-consolidation",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 9,
+  "branch": "evolve/202611221-ts/just-solve/chain9",
+  "commit_sha": "3a7c600c2c4d1d9140fbd1b6edba3b97858249e7",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-08T21:12:07",
+  "seconds": 153,
+  "build_log_file": "cp204.test.log",
+  "replaced_tests": [
+    "cp110_consolidated-figures.spec.ts::consolidated figures",
+    "cp201_consolidated-grades.spec.ts::consolidated grades"
+  ],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp204_trim-at-consolidation.spec.ts::trim at consolidation": true,
+      "cp204_trim-at-consolidation.spec.ts::trim at consolidation scenario 1": true,
+      "cp204_trim-at-consolidation.spec.ts::trim at consolidation scenario 2": true,
+      "cp204_trim-at-consolidation.spec.ts::trim at consolidation scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp204_trim-at-consolidation.spec.ts::trim at consolidation",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 12344,
+        "failure": ""
+      },
+      {
+        "test_id": "cp204_trim-at-consolidation.spec.ts::trim at consolidation scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 25356,
+        "failure": ""
+      },
+      {
+        "test_id": "cp204_trim-at-consolidation.spec.ts::trim at consolidation scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 17873,
+        "failure": ""
+      },
+      {
+        "test_id": "cp204_trim-at-consolidation.spec.ts::trim at consolidation scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 21652,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

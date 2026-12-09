@@ -1,0 +1,60 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp102-thifiecq
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 1)
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › cp102_aliases.spec.ts:6:7 › aliases › aliases (7.5s)
+  ✓  2 [chromium] › cp102_aliases.spec.ts:76:7 › aliases › aliases scenario 1 (39.8s)
+  ✘  3 [chromium] › cp102_aliases.spec.ts:421:7 › aliases › aliases scenario 2 (19.4s)
+  ✓  4 [chromium] › cp102_aliases.spec.ts:746:7 › aliases › aliases scenario 3 (20.5s)
+
+
+  1) [chromium] › cp102_aliases.spec.ts:421:7 › aliases › aliases scenario 2 ───────────────────────
+
+    Error: [31mTimed out 5000ms waiting for [39m[2mexpect([22m[31mlocator[39m[2m).[22mtoHaveText[2m([22m[32mexpected[39m[2m)[22m
+
+    Locator: getByTestId('claim-row-7').getByTestId('claim-deferred')
+    Expected string: [32m"yes"[39m
+    Received string: [31m"no"[39m
+    Call log:
+      [2m- expect.toHaveText with timeout 5000ms[22m
+    [2m  - waiting for getByTestId('claim-row-7').getByTestId('claim-deferred')[22m
+    [2m  -   locator resolved to <span data-testid="claim-deferred">no</span>[22m
+    [2m  -   unexpected value "no"[22m
+    [2m  -   locator resolved to <span data-testid="claim-deferred">no</span>[22m
+    [2m  -   unexpected value "no"[22m
+    [2m  -   locator resolved to <span data-testid="claim-deferred">no</span>[22m
+    [2m  -   unexpected value "no"[22m
+    [2m  -   locator resolved to <span data-testid="claim-deferred">no</span>[22m
+    [2m  -   unexpected value "no"[22m
+    [2m  -   locator resolved to <span data-testid="claim-deferred">no</span>[22m
+    [2m  -   unexpected value "no"[22m
+    [2m  -   locator resolved to <span data-testid="claim-deferred">no</span>[22m
+    [2m  -   unexpected value "no"[22m
+    [2m  -   locator resolved to <span data-testid="claim-deferred">no</span>[22m
+    [2m  -   unexpected value "no"[22m
+    [2m  -   locator resolved to <span data-testid="claim-deferred">no</span>[22m
+    [2m  -   unexpected value "no"[22m
+    [2m  -   locator resolved to <span data-testid="claim-deferred">no</span>[22m
+    [2m  -   unexpected value "no"[22m
+
+
+      604 |     await expect(pg_uma.getByTestId("claim-row-" + c_ben_0).getByTestId("claim-corrects")).toHaveText("");
+      605 |     await expect(pg_uma.getByTestId("claim-row-" + c_ben_0).getByTestId("claim-log-line")).toHaveText(["DRAFT by uma on 2026-03-20 due=1.00", "OPEN by uma on 2026-03-20 due=1.00", "VOID by vic on 2026-03-20 due=1.33"]);
+    > 606 |     await expect(pg_uma.getByTestId("claim-row-" + c_ben_0).getByTestId("claim-deferred")).toHaveText("yes");
+          |                                                                                            ^
+      607 |     await expect(pg_uma.getByTestId("claim-row-" + c_ben_0).getByTestId("claim-deferred-until")).toHaveText("2026-04-05");
+      608 |     await expect(pg_uma.getByTestId("claim-row-" + c_ben_0).getByTestId("claim-proofs")).toHaveText("0");
+      609 |     await expect(pg_uma.getByTestId("claim-row-" + c_ben_0).getByTestId("claim-split-from")).toHaveText("");
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp102_aliases.spec.ts:606:92
+
+  1 failed
+    [chromium] › cp102_aliases.spec.ts:421:7 › aliases › aliases scenario 2 ────────────────────────
+  3 passed (1.5m)

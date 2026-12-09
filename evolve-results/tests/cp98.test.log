@@ -1,0 +1,38 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp98-jnbf1_if
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 1)
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › cp98_settle-batches.spec.ts:6:7 › settle batches › settle batches (10.0s)
+  ✓  2 [chromium] › cp98_settle-batches.spec.ts:106:7 › settle batches › settle batches scenario 1 (14.1s)
+  ✘  3 [chromium] › cp98_settle-batches.spec.ts:420:7 › settle batches › settle batches scenario 2 (15.4s)
+  ✓  4 [chromium] › cp98_settle-batches.spec.ts:775:7 › settle batches › settle batches scenario 3 (9.7s)
+
+
+  1) [chromium] › cp98_settle-batches.spec.ts:420:7 › settle batches › settle batches scenario 2 ───
+
+    Error: edit claim: neither a result nor an error appeared within 8000ms
+
+       at ../support/ui.ts:136
+
+      134 |   if (await done()) return true;
+      135 |   if (await error.isVisible().catch(() => false)) return false;
+    > 136 |   throw new Error(`${what}: neither a result nor an error appeared within ${WAIT}ms`);
+          |         ^
+      137 | }
+      138 |
+      139 | async function sleep(ms: number): Promise<void> {
+
+        at until (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:136:9)
+        at Object.editClaim (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:803:14)
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp98_settle-batches.spec.ts:451:12
+
+  1 failed
+    [chromium] › cp98_settle-batches.spec.ts:420:7 › settle batches › settle batches scenario 2 ────
+  3 passed (51.6s)

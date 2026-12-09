@@ -1,0 +1,66 @@
+{
+  "checkpoint": 214,
+  "checkpoint_id": "cp214_max-open-claims",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 9,
+  "branch": "evolve/202611221-ts/just-solve/chain9",
+  "commit_sha": "b643ae0e202b3970b53348ac9712fa8005a9f9a9",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-08T23:23:47",
+  "seconds": 164,
+  "build_log_file": "cp214.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp214_max-open-claims.spec.ts::max open claims": true,
+      "cp214_max-open-claims.spec.ts::max open claims scenario 1": true,
+      "cp214_max-open-claims.spec.ts::max open claims scenario 2": true,
+      "cp214_max-open-claims.spec.ts::max open claims scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp214_max-open-claims.spec.ts::max open claims",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 11336,
+        "failure": ""
+      },
+      {
+        "test_id": "cp214_max-open-claims.spec.ts::max open claims scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 23599,
+        "failure": ""
+      },
+      {
+        "test_id": "cp214_max-open-claims.spec.ts::max open claims scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 22891,
+        "failure": ""
+      },
+      {
+        "test_id": "cp214_max-open-claims.spec.ts::max open claims scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 26026,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

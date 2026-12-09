@@ -1,0 +1,62 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp114-3lexvgq0
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 1)
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › cp114_delete-and-restore-draft.spec.ts:6:7 › delete and restore draft › delete and restore draft (5.2s)
+  ✓  2 [chromium] › cp114_delete-and-restore-draft.spec.ts:143:7 › delete and restore draft › delete and restore draft scenario 1 (9.4s)
+  ✓  3 [chromium] › cp114_delete-and-restore-draft.spec.ts:613:7 › delete and restore draft › delete and restore draft scenario 2 (19.2s)
+  ✘  4 [chromium] › cp114_delete-and-restore-draft.spec.ts:1031:7 › delete and restore draft › delete and restore draft scenario 3 (50.0s)
+
+
+  1) [chromium] › cp114_delete-and-restore-draft.spec.ts:1031:7 › delete and restore draft › delete and restore draft scenario 3 
+
+    Error: [31mTimed out 5000ms waiting for [39m[2mexpect([22m[31mlocator[39m[2m).[22mtoHaveText[2m([22m[32mexpected[39m[2m)[22m
+
+    Locator: getByTestId('consolidated-people-count')
+    Expected string: [32m"2"[39m
+    Received string: [31m"0"[39m
+    Call log:
+      [2m- expect.toHaveText with timeout 5000ms[22m
+    [2m  - waiting for getByTestId('consolidated-people-count')[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+
+
+      1123 |     await expect(pg_uma.getByTestId("sheet-asof")).toHaveText("2026-03-15");
+      1124 |     await expect(pg_uma.getByTestId("sheet-parent")).toHaveText(`${sheet}-p`);
+    > 1125 |     await expect(pg_uma.getByTestId("consolidated-people-count")).toHaveText("2");
+           |                                                                   ^
+      1126 |     await expect(pg_uma.getByTestId("consolidated-due-total")).toHaveText("0.00");
+      1127 |     await expect(pg_uma.getByTestId("consolidated-overdue-total")).toHaveText("0.00");
+      1128 |     await expect(pg_uma.getByTestId("rollup-claimed-total")).toHaveText("0.00");
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp114_delete-and-restore-draft.spec.ts:1125:67
+
+  Slow test file: [chromium] › cp114_delete-and-restore-draft.spec.ts (1.4m)
+  Consider splitting slow test files to speed up parallel execution
+  1 failed
+    [chromium] › cp114_delete-and-restore-draft.spec.ts:1031:7 › delete and restore draft › delete and restore draft scenario 3 
+  3 passed (1.4m)

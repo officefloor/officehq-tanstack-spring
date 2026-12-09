@@ -1,0 +1,101 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp115-xqwqnn9_
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 1)
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › cp115_nested-pools.spec.ts:6:7 › nested pools › nested pools (10.1s)
+  ✓  2 [chromium] › cp115_nested-pools.spec.ts:114:7 › nested pools › nested pools scenario 1 (44.8s)
+  ✘  3 [chromium] › cp115_nested-pools.spec.ts:543:7 › nested pools › nested pools scenario 2 (58.7s)
+  ✘  4 [chromium] › cp115_nested-pools.spec.ts:856:7 › nested pools › nested pools scenario 3 (19.6s)
+
+
+  1) [chromium] › cp115_nested-pools.spec.ts:543:7 › nested pools › nested pools scenario 2 ────────
+
+    Error: [31mTimed out 5000ms waiting for [39m[2mexpect([22m[31mlocator[39m[2m).[22mtoHaveText[2m([22m[32mexpected[39m[2m)[22m
+
+    Locator: getByTestId('consolidated-people-count')
+    Expected string: [32m"1"[39m
+    Received string: [31m"0"[39m
+    Call log:
+      [2m- expect.toHaveText with timeout 5000ms[22m
+    [2m  - waiting for getByTestId('consolidated-people-count')[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+
+
+      645 |     await expect(pg_uma.getByTestId("sheet-asof")).toHaveText("2026-03-09");
+      646 |     await expect(pg_uma.getByTestId("sheet-parent")).toHaveText(`${sheet}-p`);
+    > 647 |     await expect(pg_uma.getByTestId("consolidated-people-count")).toHaveText("1");
+          |                                                                   ^
+      648 |     await expect(pg_uma.getByTestId("consolidated-due-total")).toHaveText("0.00");
+      649 |     await expect(pg_uma.getByTestId("consolidated-overdue-total")).toHaveText("0.00");
+      650 |     await expect(pg_uma.getByTestId("rollup-claimed-total")).toHaveText("0.00");
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp115_nested-pools.spec.ts:647:67
+
+  2) [chromium] › cp115_nested-pools.spec.ts:856:7 › nested pools › nested pools scenario 3 ────────
+
+    Error: [31mTimed out 5000ms waiting for [39m[2mexpect([22m[31mlocator[39m[2m).[22mtoHaveText[2m([22m[32mexpected[39m[2m)[22m
+
+    Locator: getByTestId('consolidated-people-count')
+    Expected string: [32m"3"[39m
+    Received string: [31m"0"[39m
+    Call log:
+      [2m- expect.toHaveText with timeout 5000ms[22m
+    [2m  - waiting for getByTestId('consolidated-people-count')[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+
+
+      964 |     await expect(pg_wes.getByTestId("sheet-asof")).toHaveText("2026-02-10");
+      965 |     await expect(pg_wes.getByTestId("sheet-parent")).toHaveText("");
+    > 966 |     await expect(pg_wes.getByTestId("consolidated-people-count")).toHaveText("3");
+          |                                                                   ^
+      967 |     await expect(pg_wes.getByTestId("consolidated-due-total")).toHaveText("0.00");
+      968 |     await expect(pg_wes.getByTestId("consolidated-overdue-total")).toHaveText("0.00");
+      969 |     await expect(pg_wes.getByTestId("rollup-claimed-total")).toHaveText("0.00");
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp115_nested-pools.spec.ts:966:67
+
+  2 failed
+    [chromium] › cp115_nested-pools.spec.ts:543:7 › nested pools › nested pools scenario 2 ─────────
+    [chromium] › cp115_nested-pools.spec.ts:856:7 › nested pools › nested pools scenario 3 ─────────
+  2 passed (2.3m)

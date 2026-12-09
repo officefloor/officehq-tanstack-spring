@@ -1,0 +1,66 @@
+{
+  "checkpoint": 115,
+  "checkpoint_id": "cp115_nested-pools",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 9,
+  "branch": "evolve/202611221-ts/just-solve/chain9",
+  "commit_sha": "51443998e24002184a1dde00baf1e9af5f5f6ab9",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-08T06:29:25",
+  "seconds": 196,
+  "build_log_file": "cp115.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp115_nested-pools.spec.ts::nested pools": true,
+      "cp115_nested-pools.spec.ts::nested pools scenario 1": true,
+      "cp115_nested-pools.spec.ts::nested pools scenario 2": false,
+      "cp115_nested-pools.spec.ts::nested pools scenario 3": false
+    },
+    "detail": [
+      {
+        "test_id": "cp115_nested-pools.spec.ts::nested pools",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 10094,
+        "failure": ""
+      },
+      {
+        "test_id": "cp115_nested-pools.spec.ts::nested pools scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 44810,
+        "failure": ""
+      },
+      {
+        "test_id": "cp115_nested-pools.spec.ts::nested pools scenario 2",
+        "category": "functionality",
+        "passed": false,
+        "duration_ms": 58699,
+        "failure": "Error: \u001b[31mTimed out 5000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('consolidated-people-count')\nExpected string: \u001b[32m\"1\"\u001b[39m\nReceived string: \u001b[31m\"0\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('consolidated-people-count')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\n\n  645 |     await expect(pg_uma.getByTestId(\"sheet-asof\")).toHaveText(\"2026-03-09\");\n  646 |     await expect(pg_uma.getByTestId(\"sheet-parent\")).toHaveText(`${sheet}-p`);\n> 647 |     await expect(pg_uma.getByTestId(\"consolidated-people-count\")).toHaveText(\"1\");\n      |                                                                   ^\n  648 |     await expect(pg_uma.getByTestId(\"consolidated-due-total\")).toHaveText(\"0.00\");\n  649 |     await expect(pg_uma.getByTestId(\"consolidated-overdue-total\")).toHaveText(\"0.00\");\n  650 |     await expect(pg_uma.getByTestId(\"rollup-claimed-total\")).toHaveText(\"0.00\");\n\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp115_nested-pools.spec.ts:647:67 | Error: \u001b[31mTimed out 5000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('consolidated-people-count')\nExpected string: \u001b[32m\"1\"\u001b[39m\nReceived string: \u001b[31m\"0\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('consolidated-people-count')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n"
+      },
+      {
+        "test_id": "cp115_nested-pools.spec.ts::nested pools scenario 3",
+        "category": "functionality",
+        "passed": false,
+        "duration_ms": 19580,
+        "failure": "Error: \u001b[31mTimed out 5000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('consolidated-people-count')\nExpected string: \u001b[32m\"3\"\u001b[39m\nReceived string: \u001b[31m\"0\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('consolidated-people-count')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\n\n  964 |     await expect(pg_wes.getByTestId(\"sheet-asof\")).toHaveText(\"2026-02-10\");\n  965 |     await expect(pg_wes.getByTestId(\"sheet-parent\")).toHaveText(\"\");\n> 966 |     await expect(pg_wes.getByTestId(\"consolidated-people-count\")).toHaveText(\"3\");\n      |                                                                   ^\n  967 |     await expect(pg_wes.getByTestId(\"consolidated-due-total\")).toHaveText(\"0.00\");\n  968 |     await expect(pg_wes.getByTestId(\"consolidated-overdue-total\")).toHaveText(\"0.00\");\n  969 |     await expect(pg_wes.getByTestId(\"rollup-claimed-total\")).toHaveText(\"0.00\");\n\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp115_nested-pools.spec.ts:966:67 | Error: \u001b[31mTimed out 5000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('consolidated-people-count')\nExpected string: \u001b[32m\"3\"\u001b[39m\nReceived string: \u001b[31m\"0\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('consolidated-people-count')\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n\u001b[2m  -   locator resolved to <strong data-testid=\"consolidated-people-count\">0</strong>\u001b[22m\n\u001b[2m  -   unexpected value \"0\"\u001b[22m\n"
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

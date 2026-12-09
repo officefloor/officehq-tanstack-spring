@@ -1,0 +1,142 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp112-kxx_o4q2
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 1)
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › cp112_uniqueness-across-tree.spec.ts:6:7 › uniqueness across tree › uniqueness across tree (16.9s)
+  ✘  2 [chromium] › cp112_uniqueness-across-tree.spec.ts:72:7 › uniqueness across tree › uniqueness across tree scenario 1 (21.4s)
+  ✘  3 [chromium] › cp112_uniqueness-across-tree.spec.ts:532:7 › uniqueness across tree › uniqueness across tree scenario 2 (49.1s)
+  ✘  4 [chromium] › cp112_uniqueness-across-tree.spec.ts:811:7 › uniqueness across tree › uniqueness across tree scenario 3 (26.0s)
+
+
+  1) [chromium] › cp112_uniqueness-across-tree.spec.ts:72:7 › uniqueness across tree › uniqueness across tree scenario 1 
+
+    Error: [31mTimed out 5000ms waiting for [39m[2mexpect([22m[31mlocator[39m[2m).[22mtoHaveText[2m([22m[32mexpected[39m[2m)[22m
+
+    Locator: getByTestId('claim-row-2').getByTestId('claim-due')
+    Expected string: [32m"2.[7m59[27m"[39m
+    Received string: [31m"2.[7m72[27m"[39m
+    Call log:
+      [2m- expect.toHaveText with timeout 5000ms[22m
+    [2m  - waiting for getByTestId('claim-row-2').getByTestId('claim-due')[22m
+    [2m  -   locator resolved to <span data-testid="claim-due">2.72</span>[22m
+    [2m  -   unexpected value "2.72"[22m
+    [2m  -   locator resolved to <span data-testid="claim-due">2.72</span>[22m
+    [2m  -   unexpected value "2.72"[22m
+    [2m  -   locator resolved to <span data-testid="claim-due">2.72</span>[22m
+    [2m  -   unexpected value "2.72"[22m
+    [2m  -   locator resolved to <span data-testid="claim-due">2.72</span>[22m
+    [2m  -   unexpected value "2.72"[22m
+    [2m  -   locator resolved to <span data-testid="claim-due">2.72</span>[22m
+    [2m  -   unexpected value "2.72"[22m
+    [2m  -   locator resolved to <span data-testid="claim-due">2.72</span>[22m
+    [2m  -   unexpected value "2.72"[22m
+    [2m  -   locator resolved to <span data-testid="claim-due">2.72</span>[22m
+    [2m  -   unexpected value "2.72"[22m
+    [2m  -   locator resolved to <span data-testid="claim-due">2.72</span>[22m
+    [2m  -   unexpected value "2.72"[22m
+    [2m  -   locator resolved to <span data-testid="claim-due">2.72</span>[22m
+    [2m  -   unexpected value "2.72"[22m
+
+
+      153 |     await expect(pg_uma.getByTestId("claim-row-" + c_eve_1).getByTestId("claim-status")).toHaveText("OPEN");
+      154 |     await expect(pg_uma.getByTestId("claim-row-" + c_eve_1).getByTestId("claim-stated")).toHaveText("no");
+    > 155 |     await expect(pg_uma.getByTestId("claim-row-" + c_eve_0).getByTestId("claim-due")).toHaveText("2.59");
+          |                                                                                       ^
+      156 |     await expect(pg_uma.getByTestId("claim-row-" + c_eve_0).getByTestId("claim-status")).toHaveText("OPEN");
+      157 |     await expect(pg_uma.getByTestId("claim-row-" + c_eve_0).getByTestId("claim-stated")).toHaveText("no");
+      158 |     await expect(pg_uma.getByTestId("rollup-claimed-total")).toHaveText("13.50");
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp112_uniqueness-across-tree.spec.ts:155:87
+
+  2) [chromium] › cp112_uniqueness-across-tree.spec.ts:532:7 › uniqueness across tree › uniqueness across tree scenario 2 
+
+    Error: [31mTimed out 5000ms waiting for [39m[2mexpect([22m[31mlocator[39m[2m).[22mtoHaveText[2m([22m[32mexpected[39m[2m)[22m
+
+    Locator: getByTestId('consolidated-people-count')
+    Expected string: [32m"1"[39m
+    Received string: [31m"0"[39m
+    Call log:
+      [2m- expect.toHaveText with timeout 5000ms[22m
+    [2m  - waiting for getByTestId('consolidated-people-count')[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+
+
+      619 |     await expect(pg_wes.getByTestId("sheet-asof")).toHaveText("2026-03-28");
+      620 |     await expect(pg_wes.getByTestId("sheet-parent")).toHaveText("");
+    > 621 |     await expect(pg_wes.getByTestId("consolidated-people-count")).toHaveText("1");
+          |                                                                   ^
+      622 |     await expect(pg_wes.getByTestId("consolidated-due-total")).toHaveText("0.00");
+      623 |     await expect(pg_wes.getByTestId("consolidated-overdue-total")).toHaveText("0.00");
+      624 |     await expect(pg_wes.getByTestId("rollup-claimed-total")).toHaveText("0.00");
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp112_uniqueness-across-tree.spec.ts:621:67
+
+  3) [chromium] › cp112_uniqueness-across-tree.spec.ts:811:7 › uniqueness across tree › uniqueness across tree scenario 3 
+
+    Error: [31mTimed out 5000ms waiting for [39m[2mexpect([22m[31mlocator[39m[2m).[22mtoHaveText[2m([22m[32mexpected[39m[2m)[22m
+
+    Locator: getByTestId('consolidated-people-count')
+    Expected string: [32m"2"[39m
+    Received string: [31m"0"[39m
+    Call log:
+      [2m- expect.toHaveText with timeout 5000ms[22m
+    [2m  - waiting for getByTestId('consolidated-people-count')[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+
+
+      911 |     await expect(pg_uma.getByTestId("sheet-asof")).toHaveText("2026-02-10");
+      912 |     await expect(pg_uma.getByTestId("sheet-parent")).toHaveText("");
+    > 913 |     await expect(pg_uma.getByTestId("consolidated-people-count")).toHaveText("2");
+          |                                                                   ^
+      914 |     await expect(pg_uma.getByTestId("consolidated-due-total")).toHaveText("1.00");
+      915 |     await expect(pg_uma.getByTestId("consolidated-overdue-total")).toHaveText("0.00");
+      916 |     await expect(pg_uma.getByTestId("rollup-claimed-total")).toHaveText("0.00");
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp112_uniqueness-across-tree.spec.ts:913:67
+
+  3 failed
+    [chromium] › cp112_uniqueness-across-tree.spec.ts:72:7 › uniqueness across tree › uniqueness across tree scenario 1 
+    [chromium] › cp112_uniqueness-across-tree.spec.ts:532:7 › uniqueness across tree › uniqueness across tree scenario 2 
+    [chromium] › cp112_uniqueness-across-tree.spec.ts:811:7 › uniqueness across tree › uniqueness across tree scenario 3 
+  1 passed (2.0m)
