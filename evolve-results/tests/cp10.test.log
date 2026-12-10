@@ -1,0 +1,47 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp10-iwroz75l
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 0)
+
+Running 28 tests using 3 workers
+
+  ✓  3 [chromium] › cp02_sheet-today.spec.ts:6:7 › sheet today › sheet today (1.7s)
+  ✓  2 [chromium] › cp01_signin-and-sheet.spec.ts:6:7 › signin and sheet › signin and sheet (1.7s)
+  ✓  1 [chromium] › cp03_people.spec.ts:6:7 › people › people (6.4s)
+  ✓  4 [chromium] › cp04_name-uniqueness.spec.ts:6:7 › name uniqueness › name uniqueness (5.8s)
+  ✓  5 [chromium] › cp05_claims.spec.ts:6:7 › claims › claims (6.2s)
+  ✓  7 [chromium] › cp07_rates-and-due.spec.ts:6:7 › rates and due › rates and due (2.9s)
+  ✓  6 [chromium] › cp06_audit.spec.ts:6:7 › audit › audit (5.8s)
+  ✓  8 [chromium] › cp05_claims.spec.ts:34:7 › claims › claims scenario 1 (6.5s)
+  ✓  9 [chromium] › cp07_rates-and-due.spec.ts:65:7 › rates and due › rates and due scenario 1 (7.7s)
+  ✓  10 [chromium] › cp06_audit.spec.ts:28:7 › audit › audit scenario 1 (6.9s)
+  ✓  11 [chromium] › cp05_claims.spec.ts:103:7 › claims › claims scenario 2 (6.5s)
+  ✓  12 [chromium] › cp07_rates-and-due.spec.ts:211:7 › rates and due › rates and due scenario 2 (5.1s)
+  ✓  13 [chromium] › cp06_audit.spec.ts:125:7 › audit › audit scenario 2 (5.2s)
+  ✓  14 [chromium] › cp05_claims.spec.ts:172:7 › claims › claims scenario 3 (6.9s)
+  ✓  15 [chromium] › cp07_rates-and-due.spec.ts:334:7 › rates and due › rates and due scenario 3 (7.6s)
+  ✓  16 [chromium] › cp06_audit.spec.ts:216:7 › audit › audit scenario 3 (8.8s)
+  ✓  18 [chromium] › cp09_numbering.spec.ts:6:7 › numbering › numbering (2.8s)
+  ✓  19 [chromium] › cp10_settle-freezes-due.spec.ts:6:7 › settle freezes due › settle freezes due (2.0s)
+  ✓  17 [chromium] › cp08_workflow.spec.ts:6:7 › workflow › workflow (8.6s)
+  ✓  20 [chromium] › cp09_numbering.spec.ts:34:7 › numbering › numbering scenario 1 (5.9s)
+  ✓  21 [chromium] › cp10_settle-freezes-due.spec.ts:38:7 › settle freezes due › settle freezes due scenario 1 (6.3s)
+  ✓  22 [chromium] › cp08_workflow.spec.ts:53:7 › workflow › workflow scenario 1 (6.1s)
+  ✓  24 [chromium] › cp10_settle-freezes-due.spec.ts:156:7 › settle freezes due › settle freezes due scenario 2 (6.0s)
+  ✓  25 [chromium] › cp08_workflow.spec.ts:210:7 › workflow › workflow scenario 2 (5.2s)
+  ✓  23 [chromium] › cp09_numbering.spec.ts:172:7 › numbering › numbering scenario 2 (10.9s)
+  ✓  26 [chromium] › cp10_settle-freezes-due.spec.ts:257:7 › settle freezes due › settle freezes due scenario 3 (5.7s)
+  ✓  28 [chromium] › cp09_numbering.spec.ts:309:7 › numbering › numbering scenario 3 (5.7s)
+  ✓  27 [chromium] › cp08_workflow.spec.ts:342:7 › workflow › workflow scenario 3 (8.7s)
+
+  Slow test file: [chromium] › cp08_workflow.spec.ts (28.6s)
+  Slow test file: [chromium] › cp06_audit.spec.ts (26.7s)
+  Slow test file: [chromium] › cp05_claims.spec.ts (26.1s)
+  Slow test file: [chromium] › cp09_numbering.spec.ts (25.4s)
+  Slow test file: [chromium] › cp07_rates-and-due.spec.ts (23.4s)
+  Consider splitting slow test files to speed up parallel execution
+  28 passed (57.9s)

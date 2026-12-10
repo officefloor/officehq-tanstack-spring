@@ -1,0 +1,66 @@
+{
+  "checkpoint": 155,
+  "checkpoint_id": "cp155_review-state",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 10,
+  "branch": "evolve/202611221-ts/just-solve/chain10",
+  "commit_sha": "7f378a10e7a8bb1628934b2024488c5625fddce4",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-09T23:02:23",
+  "seconds": 103,
+  "build_log_file": "cp155.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp155_review-state.spec.ts::review state": true,
+      "cp155_review-state.spec.ts::review state scenario 1": true,
+      "cp155_review-state.spec.ts::review state scenario 2": true,
+      "cp155_review-state.spec.ts::review state scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp155_review-state.spec.ts::review state",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 12385,
+        "failure": ""
+      },
+      {
+        "test_id": "cp155_review-state.spec.ts::review state scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16403,
+        "failure": ""
+      },
+      {
+        "test_id": "cp155_review-state.spec.ts::review state scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 10945,
+        "failure": ""
+      },
+      {
+        "test_id": "cp155_review-state.spec.ts::review state scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13459,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

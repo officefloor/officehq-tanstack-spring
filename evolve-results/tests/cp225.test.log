@@ -1,0 +1,60 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp225-9w6webn4
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 1)
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › cp225_grade-merge.spec.ts:6:7 › grade merge › grade merge (11.9s)
+  ✓  2 [chromium] › cp225_grade-merge.spec.ts:157:7 › grade merge › grade merge scenario 1 (16.8s)
+  ✘  3 [chromium] › cp225_grade-merge.spec.ts:766:7 › grade merge › grade merge scenario 2 (24.1s)
+  ✓  4 [chromium] › cp225_grade-merge.spec.ts:1526:7 › grade merge › grade merge scenario 3 (22.2s)
+
+
+  1) [chromium] › cp225_grade-merge.spec.ts:766:7 › grade merge › grade merge scenario 2 ───────────
+
+    Error: [31mTimed out 5000ms waiting for [39m[2mexpect([22m[31mlocator[39m[2m).[22mtoHaveText[2m([22m[32mexpected[39m[2m)[22m
+
+    Locator: getByTestId('dash-pending-count')
+    Expected string: [32m"0"[39m
+    Received string: [31m""[39m
+    Call log:
+      [2m- expect.toHaveText with timeout 5000ms[22m
+    [2m  - waiting for getByTestId('dash-pending-count')[22m
+    [2m  -   locator resolved to <strong data-testid="dash-pending-count"></strong>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <strong data-testid="dash-pending-count"></strong>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <strong data-testid="dash-pending-count"></strong>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <strong data-testid="dash-pending-count"></strong>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <strong data-testid="dash-pending-count"></strong>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <strong data-testid="dash-pending-count"></strong>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <strong data-testid="dash-pending-count"></strong>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <strong data-testid="dash-pending-count"></strong>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <strong data-testid="dash-pending-count"></strong>[22m
+    [2m  -   unexpected value ""[22m
+
+
+      1145 |     await expect(pg_wes.getByTestId("rate-month-C-2026-11")).toHaveText("33.33");
+      1146 |     await expect(pg_wes.getByTestId("rate-month-C-2026-12")).toHaveText("33.33");
+    > 1147 |     await expect(pg_wes.getByTestId("dash-pending-count")).toHaveText("0");
+           |                                                            ^
+      1148 |     await expect(pg_wes.getByTestId("dash-review-count")).toHaveText("0");
+      1149 |     await expect(pg_wes.getByTestId("dash-overdue-count")).toHaveText("0");
+      1150 |     await expect(pg_wes.getByTestId("note-line")).toHaveText([]);
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp225_grade-merge.spec.ts:1147:60
+
+  1 failed
+    [chromium] › cp225_grade-merge.spec.ts:766:7 › grade merge › grade merge scenario 2 ────────────
+  3 passed (1.3m)

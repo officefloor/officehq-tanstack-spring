@@ -1,0 +1,37 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp73-3abtdayp
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 1)
+
+Running 4 tests using 1 worker
+
+  ✘  1 [chromium] › cp73_statement-as-of.spec.ts:6:7 › statement as of › statement as of (8.1s)
+  ✓  2 [chromium] › cp73_statement-as-of.spec.ts:240:7 › statement as of › statement as of scenario 1 (11.2s)
+  ✓  3 [chromium] › cp73_statement-as-of.spec.ts:452:7 › statement as of › statement as of scenario 2 (10.6s)
+  ✓  4 [chromium] › cp73_statement-as-of.spec.ts:825:7 › statement as of › statement as of scenario 3 (13.5s)
+
+
+  1) [chromium] › cp73_statement-as-of.spec.ts:6:7 › statement as of › statement as of ─────────────
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32mfalse[39m
+    Received: [31mtrue[39m
+
+      121 |     await expect(pg_uma.getByTestId("summary-status-VOID-count")).toHaveText("0");
+      122 |     const pg_wes = await ui.userPage(browser, "wes", sheet);
+    > 123 |     expect(await ui.statementAsOf(pg_wes, p_ada, "2026-03-05")).toBe(false);
+          |                                                                 ^
+      124 |     await ui.refresh(pg_vic);
+      125 |     expect(await ui.unstate(pg_vic, p_ada)).toBe(true);
+      126 |     await ui.refresh(pg_vic);
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp73_statement-as-of.spec.ts:123:65
+
+  1 failed
+    [chromium] › cp73_statement-as-of.spec.ts:6:7 › statement as of › statement as of ──────────────
+  3 passed (45.2s)

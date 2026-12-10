@@ -1,0 +1,38 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp236-osy7_x_w
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 1)
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › cp236_deferred-bound-counts.spec.ts:6:7 › deferred bound counts › deferred bound counts (7.1s)
+  ✓  2 [chromium] › cp236_deferred-bound-counts.spec.ts:122:7 › deferred bound counts › deferred bound counts scenario 1 (21.1s)
+  ✓  3 [chromium] › cp236_deferred-bound-counts.spec.ts:777:7 › deferred bound counts › deferred bound counts scenario 2 (18.9s)
+  ✘  4 [chromium] › cp236_deferred-bound-counts.spec.ts:1410:7 › deferred bound counts › deferred bound counts scenario 3 (10.2s)
+
+
+  1) [chromium] › cp236_deferred-bound-counts.spec.ts:1410:7 › deferred bound counts › deferred bound counts scenario 3 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeNull[2m()[22m
+
+    Received: [31m0[39m
+
+      1453 |     const c_cam_0 = await ui.claimAt(pg_uma, p_cam, 0);
+      1454 |     const pg_vic = await ui.userPage(browser, "vic", sheet);
+    > 1455 |     expect(await ui.pasteClaims(pg_vic, "Ada,7.77,,\nCam,3.33,2026-03-28,paste\nCam,25.00,,a, b")).toBeNull();
+           |                                                                                                    ^
+      1456 |     await ui.setToday(pg_vic, "2026-03-26");
+      1457 |     expect(await ui.editPerson(pg_vic, p_ada, {"grade": "A", "gradeFrom": "2026-03-09"})).toBe(true);
+      1458 |     expect(await ui.statement(pg_vic, p_cam)).toBe(true);
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp236_deferred-bound-counts.spec.ts:1455:100
+
+  Slow test file: [chromium] › cp236_deferred-bound-counts.spec.ts (57.4s)
+  Consider splitting slow test files to speed up parallel execution
+  1 failed
+    [chromium] › cp236_deferred-bound-counts.spec.ts:1410:7 › deferred bound counts › deferred bound counts scenario 3 
+  3 passed (58.6s)

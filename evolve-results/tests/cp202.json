@@ -1,0 +1,66 @@
+{
+  "checkpoint": 202,
+  "checkpoint_id": "cp202_snapshot-comparison",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 10,
+  "branch": "evolve/202611221-ts/just-solve/chain10",
+  "commit_sha": "6037b131c6be4885734504d190169fc88789c238",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-10T20:13:37",
+  "seconds": 119,
+  "build_log_file": "cp202.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp202_snapshot-comparison.spec.ts::snapshot comparison": true,
+      "cp202_snapshot-comparison.spec.ts::snapshot comparison scenario 1": true,
+      "cp202_snapshot-comparison.spec.ts::snapshot comparison scenario 2": true,
+      "cp202_snapshot-comparison.spec.ts::snapshot comparison scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp202_snapshot-comparison.spec.ts::snapshot comparison",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 5910,
+        "failure": ""
+      },
+      {
+        "test_id": "cp202_snapshot-comparison.spec.ts::snapshot comparison scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16124,
+        "failure": ""
+      },
+      {
+        "test_id": "cp202_snapshot-comparison.spec.ts::snapshot comparison scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 19658,
+        "failure": ""
+      },
+      {
+        "test_id": "cp202_snapshot-comparison.spec.ts::snapshot comparison scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 27219,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

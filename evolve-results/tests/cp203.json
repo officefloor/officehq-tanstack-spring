@@ -1,0 +1,66 @@
+{
+  "checkpoint": 203,
+  "checkpoint_id": "cp203_plan-pause",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 10,
+  "branch": "evolve/202611221-ts/just-solve/chain10",
+  "commit_sha": "b4dedd5564a3d39c3c752161f27cf38b3908d631",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-10T20:15:36",
+  "seconds": 143,
+  "build_log_file": "cp203.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp203_plan-pause.spec.ts::plan pause": true,
+      "cp203_plan-pause.spec.ts::plan pause scenario 1": true,
+      "cp203_plan-pause.spec.ts::plan pause scenario 2": true,
+      "cp203_plan-pause.spec.ts::plan pause scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp203_plan-pause.spec.ts::plan pause",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 11860,
+        "failure": ""
+      },
+      {
+        "test_id": "cp203_plan-pause.spec.ts::plan pause scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 39842,
+        "failure": ""
+      },
+      {
+        "test_id": "cp203_plan-pause.spec.ts::plan pause scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 22287,
+        "failure": ""
+      },
+      {
+        "test_id": "cp203_plan-pause.spec.ts::plan pause scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 18940,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

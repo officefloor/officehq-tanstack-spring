@@ -1,0 +1,66 @@
+{
+  "checkpoint": 234,
+  "checkpoint_id": "cp234_tree-export",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 10,
+  "branch": "evolve/202611221-ts/just-solve/chain10",
+  "commit_sha": "8328e60fb2acb8ecefdb1219a3f106ddd7d8c85e",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-11T01:26:58",
+  "seconds": 114,
+  "build_log_file": "cp234.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp234_tree-export.spec.ts::tree export": true,
+      "cp234_tree-export.spec.ts::tree export scenario 1": false,
+      "cp234_tree-export.spec.ts::tree export scenario 2": true,
+      "cp234_tree-export.spec.ts::tree export scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp234_tree-export.spec.ts::tree export",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 5494,
+        "failure": ""
+      },
+      {
+        "test_id": "cp234_tree-export.spec.ts::tree export scenario 1",
+        "category": "functionality",
+        "passed": false,
+        "duration_ms": 9896,
+        "failure": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeNull\u001b[2m()\u001b[22m\n\nReceived: \u001b[31m\"5\"\u001b[39m\n\n  93 |     const c_ben_0 = await ui.claimAt(pg_uma, p_ben, 0);\n  94 |     const pg_wes = await ui.userPage(browser, \"wes\", sheet);\n> 95 |     expect(await ui.split(pg_wes, p_ben, c_ben_0, \"1.00\")).toBeNull();\n     |                                                            ^\n  96 |     expect(await ui.addPatron(pg_wes, p_ben, \"Ada\")).toBe(true);\n  97 |     expect(await ui.statement(pg_wes, p_ben)).toBe(true);\n  98 |     expect(await ui.claimAction(pg_wes, c_ben_0, \"settle\")).toBe(true);\n\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp234_tree-export.spec.ts:95:60 | Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBeNull\u001b[2m()\u001b[22m\n\nReceived: \u001b[31m\"5\"\u001b[39m"
+      },
+      {
+        "test_id": "cp234_tree-export.spec.ts::tree export scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 23156,
+        "failure": ""
+      },
+      {
+        "test_id": "cp234_tree-export.spec.ts::tree export scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 20729,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

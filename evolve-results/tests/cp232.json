@@ -1,0 +1,68 @@
+{
+  "checkpoint": 232,
+  "checkpoint_id": "cp232_grade-merge-retroactive",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 10,
+  "branch": "evolve/202611221-ts/just-solve/chain10",
+  "commit_sha": "fee9f218538c62b6fcfe0bd73536289defa32501",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-12-11T01:22:16",
+  "seconds": 127,
+  "build_log_file": "cp232.test.log",
+  "replaced_tests": [
+    "cp225_grade-merge.spec.ts::grade merge"
+  ],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp232_grade-merge-retroactive.spec.ts::grade merge retroactive": true,
+      "cp232_grade-merge-retroactive.spec.ts::grade merge retroactive scenario 1": true,
+      "cp232_grade-merge-retroactive.spec.ts::grade merge retroactive scenario 2": true,
+      "cp232_grade-merge-retroactive.spec.ts::grade merge retroactive scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp232_grade-merge-retroactive.spec.ts::grade merge retroactive",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 9188,
+        "failure": ""
+      },
+      {
+        "test_id": "cp232_grade-merge-retroactive.spec.ts::grade merge retroactive scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13613,
+        "failure": ""
+      },
+      {
+        "test_id": "cp232_grade-merge-retroactive.spec.ts::grade merge retroactive scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 35715,
+        "failure": ""
+      },
+      {
+        "test_id": "cp232_grade-merge-retroactive.spec.ts::grade merge retroactive scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16466,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}
