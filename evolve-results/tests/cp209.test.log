@@ -1,5 +1,5 @@
 $ bin/build  (attempt 1)
-Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp209-iz8vyf45
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp209-83mb7lvf
 
 $ npm ci --silent (cwd e2e)
 
@@ -9,10 +9,10 @@ $ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-
 
 Running 4 tests using 1 worker
 
-  ✓  1 [chromium] › cp209_score.spec.ts:6:7 › score › score (14.7s)
-  ✓  2 [chromium] › cp209_score.spec.ts:74:7 › score › score scenario 1 (20.0s)
-  ✓  3 [chromium] › cp209_score.spec.ts:525:7 › score › score scenario 2 (28.3s)
-  ✘  4 [chromium] › cp209_score.spec.ts:1041:7 › score › score scenario 3 (27.2s)
+  ✓  1 [chromium] › cp209_score.spec.ts:6:7 › score › score (7.0s)
+  ✓  2 [chromium] › cp209_score.spec.ts:74:7 › score › score scenario 1 (10.6s)
+  ✓  3 [chromium] › cp209_score.spec.ts:525:7 › score › score scenario 2 (20.4s)
+  ✘  4 [chromium] › cp209_score.spec.ts:1041:7 › score › score scenario 3 (18.7s)
 
 
   1) [chromium] › cp209_score.spec.ts:1041:7 › score › score scenario 3 ────────────────────────────
@@ -33,8 +33,8 @@ Running 4 tests using 1 worker
         at Object.quickAdd (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:1140:14)
         at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp209_score.spec.ts:1077:29
 
-  Slow test file: [chromium] › cp209_score.spec.ts (1.5m)
+  Slow test file: [chromium] › cp209_score.spec.ts (56.8s)
   Consider splitting slow test files to speed up parallel execution
   1 failed
     [chromium] › cp209_score.spec.ts:1041:7 › score › score scenario 3 ─────────────────────────────
-  3 passed (1.6m)
+  3 passed (58.0s)
