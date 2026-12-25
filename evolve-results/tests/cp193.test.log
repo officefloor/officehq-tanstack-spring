@@ -1,5 +1,5 @@
 $ bin/build  (attempt 1)
-Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp193-4ci769zn
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp193-lj48qidi
 
 $ npm ci --silent (cwd e2e)
 
@@ -9,10 +9,10 @@ $ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-
 
 Running 4 tests using 1 worker
 
-  ✓  1 [chromium] › cp193_sheet-age-buckets.spec.ts:6:7 › sheet age buckets › sheet age buckets (7.5s)
-  ✘  2 [chromium] › cp193_sheet-age-buckets.spec.ts:97:7 › sheet age buckets › sheet age buckets scenario 1 (28.6s)
-  ✓  3 [chromium] › cp193_sheet-age-buckets.spec.ts:582:7 › sheet age buckets › sheet age buckets scenario 2 (20.8s)
-  ✓  4 [chromium] › cp193_sheet-age-buckets.spec.ts:1193:7 › sheet age buckets › sheet age buckets scenario 3 (15.4s)
+  ✓  1 [chromium] › cp193_sheet-age-buckets.spec.ts:6:7 › sheet age buckets › sheet age buckets (6.0s)
+  ✘  2 [chromium] › cp193_sheet-age-buckets.spec.ts:97:7 › sheet age buckets › sheet age buckets scenario 1 (25.5s)
+  ✓  3 [chromium] › cp193_sheet-age-buckets.spec.ts:582:7 › sheet age buckets › sheet age buckets scenario 2 (16.3s)
+  ✓  4 [chromium] › cp193_sheet-age-buckets.spec.ts:1193:7 › sheet age buckets › sheet age buckets scenario 3 (14.5s)
 
 
   1) [chromium] › cp193_sheet-age-buckets.spec.ts:97:7 › sheet age buckets › sheet age buckets scenario 1 
@@ -54,4 +54,4 @@ Running 4 tests using 1 worker
 
   1 failed
     [chromium] › cp193_sheet-age-buckets.spec.ts:97:7 › sheet age buckets › sheet age buckets scenario 1 
-  3 passed (1.3m)
+  3 passed (1.1m)
