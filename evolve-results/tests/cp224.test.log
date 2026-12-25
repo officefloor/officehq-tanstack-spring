@@ -1,5 +1,5 @@
 $ bin/build  (attempt 1)
-Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp224-r65j_x59
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp224-79qq1xbd
 
 $ npm ci --silent (cwd e2e)
 
@@ -9,10 +9,10 @@ $ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-
 
 Running 4 tests using 1 worker
 
-  ✓  1 [chromium] › cp224_cap-includes-cuts.spec.ts:6:7 › cap includes cuts › cap includes cuts (17.6s)
-  ✘  2 [chromium] › cp224_cap-includes-cuts.spec.ts:103:7 › cap includes cuts › cap includes cuts scenario 1 (48.7s)
-  ✘  3 [chromium] › cp224_cap-includes-cuts.spec.ts:839:7 › cap includes cuts › cap includes cuts scenario 2 (9.1s)
-  ✓  4 [chromium] › cp224_cap-includes-cuts.spec.ts:1360:7 › cap includes cuts › cap includes cuts scenario 3 (34.6s)
+  ✓  1 [chromium] › cp224_cap-includes-cuts.spec.ts:6:7 › cap includes cuts › cap includes cuts (6.5s)
+  ✘  2 [chromium] › cp224_cap-includes-cuts.spec.ts:103:7 › cap includes cuts › cap includes cuts scenario 1 (27.3s)
+  ✘  3 [chromium] › cp224_cap-includes-cuts.spec.ts:839:7 › cap includes cuts › cap includes cuts scenario 2 (5.4s)
+  ✓  4 [chromium] › cp224_cap-includes-cuts.spec.ts:1360:7 › cap includes cuts › cap includes cuts scenario 3 (21.4s)
 
 
   1) [chromium] › cp224_cap-includes-cuts.spec.ts:103:7 › cap includes cuts › cap includes cuts scenario 1 
@@ -82,4 +82,4 @@ Running 4 tests using 1 worker
   2 failed
     [chromium] › cp224_cap-includes-cuts.spec.ts:103:7 › cap includes cuts › cap includes cuts scenario 1 
     [chromium] › cp224_cap-includes-cuts.spec.ts:839:7 › cap includes cuts › cap includes cuts scenario 2 
-  2 passed (1.9m)
+  2 passed (1.1m)
