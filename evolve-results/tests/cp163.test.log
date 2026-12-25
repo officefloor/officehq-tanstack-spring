@@ -1,5 +1,5 @@
 $ bin/build  (attempt 1)
-Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp163-hk9ffdla
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp163-4se0ixel
 
 $ npm ci --silent (cwd e2e)
 
@@ -9,10 +9,10 @@ $ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-
 
 Running 4 tests using 1 worker
 
-  ✓  1 [chromium] › cp163_statement-lines.spec.ts:6:7 › statement lines › statement lines (9.1s)
-  ✓  2 [chromium] › cp163_statement-lines.spec.ts:67:7 › statement lines › statement lines scenario 1 (31.5s)
-  ✘  3 [chromium] › cp163_statement-lines.spec.ts:632:7 › statement lines › statement lines scenario 2 (33.2s)
-  ✓  4 [chromium] › cp163_statement-lines.spec.ts:1312:7 › statement lines › statement lines scenario 3 (16.9s)
+  ✓  1 [chromium] › cp163_statement-lines.spec.ts:6:7 › statement lines › statement lines (5.1s)
+  ✓  2 [chromium] › cp163_statement-lines.spec.ts:67:7 › statement lines › statement lines scenario 1 (14.9s)
+  ✘  3 [chromium] › cp163_statement-lines.spec.ts:632:7 › statement lines › statement lines scenario 2 (25.3s)
+  ✓  4 [chromium] › cp163_statement-lines.spec.ts:1312:7 › statement lines › statement lines scenario 3 (15.8s)
 
 
   1) [chromium] › cp163_statement-lines.spec.ts:632:7 › statement lines › statement lines scenario 2 
@@ -57,4 +57,4 @@ Running 4 tests using 1 worker
 
   1 failed
     [chromium] › cp163_statement-lines.spec.ts:632:7 › statement lines › statement lines scenario 2 
-  3 passed (1.6m)
+  3 passed (1.0m)

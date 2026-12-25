@@ -1,5 +1,5 @@
 $ bin/build  (attempt 1)
-Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp178-7_jgoo4_
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp178-bm278spv
 
 $ npm ci --silent (cwd e2e)
 
@@ -9,63 +9,54 @@ $ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-
 
 Running 4 tests using 1 worker
 
-  ✓  1 [chromium] › cp178_steward-dashboard.spec.ts:6:7 › steward dashboard › steward dashboard (11.8s)
-  ✓  2 [chromium] › cp178_steward-dashboard.spec.ts:78:7 › steward dashboard › steward dashboard scenario 1 (55.8s)
-  ✓  3 [chromium] › cp178_steward-dashboard.spec.ts:535:7 › steward dashboard › steward dashboard scenario 2 (33.5s)
-  ✘  4 [chromium] › cp178_steward-dashboard.spec.ts:973:7 › steward dashboard › steward dashboard scenario 3 (12.2s)
+  ✓  1 [chromium] › cp178_steward-dashboard.spec.ts:6:7 › steward dashboard › steward dashboard (7.2s)
+  ✓  2 [chromium] › cp178_steward-dashboard.spec.ts:78:7 › steward dashboard › steward dashboard scenario 1 (50.9s)
+  ✓  3 [chromium] › cp178_steward-dashboard.spec.ts:535:7 › steward dashboard › steward dashboard scenario 2 (17.2s)
+  ✘  4 [chromium] › cp178_steward-dashboard.spec.ts:973:7 › steward dashboard › steward dashboard scenario 3 (21.1s)
 
 
   1) [chromium] › cp178_steward-dashboard.spec.ts:973:7 › steward dashboard › steward dashboard scenario 3 
 
-    Error: [31mTimed out 8000ms waiting for [39m[2mexpect([22m[31mlocator[39m[2m).[22mtoHaveText[2m([22m[32mexpected[39m[2m)[22m
+    Error: [31mTimed out 5000ms waiting for [39m[2mexpect([22m[31mlocator[39m[2m).[22mtoHaveText[2m([22m[32mexpected[39m[2m)[22m
 
-    Locator: getByTestId('setting-cap-current')
-    Expected string: [32m"2.00"[39m
-    Received string: [31m""[39m
+    Locator: getByTestId('rate-current-A')
+    Expected string: [32m"12.50"[39m
+    Received string: [31m"n/a"[39m
     Call log:
-      [2m- expect.toHaveText with timeout 8000ms[22m
-    [2m  - waiting for getByTestId('setting-cap-current')[22m
-    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
-    [2m  -   unexpected value ""[22m
-    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
-    [2m  -   unexpected value ""[22m
-    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
-    [2m  -   unexpected value ""[22m
-    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
-    [2m  -   unexpected value ""[22m
-    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
-    [2m  -   unexpected value ""[22m
-    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
-    [2m  -   unexpected value ""[22m
-    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
-    [2m  -   unexpected value ""[22m
-    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
-    [2m  -   unexpected value ""[22m
-    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
-    [2m  -   unexpected value ""[22m
-    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
-    [2m  -   unexpected value ""[22m
-    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
-    [2m  -   unexpected value ""[22m
-    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
-    [2m  -   unexpected value ""[22m
+      [2m- expect.toHaveText with timeout 5000ms[22m
+    [2m  - waiting for getByTestId('rate-current-A')[22m
+    [2m  -   locator resolved to <td data-testid="rate-current-A">n/a</td>[22m
+    [2m  -   unexpected value "n/a"[22m
+    [2m  -   locator resolved to <td data-testid="rate-current-A">n/a</td>[22m
+    [2m  -   unexpected value "n/a"[22m
+    [2m  -   locator resolved to <td data-testid="rate-current-A">n/a</td>[22m
+    [2m  -   unexpected value "n/a"[22m
+    [2m  -   locator resolved to <td data-testid="rate-current-A">n/a</td>[22m
+    [2m  -   unexpected value "n/a"[22m
+    [2m  -   locator resolved to <td data-testid="rate-current-A">n/a</td>[22m
+    [2m  -   unexpected value "n/a"[22m
+    [2m  -   locator resolved to <td data-testid="rate-current-A">n/a</td>[22m
+    [2m  -   unexpected value "n/a"[22m
+    [2m  -   locator resolved to <td data-testid="rate-current-A">n/a</td>[22m
+    [2m  -   unexpected value "n/a"[22m
+    [2m  -   locator resolved to <td data-testid="rate-current-A">n/a</td>[22m
+    [2m  -   unexpected value "n/a"[22m
+    [2m  -   locator resolved to <td data-testid="rate-current-A">n/a</td>[22m
+    [2m  -   unexpected value "n/a"[22m
 
 
-       at ../support/ui.ts:1195
+      1169 |     await expect(pg_uma.getByTestId("period-row-P2").getByTestId("period-fy")).toHaveText("FY2025");
+      1170 |     await expect(pg_uma.getByTestId("period-row-P2").getByTestId("period-cap")).toHaveText("");
+    > 1171 |     await expect(pg_uma.getByTestId("rate-current-A")).toHaveText("12.50");
+           |                                                        ^
+      1172 |     await expect(pg_uma.getByTestId("rate-current-B")).toHaveText("7.50");
+      1173 |     await expect(pg_uma.getByTestId("rate-current-C")).toHaveText("20.00");
+      1174 |     await expect(pg_uma.getByTestId("summary-grade-A-count")).toHaveText("0");
 
-      1193 |   await setField(page, `setting-${key}-from`, undefined);    // undated: from the sheet's today
-      1194 |   await page.getByTestId('settings-save').click();
-    > 1195 |   await expect(page.getByTestId(`setting-${key}-current`)).toHaveText(value, { timeout: WAIT });
-           |                                                            ^
-      1196 | }
-      1197 |
-      1198 | /** Save a setting where the screen may refuse it: true when the value in force shows it. */
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp178_steward-dashboard.spec.ts:1171:56
 
-        at Object.setSetting (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:1195:60)
-        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp178_steward-dashboard.spec.ts:983:5
-
-  Slow test file: [chromium] › cp178_steward-dashboard.spec.ts (1.9m)
+  Slow test file: [chromium] › cp178_steward-dashboard.spec.ts (1.6m)
   Consider splitting slow test files to speed up parallel execution
   1 failed
     [chromium] › cp178_steward-dashboard.spec.ts:973:7 › steward dashboard › steward dashboard scenario 3 
-  3 passed (1.9m)
+  3 passed (1.6m)
