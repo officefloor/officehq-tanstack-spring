@@ -1,5 +1,5 @@
 $ bin/build  (attempt 1)
-Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp102-k_zbyefa
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp102-3ykcxtc4
 
 $ npm ci --silent (cwd e2e)
 
@@ -9,10 +9,10 @@ $ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-
 
 Running 4 tests using 1 worker
 
-  ✓  1 [chromium] › cp102_aliases.spec.ts:6:7 › aliases › aliases (15.0s)
-  ✓  2 [chromium] › cp102_aliases.spec.ts:76:7 › aliases › aliases scenario 1 (20.7s)
-  ✘  3 [chromium] › cp102_aliases.spec.ts:421:7 › aliases › aliases scenario 2 (32.4s)
-  ✓  4 [chromium] › cp102_aliases.spec.ts:746:7 › aliases › aliases scenario 3 (39.2s)
+  ✓  1 [chromium] › cp102_aliases.spec.ts:6:7 › aliases › aliases (6.2s)
+  ✓  2 [chromium] › cp102_aliases.spec.ts:76:7 › aliases › aliases scenario 1 (9.4s)
+  ✘  3 [chromium] › cp102_aliases.spec.ts:421:7 › aliases › aliases scenario 2 (19.9s)
+  ✓  4 [chromium] › cp102_aliases.spec.ts:746:7 › aliases › aliases scenario 3 (25.9s)
 
 
   1) [chromium] › cp102_aliases.spec.ts:421:7 › aliases › aliases scenario 2 ───────────────────────
@@ -57,4 +57,4 @@ Running 4 tests using 1 worker
 
   1 failed
     [chromium] › cp102_aliases.spec.ts:421:7 › aliases › aliases scenario 2 ────────────────────────
-  3 passed (1.9m)
+  3 passed (1.1m)
