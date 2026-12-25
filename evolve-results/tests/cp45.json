@@ -11,8 +11,8 @@
   "harness_dirty": [],
   "workers": 3,
   "port": 3007,
-  "started_at": "2026-11-29T22:20:18",
-  "seconds": 427,
+  "started_at": "2026-12-26T07:23:47",
+  "seconds": 88,
   "build_log_file": "cp45.test.log",
   "replaced_tests": [],
   "tests": {
@@ -20,13 +20,47 @@
     "scope": "checkpoint",
     "build_ok": true,
     "build_output": "",
-    "total_selected": 0,
-    "results": {},
-    "detail": [],
-    "error": "serve failed: app did not become ready at http://localhost:3007/actuator/health on both attempts \u2014 the app under test is broken",
+    "total_selected": 4,
+    "results": {
+      "cp45_bulk-settle.spec.ts::bulk settle": true,
+      "cp45_bulk-settle.spec.ts::bulk settle scenario 1": true,
+      "cp45_bulk-settle.spec.ts::bulk settle scenario 2": true,
+      "cp45_bulk-settle.spec.ts::bulk settle scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp45_bulk-settle.spec.ts::bulk settle",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 6843,
+        "failure": ""
+      },
+      {
+        "test_id": "cp45_bulk-settle.spec.ts::bulk settle scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 11255,
+        "failure": ""
+      },
+      {
+        "test_id": "cp45_bulk-settle.spec.ts::bulk settle scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 9444,
+        "failure": ""
+      },
+      {
+        "test_id": "cp45_bulk-settle.spec.ts::bulk settle scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 10691,
+        "failure": ""
+      }
+    ],
+    "error": "",
     "gate_invalid": false,
-    "app_broken": true,
-    "gate_attempts": 2,
+    "app_broken": false,
+    "gate_attempts": 1,
     "seed_contract": null
   }
 }
