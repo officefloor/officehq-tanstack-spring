@@ -11,8 +11,8 @@
   "harness_dirty": [],
   "workers": 3,
   "port": 3007,
-  "started_at": "2026-12-05T13:53:53",
-  "seconds": 449,
+  "started_at": "2026-12-26T09:22:21",
+  "seconds": 113,
   "build_log_file": "cp228.test.log",
   "replaced_tests": [
     "cp207_year-end-rollover.spec.ts::year end rollover",
@@ -25,13 +25,47 @@
     "scope": "checkpoint",
     "build_ok": true,
     "build_output": "",
-    "total_selected": 0,
-    "results": {},
-    "detail": [],
-    "error": "serve failed: app did not become ready at http://localhost:3007/actuator/health on both attempts \u2014 the app under test is broken",
+    "total_selected": 4,
+    "results": {
+      "cp228_rollover-soft-closes.spec.ts::rollover soft closes": true,
+      "cp228_rollover-soft-closes.spec.ts::rollover soft closes scenario 1": true,
+      "cp228_rollover-soft-closes.spec.ts::rollover soft closes scenario 2": true,
+      "cp228_rollover-soft-closes.spec.ts::rollover soft closes scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp228_rollover-soft-closes.spec.ts::rollover soft closes",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 7101,
+        "failure": ""
+      },
+      {
+        "test_id": "cp228_rollover-soft-closes.spec.ts::rollover soft closes scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 24866,
+        "failure": ""
+      },
+      {
+        "test_id": "cp228_rollover-soft-closes.spec.ts::rollover soft closes scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 10697,
+        "failure": ""
+      },
+      {
+        "test_id": "cp228_rollover-soft-closes.spec.ts::rollover soft closes scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 15144,
+        "failure": ""
+      }
+    ],
+    "error": "",
     "gate_invalid": false,
-    "app_broken": true,
-    "gate_attempts": 2,
+    "app_broken": false,
+    "gate_attempts": 1,
     "seed_contract": null
   }
 }

@@ -11,8 +11,8 @@
   "harness_dirty": [],
   "workers": 3,
   "port": 3007,
-  "started_at": "2026-12-04T01:05:12",
-  "seconds": 425,
+  "started_at": "2026-12-26T08:01:20",
+  "seconds": 99,
   "build_log_file": "cp87.test.log",
   "replaced_tests": [],
   "tests": {
@@ -20,13 +20,47 @@
     "scope": "checkpoint",
     "build_ok": true,
     "build_output": "",
-    "total_selected": 0,
-    "results": {},
-    "detail": [],
-    "error": "serve failed: app did not become ready at http://localhost:3007/actuator/health on both attempts \u2014 the app under test is broken",
+    "total_selected": 4,
+    "results": {
+      "cp87_external-reference.spec.ts::external reference": true,
+      "cp87_external-reference.spec.ts::external reference scenario 1": true,
+      "cp87_external-reference.spec.ts::external reference scenario 2": true,
+      "cp87_external-reference.spec.ts::external reference scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp87_external-reference.spec.ts::external reference",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 4723,
+        "failure": ""
+      },
+      {
+        "test_id": "cp87_external-reference.spec.ts::external reference scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 9925,
+        "failure": ""
+      },
+      {
+        "test_id": "cp87_external-reference.spec.ts::external reference scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 14122,
+        "failure": ""
+      },
+      {
+        "test_id": "cp87_external-reference.spec.ts::external reference scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 21555,
+        "failure": ""
+      }
+    ],
+    "error": "",
     "gate_invalid": false,
-    "app_broken": true,
-    "gate_attempts": 2,
+    "app_broken": false,
+    "gate_attempts": 1,
     "seed_contract": null
   }
 }

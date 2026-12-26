@@ -1,11 +1,19 @@
 $ bin/build  (attempt 1)
-Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp228-u6myjnm9
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp228-8r8rv7ba
 
 $ npm ci --silent (cwd e2e)
 
 $ npx playwright install chromium (cwd e2e)
 
-[serve] app did not become ready at http://localhost:3007/actuator/health
-[gate attempt 1] serve failed: app did not become ready at http://localhost:3007/actuator/health
-[serve] app did not become ready at http://localhost:3007/actuator/health
-[gate attempt 2] serve failed: app did not become ready at http://localhost:3007/actuator/health
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 0)
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › cp228_rollover-soft-closes.spec.ts:6:7 › rollover soft closes › rollover soft closes (7.1s)
+  ✓  2 [chromium] › cp228_rollover-soft-closes.spec.ts:421:7 › rollover soft closes › rollover soft closes scenario 1 (24.9s)
+  ✓  3 [chromium] › cp228_rollover-soft-closes.spec.ts:1192:7 › rollover soft closes › rollover soft closes scenario 2 (10.7s)
+  ✓  4 [chromium] › cp228_rollover-soft-closes.spec.ts:1762:7 › rollover soft closes › rollover soft closes scenario 3 (15.1s)
+
+  Slow test file: [chromium] › cp228_rollover-soft-closes.spec.ts (57.8s)
+  Consider splitting slow test files to speed up parallel execution
+  4 passed (59.2s)

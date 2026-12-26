@@ -11,8 +11,8 @@
   "harness_dirty": [],
   "workers": 3,
   "port": 3007,
-  "started_at": "2026-12-06T00:21:30",
-  "seconds": 441,
+  "started_at": "2026-12-26T09:30:37",
+  "seconds": 111,
   "build_log_file": "cp249.test.log",
   "replaced_tests": [],
   "tests": {
@@ -20,13 +20,47 @@
     "scope": "checkpoint",
     "build_ok": true,
     "build_output": "",
-    "total_selected": 0,
-    "results": {},
-    "detail": [],
-    "error": "serve failed: app did not become ready at http://localhost:3007/actuator/health on both attempts \u2014 the app under test is broken",
+    "total_selected": 4,
+    "results": {
+      "cp249_policy-viewer.spec.ts::policy viewer": true,
+      "cp249_policy-viewer.spec.ts::policy viewer scenario 1": true,
+      "cp249_policy-viewer.spec.ts::policy viewer scenario 2": true,
+      "cp249_policy-viewer.spec.ts::policy viewer scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp249_policy-viewer.spec.ts::policy viewer",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 10226,
+        "failure": ""
+      },
+      {
+        "test_id": "cp249_policy-viewer.spec.ts::policy viewer scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13756,
+        "failure": ""
+      },
+      {
+        "test_id": "cp249_policy-viewer.spec.ts::policy viewer scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 18474,
+        "failure": ""
+      },
+      {
+        "test_id": "cp249_policy-viewer.spec.ts::policy viewer scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 16819,
+        "failure": ""
+      }
+    ],
+    "error": "",
     "gate_invalid": false,
-    "app_broken": true,
-    "gate_attempts": 2,
+    "app_broken": false,
+    "gate_attempts": 1,
     "seed_contract": null
   }
 }
