@@ -1,5 +1,5 @@
 $ bin/build  (attempt 1)
-Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp112-kxx_o4q2
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp112-3nl48a1o
 
 $ npm ci --silent (cwd e2e)
 
@@ -9,10 +9,10 @@ $ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-
 
 Running 4 tests using 1 worker
 
-  ✓  1 [chromium] › cp112_uniqueness-across-tree.spec.ts:6:7 › uniqueness across tree › uniqueness across tree (16.9s)
-  ✘  2 [chromium] › cp112_uniqueness-across-tree.spec.ts:72:7 › uniqueness across tree › uniqueness across tree scenario 1 (21.4s)
-  ✘  3 [chromium] › cp112_uniqueness-across-tree.spec.ts:532:7 › uniqueness across tree › uniqueness across tree scenario 2 (49.1s)
-  ✘  4 [chromium] › cp112_uniqueness-across-tree.spec.ts:811:7 › uniqueness across tree › uniqueness across tree scenario 3 (26.0s)
+  ✓  1 [chromium] › cp112_uniqueness-across-tree.spec.ts:6:7 › uniqueness across tree › uniqueness across tree (16.2s)
+  ✘  2 [chromium] › cp112_uniqueness-across-tree.spec.ts:72:7 › uniqueness across tree › uniqueness across tree scenario 1 (22.3s)
+  ✘  3 [chromium] › cp112_uniqueness-across-tree.spec.ts:532:7 › uniqueness across tree › uniqueness across tree scenario 2 (48.1s)
+  ✘  4 [chromium] › cp112_uniqueness-across-tree.spec.ts:811:7 › uniqueness across tree › uniqueness across tree scenario 3 (28.0s)
 
 
   1) [chromium] › cp112_uniqueness-across-tree.spec.ts:72:7 › uniqueness across tree › uniqueness across tree scenario 1 

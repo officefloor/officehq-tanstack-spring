@@ -1,5 +1,5 @@
 $ bin/build  (attempt 1)
-Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp98-jnbf1_if
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp98-3wqr29ra
 
 $ npm ci --silent (cwd e2e)
 
@@ -9,10 +9,10 @@ $ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-
 
 Running 4 tests using 1 worker
 
-  ✓  1 [chromium] › cp98_settle-batches.spec.ts:6:7 › settle batches › settle batches (10.0s)
-  ✓  2 [chromium] › cp98_settle-batches.spec.ts:106:7 › settle batches › settle batches scenario 1 (14.1s)
+  ✓  1 [chromium] › cp98_settle-batches.spec.ts:6:7 › settle batches › settle batches (6.9s)
+  ✓  2 [chromium] › cp98_settle-batches.spec.ts:106:7 › settle batches › settle batches scenario 1 (11.7s)
   ✘  3 [chromium] › cp98_settle-batches.spec.ts:420:7 › settle batches › settle batches scenario 2 (15.4s)
-  ✓  4 [chromium] › cp98_settle-batches.spec.ts:775:7 › settle batches › settle batches scenario 3 (9.7s)
+  ✓  4 [chromium] › cp98_settle-batches.spec.ts:775:7 › settle batches › settle batches scenario 3 (11.2s)
 
 
   1) [chromium] › cp98_settle-batches.spec.ts:420:7 › settle batches › settle batches scenario 2 ───
@@ -35,4 +35,4 @@ Running 4 tests using 1 worker
 
   1 failed
     [chromium] › cp98_settle-batches.spec.ts:420:7 › settle batches › settle batches scenario 2 ────
-  3 passed (51.6s)
+  3 passed (46.9s)
