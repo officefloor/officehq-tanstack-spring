@@ -1,5 +1,5 @@
 $ bin/build  (attempt 1)
-Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp219-qe0_zx52
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp219-dcy5ves2
 
 $ npm ci --silent (cwd e2e)
 
@@ -9,10 +9,10 @@ $ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-
 
 Running 4 tests using 1 worker
 
-  ✓  1 [chromium] › cp219_rollover-undo.spec.ts:6:7 › rollover undo › rollover undo (11.1s)
-  ✘  2 [chromium] › cp219_rollover-undo.spec.ts:512:7 › rollover undo › rollover undo scenario 1 (28.9s)
-  ✘  3 [chromium] › cp219_rollover-undo.spec.ts:1002:7 › rollover undo › rollover undo scenario 2 (28.0s)
-  ✓  4 [chromium] › cp219_rollover-undo.spec.ts:1392:7 › rollover undo › rollover undo scenario 3 (21.0s)
+  ✓  1 [chromium] › cp219_rollover-undo.spec.ts:6:7 › rollover undo › rollover undo (13.2s)
+  ✘  2 [chromium] › cp219_rollover-undo.spec.ts:512:7 › rollover undo › rollover undo scenario 1 (28.7s)
+  ✘  3 [chromium] › cp219_rollover-undo.spec.ts:1002:7 › rollover undo › rollover undo scenario 2 (26.0s)
+  ✓  4 [chromium] › cp219_rollover-undo.spec.ts:1392:7 › rollover undo › rollover undo scenario 3 (21.1s)
 
 
   1) [chromium] › cp219_rollover-undo.spec.ts:512:7 › rollover undo › rollover undo scenario 1 ─────

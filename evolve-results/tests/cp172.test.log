@@ -1,5 +1,5 @@
 $ bin/build  (attempt 1)
-Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp172-7jje9s86
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp172-339s75a2
 
 $ npm ci --silent (cwd e2e)
 
@@ -9,10 +9,10 @@ $ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-
 
 Running 4 tests using 1 worker
 
-  ✓  1 [chromium] › cp172_pending-bound.spec.ts:6:7 › pending bound › pending bound (7.6s)
-  ✘  2 [chromium] › cp172_pending-bound.spec.ts:86:7 › pending bound › pending bound scenario 1 (19.4s)
-  ✓  3 [chromium] › cp172_pending-bound.spec.ts:672:7 › pending bound › pending bound scenario 2 (24.3s)
-  ✓  4 [chromium] › cp172_pending-bound.spec.ts:1201:7 › pending bound › pending bound scenario 3 (21.4s)
+  ✓  1 [chromium] › cp172_pending-bound.spec.ts:6:7 › pending bound › pending bound (7.2s)
+  ✘  2 [chromium] › cp172_pending-bound.spec.ts:86:7 › pending bound › pending bound scenario 1 (19.3s)
+  ✓  3 [chromium] › cp172_pending-bound.spec.ts:672:7 › pending bound › pending bound scenario 2 (24.2s)
+  ✓  4 [chromium] › cp172_pending-bound.spec.ts:1201:7 › pending bound › pending bound scenario 3 (21.2s)
 
 
   1) [chromium] › cp172_pending-bound.spec.ts:86:7 › pending bound › pending bound scenario 1 ──────

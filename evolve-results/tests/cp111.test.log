@@ -1,5 +1,5 @@
 $ bin/build  (attempt 1)
-Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp111-2lgmle5p
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp111-xfhmrhqp
 
 $ npm ci --silent (cwd e2e)
 
@@ -9,10 +9,10 @@ $ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-
 
 Running 4 tests using 1 worker
 
-  ✓  1 [chromium] › cp111_transfer-person.spec.ts:6:7 › transfer person › transfer person (12.7s)
-  ✓  2 [chromium] › cp111_transfer-person.spec.ts:169:7 › transfer person › transfer person scenario 1 (20.6s)
-  ✘  3 [chromium] › cp111_transfer-person.spec.ts:499:7 › transfer person › transfer person scenario 2 (24.0s)
-  ✘  4 [chromium] › cp111_transfer-person.spec.ts:889:7 › transfer person › transfer person scenario 3 (20.7s)
+  ✓  1 [chromium] › cp111_transfer-person.spec.ts:6:7 › transfer person › transfer person (13.7s)
+  ✓  2 [chromium] › cp111_transfer-person.spec.ts:169:7 › transfer person › transfer person scenario 1 (18.6s)
+  ✘  3 [chromium] › cp111_transfer-person.spec.ts:499:7 › transfer person › transfer person scenario 2 (23.7s)
+  ✘  4 [chromium] › cp111_transfer-person.spec.ts:889:7 › transfer person › transfer person scenario 3 (20.6s)
 
 
   1) [chromium] › cp111_transfer-person.spec.ts:499:7 › transfer person › transfer person scenario 2 
@@ -25,10 +25,10 @@ Running 4 tests using 1 worker
     Call log:
       [2m- expect.toHaveText with timeout 5000ms[22m
     [2m  - waiting for getByTestId('consolidated-people-count')[22m
-    [2m  -   locator resolved to <strong data-testid="consolidated-people-count"></strong>[22m
-    [2m  -   unexpected value ""[22m
-    [2m  -   locator resolved to <strong data-testid="consolidated-people-count"></strong>[22m
-    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
+    [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
+    [2m  -   unexpected value "0"[22m
     [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m
     [2m  -   unexpected value "0"[22m
     [2m  -   locator resolved to <strong data-testid="consolidated-people-count">0</strong>[22m

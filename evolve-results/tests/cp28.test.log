@@ -1,5 +1,5 @@
 $ bin/build  (attempt 1)
-Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp28-gsuo_a3i
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp28-irp49sh8
 
 $ npm ci --silent (cwd e2e)
 
@@ -10,9 +10,9 @@ $ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-
 Running 4 tests using 1 worker
 
   ✓  1 [chromium] › cp28_grade-dated.spec.ts:6:7 › grade dated › grade dated (3.0s)
-  ✓  2 [chromium] › cp28_grade-dated.spec.ts:66:7 › grade dated › grade dated scenario 1 (8.6s)
-  ✓  3 [chromium] › cp28_grade-dated.spec.ts:225:7 › grade dated › grade dated scenario 2 (12.5s)
-  ✘  4 [chromium] › cp28_grade-dated.spec.ts:422:7 › grade dated › grade dated scenario 3 (14.9s)
+  ✓  2 [chromium] › cp28_grade-dated.spec.ts:66:7 › grade dated › grade dated scenario 1 (8.3s)
+  ✓  3 [chromium] › cp28_grade-dated.spec.ts:225:7 › grade dated › grade dated scenario 2 (12.4s)
+  ✘  4 [chromium] › cp28_grade-dated.spec.ts:422:7 › grade dated › grade dated scenario 3 (14.8s)
 
 
   1) [chromium] › cp28_grade-dated.spec.ts:422:7 › grade dated › grade dated scenario 3 ────────────
@@ -64,8 +64,8 @@ Running 4 tests using 1 worker
         at Object.setSetting (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:1195:60)
         at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp28_grade-dated.spec.ts:498:5
 
-  Slow test file: [chromium] › cp28_grade-dated.spec.ts (39.0s)
+  Slow test file: [chromium] › cp28_grade-dated.spec.ts (38.6s)
   Consider splitting slow test files to speed up parallel execution
   1 failed
     [chromium] › cp28_grade-dated.spec.ts:422:7 › grade dated › grade dated scenario 3 ─────────────
-  3 passed (40.1s)
+  3 passed (39.7s)
