@@ -11,8 +11,8 @@
   "harness_dirty": [],
   "workers": 3,
   "port": 3007,
-  "started_at": "2026-12-06T09:14:29",
-  "seconds": 428,
+  "started_at": "2026-12-26T09:34:25",
+  "seconds": 102,
   "build_log_file": "cp85.test.log",
   "replaced_tests": [],
   "tests": {
@@ -20,13 +20,47 @@
     "scope": "checkpoint",
     "build_ok": true,
     "build_output": "",
-    "total_selected": 0,
-    "results": {},
-    "detail": [],
-    "error": "serve failed: app did not become ready at http://localhost:3007/actuator/health on both attempts \u2014 the app under test is broken",
+    "total_selected": 4,
+    "results": {
+      "cp85_grace-per-grade.spec.ts::grace per grade": true,
+      "cp85_grace-per-grade.spec.ts::grace per grade scenario 1": true,
+      "cp85_grace-per-grade.spec.ts::grace per grade scenario 2": true,
+      "cp85_grace-per-grade.spec.ts::grace per grade scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp85_grace-per-grade.spec.ts::grace per grade",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 11094,
+        "failure": ""
+      },
+      {
+        "test_id": "cp85_grace-per-grade.spec.ts::grace per grade scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 15285,
+        "failure": ""
+      },
+      {
+        "test_id": "cp85_grace-per-grade.spec.ts::grace per grade scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 11918,
+        "failure": ""
+      },
+      {
+        "test_id": "cp85_grace-per-grade.spec.ts::grace per grade scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 13445,
+        "failure": ""
+      }
+    ],
+    "error": "",
     "gate_invalid": false,
-    "app_broken": true,
-    "gate_attempts": 2,
+    "app_broken": false,
+    "gate_attempts": 1,
     "seed_contract": null
   }
 }

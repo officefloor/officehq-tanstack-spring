@@ -1,11 +1,19 @@
 $ bin/build  (attempt 1)
-Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp85-7aiupi50
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp85-koiykqm4
 
 $ npm ci --silent (cwd e2e)
 
 $ npx playwright install chromium (cwd e2e)
 
-[serve] app did not become ready at http://localhost:3007/actuator/health
-[gate attempt 1] serve failed: app did not become ready at http://localhost:3007/actuator/health
-[serve] app did not become ready at http://localhost:3007/actuator/health
-[gate attempt 2] serve failed: app did not become ready at http://localhost:3007/actuator/health
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 0)
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › cp85_grace-per-grade.spec.ts:6:7 › grace per grade › grace per grade (11.1s)
+  ✓  2 [chromium] › cp85_grace-per-grade.spec.ts:137:7 › grace per grade › grace per grade scenario 1 (15.3s)
+  ✓  3 [chromium] › cp85_grace-per-grade.spec.ts:451:7 › grace per grade › grace per grade scenario 2 (11.9s)
+  ✓  4 [chromium] › cp85_grace-per-grade.spec.ts:932:7 › grace per grade › grace per grade scenario 3 (13.4s)
+
+  Slow test file: [chromium] › cp85_grace-per-grade.spec.ts (51.7s)
+  Consider splitting slow test files to speed up parallel execution
+  4 passed (52.9s)

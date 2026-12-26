@@ -11,8 +11,8 @@
   "harness_dirty": [],
   "workers": 3,
   "port": 3007,
-  "started_at": "2026-12-06T08:14:21",
-  "seconds": 144,
+  "started_at": "2026-12-26T09:32:28",
+  "seconds": 116,
   "build_log_file": "cp72.test.log",
   "replaced_tests": [
     "cp21_retire.spec.ts::retire",
@@ -47,7 +47,7 @@
     "build_output": "",
     "total_selected": 4,
     "results": {
-      "cp72_retired-leave-totals.spec.ts::retired leave totals": false,
+      "cp72_retired-leave-totals.spec.ts::retired leave totals": true,
       "cp72_retired-leave-totals.spec.ts::retired leave totals scenario 1": true,
       "cp72_retired-leave-totals.spec.ts::retired leave totals scenario 2": true,
       "cp72_retired-leave-totals.spec.ts::retired leave totals scenario 3": true
@@ -56,29 +56,29 @@
       {
         "test_id": "cp72_retired-leave-totals.spec.ts::retired leave totals",
         "category": "functionality",
-        "passed": false,
-        "duration_ms": 35701,
-        "failure": "Error: \u001b[31mTimed out 30000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('sheet-current-id')\nExpected string: \u001b[32m\"smxb3ayn922mr\"\u001b[39m\nReceived: <element(s) not found>\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 30000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('sheet-current-id')\u001b[22m\n\n\n   at ../support/ui.ts:215\n\n  213 |   await page.getByTestId('sheet-id-input').fill(sheet);\n  214 |   await page.getByTestId('sheet-load').click();\n> 215 |   await expect(page.getByTestId('sheet-current-id')).toHaveText(sheet, { timeout: LOAD_WAIT });\n      |                                                      ^\n  216 | }\n  217 |\n  218 | /** Re-load the active sheet so the screen shows what the store holds now. Loading the same id\n\n    at loadSheet (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:215:54)\n    at Object.refresh (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:236:3)\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp72_retired-leave-totals.spec.ts:31:5 | Error: \u001b[31mTimed out 30000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('sheet-current-id')\nExpected string: \u001b[32m\"smxb3ayn922mr\"\u001b[39m\nReceived: <element(s) not found>\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 30000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('sheet-current-id')\u001b[22m\n"
+        "passed": true,
+        "duration_ms": 6987,
+        "failure": ""
       },
       {
         "test_id": "cp72_retired-leave-totals.spec.ts::retired leave totals scenario 1",
         "category": "functionality",
         "passed": true,
-        "duration_ms": 13633,
+        "duration_ms": 13089,
         "failure": ""
       },
       {
         "test_id": "cp72_retired-leave-totals.spec.ts::retired leave totals scenario 2",
         "category": "functionality",
         "passed": true,
-        "duration_ms": 36268,
+        "duration_ms": 34393,
         "failure": ""
       },
       {
         "test_id": "cp72_retired-leave-totals.spec.ts::retired leave totals scenario 3",
         "category": "functionality",
         "passed": true,
-        "duration_ms": 13271,
+        "duration_ms": 13393,
         "failure": ""
       }
     ],
